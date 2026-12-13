@@ -590,6 +590,30 @@ void TransferServer::RegisterRoutes()
         res.set_content(kWebPageHtml, "text/html; charset=utf-8");
     });
 
+    server.Get("/api/network-storage", [this](const httplib::Request &, httplib::Response &res) {
+        std::ostringstream json;
+        json << "{\"active\":" << (storage_.IsNetworkStorage() ? "true" : "false")
+             << ",\"selected\":\"" << JsonEscape(Storage::NetworkStorageSelection()) << "\",\"mounts\":[";
+        bool first = true;
+        for (const auto &name : Storage::NetworkStorageMounts()) {
+            if (!first)
+                json << ",";
+            first = false;
+            json << "\"" << JsonEscape(name) << "\"";
+        }
+        json << "]}";
+        res.set_content(json.str(), kJsonType);
+    });
+
+    server.Put("/api/network-storage", [this](const httplib::Request &req, httplib::Response &res) {
+        if (!req.has_param("mount"))
+            return Fail(res, 400, "Missing storage selection.");
+        if (!Storage::SetNetworkStorageSelection(req.get_param_value("mount")))
+            return Fail(res, 409, "Storage is unavailable, read-only, or the choice could not be saved.");
+        PublishEvent("Storage selection saved. Close and reopen the app.");
+        res.set_content("Storage selection saved. Close and reopen the app.", "text/plain");
+    });
+
     server.Get("/api/status", [this](const httplib::Request &, httplib::Response &res) {
         const TransferStatus status   = Snapshot();
         const GameSettings settings   = settings_.Current();
@@ -603,6 +627,7 @@ void TransferServer::RegisterRoutes()
              << ",\"mode\":\"" << (setupMode_.load() ? "setup" : "game") << "\""
              << ",\"freeBytes\":" << storage_.FreeBytes() << ",\"safetyMarginBytes\":" << Storage::kSafetyMarginBytes
              << ",\"persistent\":" << (storage_.IsPersistent() ? "true" : "false")
+             << ",\"networkStorage\":" << (storage_.IsNetworkStorage() ? "true" : "false")
              << ",\"dataPack\":{\"present\":" << (packValid ? "true" : "false")
              << ",\"size\":" << (packValid ? Storage::FileSize(packPath) : 0) << ",\"location\":\""
              << (packOnUsb ? "usb" : "tv") << "\",\"mount\":\"" << JsonEscape(packOnUsb ? packDrive.mountPoint : "")

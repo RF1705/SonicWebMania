@@ -62,6 +62,14 @@
       <h2>TV status</h2>
       <p id="status-line">Loading...</p>
       <p id="space-line" class="dim"></p>
+      <div id="network-storage" class="hidden">
+        <h3>App data and saves</h3>
+        <p>Storage: <select id="network-dest"></select>
+          <button id="network-apply" class="secondary" type="button">Apply on next launch</button></p>
+        <p class="dim">Network Storage needs a writable share exposed to this app. Games, saves, settings and mods use that folder. Existing files are not moved automatically.</p>
+        <p id="network-message" class="dim"></p>
+      </div>
+      <p><button id="network-refresh" class="secondary" type="button">Check Network Storage</button></p>
       <p id="restart-line" class="warn hidden">Some uploads are waiting. On the TV press BACK (the Plus menu) and choose "Restart game" to apply them.</p>
       <p>Store packs and mods on: <select id="pack-dest"></select>
         <button id="pack-folder" class="secondary hidden" type="button">Create the folder on this drive</button></p>
@@ -313,6 +321,45 @@ function showPinForm(error) {
   message.classList.toggle('hidden', !error);
 }
 
+let networkStorageLoaded = false;
+
+async function refreshNetworkStorage() {
+  const response = await api('/api/network-storage');
+  if (!response.ok) return;
+  const state = await response.json();
+  const select = byId('network-dest');
+  select.replaceChildren();
+  for (const name of ['', ...state.mounts]) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name ? 'Network Storage – ' + name : 'Internal storage';
+    select.append(option);
+  }
+  if (state.selected && !state.mounts.includes(state.selected)) {
+    const option = document.createElement('option');
+    option.value = state.selected;
+    option.textContent = state.selected + ' (unavailable)';
+    option.disabled = true;
+    select.append(option);
+  }
+  select.value = state.selected;
+  byId('network-storage').classList.toggle('hidden', !state.mounts.length && !state.selected && !state.active);
+  byId('network-message').textContent = state.active ? 'Currently using network storage.' : 'Currently using internal storage.';
+  networkStorageLoaded = true;
+}
+
+byId('network-refresh').addEventListener('click', () => refreshNetworkStorage().catch(() => undefined));
+byId('network-apply').addEventListener('click', async () => {
+  const message = byId('network-message');
+  try {
+    const name = byId('network-dest').value;
+    const response = await api('/api/network-storage?mount=' + encodeURIComponent(name), { method: 'PUT' });
+    message.textContent = await response.text();
+  } catch (error) {
+    message.textContent = 'Could not save the storage selection.';
+  }
+});
+
 async function refreshStatus() {
   const response = await api('/api/status');
   /** @type {Status} */
@@ -336,7 +383,8 @@ async function refreshStatus() {
     statusLine.className = 'warn';
   }
 
-  byId('space-line').textContent = 'Free space on the TV: ' + humanBytes(status.freeBytes)
+  if (!networkStorageLoaded) refreshNetworkStorage().catch(() => undefined);
+  byId('space-line').textContent = (status.networkStorage ? 'Free space on network storage: ' : 'Free space on the TV: ') + humanBytes(status.freeBytes)
     + (status.persistent ? '' : ' (temporary storage: lost on reboot)');
   byId('restart-line').classList.toggle('hidden', !status.restartPending);
   /** @type {HTMLInputElement} */ (byId('plus-toggle')).checked = status.plusEnabled;
@@ -485,7 +533,7 @@ function renderPackDestinations() {
   }
   const tv = document.createElement('option');
   tv.value = 'tv';
-  tv.textContent = 'The TV (' + humanBytes(lastRetro.tv.freeBytes) + ' free)';
+  tv.textContent = (lastStatus && lastStatus.networkStorage ? 'Network Storage (' : 'The TV (') + humanBytes(lastRetro.tv.freeBytes) + ' free)';
   select.append(tv);
   if (Array.from(select.options).some((o) => o.value === previous)) select.value = previous;
 
@@ -498,7 +546,7 @@ function renderPackDestinations() {
       + ', the fan games in SonicWebMania/fan'
       + ', Sonic Origins\' files in SonicWebMania/retro/origins and mods in SonicWebMania/mods'
       + (drive.hasFolder ? '.' : ' (created with the first upload).')
-    : 'Packs go in the app\'s storage on the TV. A USB drive saves the TV\'s space.';
+    : 'Packs go in the selected app data directory (internal or network storage).';
 }
 
 /**

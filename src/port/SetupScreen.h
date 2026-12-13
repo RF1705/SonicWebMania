@@ -34,6 +34,10 @@ enum class SetupResult {
  * @param otherGameReady Polled every couple of seconds: true when a retro game
  *                       became playable (enabled and its pack uploaded). May be empty.
  */
+/** Show a recovery screen when the selected network share is unavailable. */
+enum class StorageRecovery { Retry, Local, Exit };
+StorageRecovery RunStorageRecoveryScreen();
+
 SetupResult RunSetupScreen(const Storage &storage, const TransferServer *server, const std::function<bool()> &otherGameReady);
 
 } // namespace swm
