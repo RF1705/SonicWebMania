@@ -213,7 +213,7 @@
  * @typedef {{ active: boolean, received: number, expected: number }} UploadState
  * @typedef {{ version: string, mode: 'setup'|'game', freeBytes: number, safetyMarginBytes: number, persistent: boolean,
  *             dataPack: DataPackState, plusEnabled: boolean, maniaAudio: boolean,
- *             maniaSimilarMusic: boolean, maniaRemixes: boolean, restartPending: boolean,
+ *             maniaSimilarMusic: boolean, maniaRemixes: boolean, restartPending: boolean, networkStorage: boolean,
  *             upload: UploadState }} Status
  * @typedef {{ name: string, size: number, mtime: number }} UserFile
  * @typedef {{ id: string, title: string, files: UserFile[] }} GameFiles
@@ -353,7 +353,8 @@ byId('network-apply').addEventListener('click', async () => {
   const message = byId('network-message');
   try {
     const name = byId('network-dest').value;
-    const response = await api('/api/network-storage?mount=' + encodeURIComponent(name), { method: 'PUT' });
+    const query = name ? 'mount=' + encodeURIComponent(name) : 'internal=1';
+    const response = await api('/api/network-storage?' + query, { method: 'PUT' });
     message.textContent = await response.text();
   } catch (error) {
     message.textContent = 'Could not save the storage selection.';
@@ -434,8 +435,12 @@ function moveTarget(location) {
 }
 
 /** @param {string} target "tv" or a mount point @returns {string} */
+function appStorageName() {
+  return lastStatus && lastStatus.networkStorage ? 'network storage' : 'the TV';
+}
+
 function targetName(target) {
-  if (target === 'tv') return 'the TV';
+  if (target === 'tv') return appStorageName();
   const drive = lastRetro && lastRetro.drives.find((d) => d.mount === target);
   return 'USB ' + (drive ? drive.name : target);
 }
@@ -478,7 +483,7 @@ async function movePack(pack, label, target, message, progress) {
 /** @param {''|'tv'|'usb'} pending @returns {string} a note for a staged replacement or move, or '' */
 function pendingNote(pending) {
   if (!pending) return '';
-  return '. A new copy on ' + (pending === 'usb' ? 'the USB drive' : 'the TV') + ' replaces it at the next start';
+  return '. A new copy on ' + (pending === 'usb' ? 'the USB drive' : appStorageName()) + ' replaces it at the next start';
 }
 
 /** Leftovers of interrupted uploads, moves and conversions, and the button that removes them. */
@@ -510,7 +515,7 @@ function renderManiaPack() {
     move.classList.add('hidden');
     return;
   }
-  line.textContent = 'Installed on ' + (pack.location === 'usb' ? 'the USB drive' : 'the TV') + ' (' + humanBytes(pack.size) + ')'
+  line.textContent = 'Installed on ' + (pack.location === 'usb' ? 'the USB drive' : appStorageName()) + ' (' + humanBytes(pack.size) + ')'
     + pendingNote(pack.pending)
     + (pack.inUse && !pack.pending ? '. In use now: a replacement or move takes effect at the next start.' : '.');
   line.className = 'ok';
@@ -536,6 +541,7 @@ function renderPackDestinations() {
   tv.textContent = (lastStatus && lastStatus.networkStorage ? 'Network Storage (' : 'The TV (') + humanBytes(lastRetro.tv.freeBytes) + ' free)';
   select.append(tv);
   if (Array.from(select.options).some((o) => o.value === previous)) select.value = previous;
+  else if (lastStatus && lastStatus.networkStorage) select.value = 'tv';
 
   const drive = lastRetro.drives.find((d) => d.mount === select.value);
   byId('pack-folder').classList.toggle('hidden', !drive || drive.hasFolder);
@@ -566,7 +572,7 @@ function packRow(game, edition) {
     name.append(label + ': ');
     const where = document.createElement('span');
     where.className = 'ok';
-    where.textContent = 'installed on the ' + (pack.location === 'usb' ? 'USB drive' : 'TV') + ' (' + humanBytes(pack.size || 0) + ')'
+    where.textContent = 'installed on the ' + (pack.location === 'usb' ? 'USB drive' : appStorageName()) + ' (' + humanBytes(pack.size || 0) + ')'
       + (pack.inUse ? ', in use now' : '') + pendingNote(pack.pending);
     name.append(where);
   } else if (pack.state === 'missing') {
@@ -668,7 +674,7 @@ function renderFanGames(games) {
       name.append(game.fileName + ': ');
       const where = document.createElement('span');
       where.className = 'ok';
-      where.textContent = 'installed on the ' + (file.location === 'usb' ? 'USB drive' : 'TV') + ' (' + humanBytes(file.size || 0) + ')'
+      where.textContent = 'installed on the ' + (file.location === 'usb' ? 'USB drive' : appStorageName()) + ' (' + humanBytes(file.size || 0) + ')'
         + (file.inUse ? ', in use now' : '') + pendingNote(file.pending);
       name.append(where);
     } else if (file.state === 'missing') {
@@ -1010,7 +1016,7 @@ async function refreshMods() {
 
 /** @param {Mod} mod @returns {string} where it is, for people */
 function modPlace(mod) {
-  if (mod.location === 'tv') return 'the TV';
+  if (mod.location === 'tv') return appStorageName();
   const drive = lastRetro && lastRetro.drives.find((d) => d.mount === mod.mount);
   return 'USB ' + (drive ? drive.name : mod.mount);
 }
@@ -1051,7 +1057,7 @@ function renderMods() {
     if (mod.inUse) notes.push('In use since the game started');
     if (mod.pending) notes.push('a new copy replaces it at the next start');
     if (mod.removing) notes.push('removed at the next start');
-    if (mod.shadowed) notes.push('not used: the copy on the TV of the same folder is');
+    if (mod.shadowed) notes.push('not used: the copy in the app data directory of the same folder is');
     if (mod.hasLogic) notes.push('has code (a LogicFile), which only loads if it was built for the TV');
     if (notes.length) {
       const note = document.createElement('div');
@@ -1354,11 +1360,11 @@ function renderOriginsDestinations() {
     }
     const tv = document.createElement('option');
     tv.value = 'tv';
-    tv.textContent = 'The TV (' + humanBytes(lastRetro.tv.freeBytes) + ' free)';
+    tv.textContent = (lastStatus && lastStatus.networkStorage ? 'Network Storage (' : 'The TV (') + humanBytes(lastRetro.tv.freeBytes) + ' free)';
     select.append(tv);
     select.value = Array.from(select.options).some((o) => o.value === previous) ? previous : select.options[0].value;
     originsElement(kind, 'dest-line').textContent = select.value === 'tv'
-      ? 'In the app\'s storage on the TV (retro/origins). ' + ORIGINS_SECTIONS[kind].sizes + ': a USB drive spares the TV\'s space.'
+      ? 'In the selected app data directory (retro/origins). ' + ORIGINS_SECTIONS[kind].sizes + '.'
       : 'On the drive, in SonicWebMania/retro/origins (created with the first upload).';
   }
 }
@@ -1390,7 +1396,7 @@ async function refreshOrigins(kind) {
     const where = document.createElement('td');
     where.className = file.location ? 'ok' : 'dim';
     where.textContent = file.location
-      ? (file.location === 'usb' ? 'on the USB drive' : 'on the TV') + ' (' + humanBytes(file.size || 0) + ')'
+      ? (file.location === 'usb' ? 'on the USB drive' : 'on ' + appStorageName()) + ' (' + humanBytes(file.size || 0) + ')'
       : 'not uploaded';
     row.append(name, game, where);
     body.append(row);
@@ -1408,7 +1414,7 @@ async function refreshOrigins(kind) {
     const where = document.createElement('span');
     where.className = pack.location ? 'ok' : 'dim';
     where.textContent = pack.location
-      ? 'converted, on the ' + (pack.location === 'usb' ? 'USB drive' : 'TV') + ' (' + humanBytes(pack.size || 0) + ')'
+      ? 'converted, on the ' + (pack.location === 'usb' ? 'USB drive' : appStorageName()) + ' (' + humanBytes(pack.size || 0) + ')'
         + (pack.inUse ? ', in use now' : '')
       : 'not converted';
     info.append(where);

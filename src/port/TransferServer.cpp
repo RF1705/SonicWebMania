@@ -606,9 +606,11 @@ void TransferServer::RegisterRoutes()
     });
 
     server.Put("/api/network-storage", [this](const httplib::Request &req, httplib::Response &res) {
-        if (!req.has_param("mount"))
-            return Fail(res, 400, "Missing storage selection.");
-        if (!Storage::SetNetworkStorageSelection(req.get_param_value("mount")))
+        const bool internal = req.get_param_value("internal") == "1";
+        const std::string name = req.get_param_value("mount");
+        if ((internal && !name.empty()) || (!internal && name.empty()))
+            return Fail(res, 400, "Missing or ambiguous storage selection.");
+        if (!Storage::SetNetworkStorageSelection(internal ? std::string() : name))
             return Fail(res, 409, "Storage is unavailable, read-only, or the choice could not be saved.");
         PublishEvent("Storage selection saved. Close and reopen the app.");
         res.set_content("Storage selection saved. Close and reopen the app.", "text/plain");

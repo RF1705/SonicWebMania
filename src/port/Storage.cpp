@@ -198,8 +198,9 @@ bool Storage::SetNetworkStorageSelection(const std::string &name)
         return false;
     const std::string value = name + "\n";
     const bool written = write(fd, value.data(), value.size()) == static_cast<ssize_t>(value.size());
+    const bool synced = fsync(fd) == 0;
     const bool closed = close(fd) == 0;
-    if (written && closed && rename(temp.c_str(), path.c_str()) == 0)
+    if (written && synced && closed && rename(temp.c_str(), path.c_str()) == 0)
         return true;
     unlink(temp.c_str());
     return false;
