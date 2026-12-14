@@ -109,7 +109,7 @@ void DrawScreen(SDL_Renderer *renderer, const TextRenderer &text, const ScreenSt
         y += 28;
     }
 
-    const std::string space = "Free space on the TV: " + HumanBytes(state.freeBytes);
+    const std::string space = std::string(storage.IsNetworkStorage() ? "Free space on network storage: " : "Free space on the TV: ") + HumanBytes(state.freeBytes);
     text.DrawTextCentered(center, y, space, 1, kDim);
     y += kLineHeight;
     text.DrawTextCentered(center, y, "Needed: the size of your Data.rsdk + " + HumanBytes(Storage::kSafetyMarginBytes), 1, kDim);
@@ -140,6 +140,68 @@ void DrawScreen(SDL_Renderer *renderer, const TextRenderer &text, const ScreenSt
 }
 
 } // namespace
+
+StorageRecovery RunStorageRecoveryScreen()
+{
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0)
+        return StorageRecovery::Exit;
+    SDL_Window *window = SDL_CreateWindow("SonicWebMania", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
+                                          SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_ALLOW_HIGHDPI);
+    SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr;
+    StorageRecovery result = StorageRecovery::Exit;
+    if (renderer) {
+        SDL_RenderSetLogicalSize(renderer, kCanvasWidth, kCanvasHeight);
+        SDL_ShowCursor(SDL_DISABLE);
+        for (int i = 0; i < SDL_NumJoysticks(); ++i)
+            if (SDL_IsGameController(i))
+                SDL_GameControllerOpen(i);
+        TextRenderer text;
+        text.Attach(renderer);
+        int selected = 0;
+        bool running = true;
+        const char *choices[] = { "Retry network storage", "Switch to internal storage", "Exit" };
+        while (running) {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                if (event.type == SDL_QUIT || event.type == SDL_APP_TERMINATING || RemoteInput::IsMenuOpenRequest(event)) {
+                    running = false;
+                    break;
+                }
+                if (event.type == SDL_CONTROLLERDEVICEADDED)
+                    SDL_GameControllerOpen(event.cdevice.which);
+                switch (RemoteInput::ToMenuAction(event)) {
+                    case MenuAction::Up: selected = (selected + 2) % 3; break;
+                    case MenuAction::Down: selected = (selected + 1) % 3; break;
+                    case MenuAction::Confirm:
+                        result = selected == 0 ? StorageRecovery::Retry : selected == 1 ? StorageRecovery::Local : StorageRecovery::Exit;
+                        running = false;
+                        break;
+                    case MenuAction::Cancel: running = false; break;
+                    default: break;
+                }
+                if (!running)
+                    break;
+            }
+            SDL_SetRenderDrawColor(renderer, kBackground.r, kBackground.g, kBackground.b, kBackground.a);
+            SDL_RenderClear(renderer);
+            text.DrawTextCentered(kCanvasWidth / 2, 24, "SonicWebMania", 2, kTitle);
+            text.DrawTextCentered(kCanvasWidth / 2, 64, "Network storage unavailable or read-only.", 1, kWarning);
+            text.DrawTextCentered(kCanvasWidth / 2, 80, "Check the share in webOS Network Storage.", 1, kText);
+            text.DrawTextCentered(kCanvasWidth / 2, 96, "No local save profile was opened.", 1, kDim);
+            for (int i = 0; i < 3; ++i)
+                text.DrawTextCentered(kCanvasWidth / 2, 128 + i * 22, choices[i], 1, selected == i ? kTitle : kText);
+            text.DrawTextCentered(kCanvasWidth / 2, 240, "UP/DOWN to select, OK to confirm, BACK to exit", 1, kDim);
+            SDL_RenderPresent(renderer);
+            SDL_Delay(kFrameDelayMs);
+        }
+        text.Detach();
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window)
+        SDL_DestroyWindow(window);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER);
+    return result;
+}
 
 SetupResult RunSetupScreen(const Storage &storage, const TransferServer *server, const std::function<bool()> &otherGameReady)
 {
