@@ -216,7 +216,7 @@ def advance(scene, native, direction, jump=False, down=False):
     scene.objects.tick(x,y,scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))
 
 
-def interactive(scene, native):
+def interactive(scene, native, transition=None):
     import tkinter as tk
     from PIL import ImageTk
     import time
@@ -244,10 +244,11 @@ def interactive(scene, native):
         previous = now
         while accumulator >= 1/60:
             direction = int('Right' in keys)-int('Left' in keys)
-            advance(scene,native,direction,jump,'Down' in keys)
+            if transition: transition.tick(direction,jump,'Down' in keys)
+            else: advance(scene,native,direction,jump,'Down' in keys)
             jump = False
             accumulator -= 1/60
-        photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
+        photo = ImageTk.PhotoImage((transition.render() if transition else scene.render(*native.state)).resize((W*2,H*2), Image.Resampling.NEAREST))
         label.configure(image=photo)
         label.image = photo
         root.after(8, frame)
@@ -259,6 +260,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('pack', type=Path)
     p.add_argument('probe', type=Path)
+    p.add_argument('--transition', action='store_true', help='Enable experimental fire transition into Act 2 geometry')
     p.add_argument('--surface', action='store_true', help='Enable experimental 360-degree surface tracking')
     p.add_argument('--start', type=int, nargs=2, metavar=('X','Y'), help='Debug spawn override (local fixture only)')
     p.add_argument('--plane', type=int, choices=(0, 1), default=0)
@@ -298,17 +300,23 @@ def main():
         write_cylinders(pack,cylinder_file)
         native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file, zips=zip_file, logs=log_file, cylinders=cylinder_file)
         scene.plane = native.plane
+        transition = None
         try:
+            if a.transition:
+                from act_transition import Transition
+                transition = Transition(pack,a.probe,tmp,scene,native)
             if a.preview:
                 for f in range(1, a.frames+1):
                     direction = int(f >= 30)
-                    advance(scene,native,direction,f==40)
-                scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
-                print('Preview:', a.preview, native.state)
+                    if transition: transition.tick(direction,f==40)
+                    else: advance(scene,native,direction,f==40)
+                (transition.render() if transition else scene.render(*native.state)).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
+                print('Preview:', a.preview, transition.native.state if transition else native.state)
             else:
-                interactive(scene, native)
+                interactive(scene, native, transition)
         finally:
-            native.close()
+            if transition: transition.close()
+            else: native.close()
 
 
 if __name__ == '__main__':

@@ -9,7 +9,7 @@ from viewer import Native, Scene, advance
 from cylinders import write_cylinders
 
 
-def main(pack, probe, screenshot=None, extended=False, cylinder=False):
+def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False):
     scene=Scene(pack)
     with tempfile.TemporaryDirectory() as tmp:
         f,s,p,t,c,w,r,z,l=(Path(tmp)/name for name in ('geo','springs','platforms','switches','collapse','walls','ropes','zips','logs'))
@@ -20,6 +20,10 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False):
         cy=Path(tmp)/"cylinders"
         if cylinder: write_cylinders(pack,cy)
         n=Native(probe,f,0,s,p,t,surface=True,collapses=c,walls=w,ropes=r,zips=z,logs=l,cylinders=cy if cylinder else None)
+        transition=None
+        if fire:
+            from act_transition import Transition
+            transition=Transition(pack,probe,tmp,scene,n)
         try:
             assert n.state[:2]==(5264,1052)
             previous=n.state[0]; stuck=0; furthest=previous
@@ -61,12 +65,13 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False):
                     cylinder_phases.add(n.cylinder_phase)
                     if n.cylinder_phase==2:
                         cylinder_priorities.add(n.priority)
-                        if screenshot and 970<y<973: scene.render(*n.state).resize((848,480)).save(screenshot.with_name("sonic3k-cylinder.png"))
+                        if screenshot and not fire and 970<y<973: scene.render(*n.state).resize((848,480)).save(screenshot.with_name("sonic3k-cylinder.png"))
                 elif cylinder_phases=={1,2,3} and x>11668 and grounded: cylinder_exit=True
                 if n.fired>=0:fired.add(n.fired)
                 if x>furthest:
                     furthest=x
                     if screenshot and x>11050:best_image=scene.render(*n.state)
+                if fire and transition.observe(): break
                 if cylinder and cylinder_exit and x>=12750: break
             assert released and modes==set(range(4)) and planes=={0,1},(released,modes,planes)
             assert furthest>11000 and g.lives==3,(furthest,g.lives)
@@ -74,17 +79,47 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False):
                 assert second_release and climbed and after_ramp and furthest>11600,(second_release,climbed,after_ramp,furthest)
                 print("Extended route: steep wall ascent, exit to lower path and continued normal movement OK")
             if cylinder:
-                assert cylinder_phases=={1,2,3} and cylinder_priorities=={0,1} and cylinder_exit and furthest>=12750,(cylinder_phases,cylinder_priorities,cylinder_exit,furthest)
+                assert cylinder_phases=={1,2,3} and cylinder_priorities=={0,1} and cylinder_exit and furthest>=(12160 if fire else 12750),(cylinder_phases,cylinder_priorities,cylinder_exit,furthest)
                 print("Cylinder: approach, spiral ascent, top exit, both draw priorities and subsequent ground movement OK")
+            if fire:
+                assert transition.age==0 and transition.source is not None
+                from act_transition import DURATION, OFFSET
+                before=(g.rings,g.lives,g.score)
+                for _ in range(DURATION):transition.tick(0)
+                assert transition.act==2 and transition.target==tuple(transition.source[j]-OFFSET[j] for j in (0,1))
+                assert transition.native.plane==transition.source[2]
+                assert transition.scene.entities['FireBreath']==[(615,4480,824),(625,4448,1244)]
+                assert len(transition.scene.entities['FlameMobile'])==2
+                assert not transition.scene.game.broken and not transition.scene.game.defeated and not transition.native.checkpoint_saved
+                assert (transition.scene.game.rings,transition.scene.game.lives,transition.scene.game.score)==before
+                for _ in range(20):transition.tick(0)
+                assert transition.native.state[2],transition.native.state
+                start=transition.native.state[0]
+                for _ in range(60):transition.tick(1)
+                assert transition.native.state[0]>start+50 and transition.scene.game.lives==before[1]
+                print('Act 1 -> Act 2 geometry handoff:',transition.source,'->',transition.target,'; subsequent ground movement:',transition.native.state,'; retained',before)
+                if screenshot:transition.render().resize((848,480)).save(screenshot)
+                transition.tick(0,True)
+                assert not transition.native.state[2]
+                for _ in range(90):
+                    transition.tick(0)
+                    if transition.native.state[2]:break
+                else:raise AssertionError('No landing after Act 2 jump')
+                assert transition.scene.game.lives==before[1]
+                print('Act 2 jump and landing OK')
+                best_image=None
             if screenshot and best_image is not None:best_image.resize((848,480)).save(screenshot)
             print(f'Original spawn, all fixtures: max x={furthest:.2f}; rings={g.rings}; lives={g.lives}; score={g.score}; springs fired={sorted(fired)}')
             print('First loop: all four surface modes and both planes; checkpoint:',scene.checkpoints.active)
             print('Route smoke test passed; boss/full act completion is NOT verified')
-        finally:n.close()
+        finally:
+            if transition:transition.close()
+            else:n.close()
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('probe',type=Path);p.add_argument('pack',type=Path);p.add_argument('--screenshot',type=Path)
     p.add_argument('--extended',action='store_true',help='Test a second spindash and steep wall traversal')
     p.add_argument('--cylinder',action='store_true',help='Continue through the AIZ cylinder (implies --extended)')
-    a=p.parse_args();main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder,a.cylinder)
+    p.add_argument('--fire',action='store_true',help='Test Act 2 geometry handoff (implies --cylinder)')
+    a=p.parse_args();main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire,a.cylinder or a.fire,a.fire)

@@ -593,3 +593,40 @@ a longer trial using ordinary right/jump inputs fell into a later gap.
 The checkpoint, fire sequence, boss and full act completion are not
 verified. Rebuild the native probe for the updated interactive protocol.
 No original assets or executable code are included in the repository.
+
+
+## Experimental fire-trigger scene handoff to AIZ2
+
+AIZ1's foreground ends at X=12544. The local scene contains the
+S3K_AIZFire marker at (12032,816). FireBreath is placed in the following
+AIZ2 scene, at (4480,824) and (4448,1244); there are also two FlameMobile
+placements. Inspection of the local EXE's fire state at RVA 0x2b0b70
+shows a call to the entity-transfer helper at 0x1ffd80 with fixed-point
+offset (12032,128), subtraction of that offset from entity coordinates,
+and selection of the next scene (0x2b0f75 onward).
+
+The opt-in desktop preview uses a simplified grounded trigger gate
+128 pixels past the original marker, a 60-frame placeholder fade,
+and an actual native-probe handoff to the new scene's foreground
+and collision masks. Ring count, lives, score and temporary power-up
+state are copied to a fresh game state; checkpoint and consumed object
+sets are not reused. Only geometry and basic movement are implemented
+in Act 2. Original cutscene timing, camera constraints, momentum
+transfer, animated tile substitutions (raw atlas placeholders may be
+visible), Act 2 objects, platform collision, bosses and music remain
+unimplemented.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --fire
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --surface --transition
+```
+
+The scripted run from the original Act 1 spawn crosses the preview
+trigger at (12160,911), maps to (128,783) on plane A, keeps 22 rings,
+three lives and 100 points, lands and moves right to (213.78125,781),
+then jumps and lands. The ordinary cylinder, integrated double-loop
+and checkpoint regression tests passed locally. A separate headless
+CLI test with a debug spawn also passed. GUI interaction was not
+manually tested. This is not a full Act 1 boss/cutscene completion or
+a complete Act 2 gameplay implementation. No original data are committed.
