@@ -42,15 +42,27 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc!=4) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump}\n";return 2;}
+    if(argc!=4) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive}\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
         std::string plane=argv[2], mode=argv[3];
         if(plane!="0"&&plane!="1") throw std::runtime_error("invalid plane");
-        if(mode!="idle"&&mode!="jump"&&mode!="right"&&mode!="left"&&mode!="right-jump") throw std::runtime_error("invalid scenario");
+        if(mode!="interactive"&&mode!="idle"&&mode!="jump"&&mode!="right"&&mode!="left"&&mode!="right-jump") throw std::runtime_error("invalid scenario");
         Player p(g,plane=="1"?1:0);
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
+        if(mode=="interactive") {
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<'\n'<<std::flush;};
+            report();
+            int dir,jump;
+            while(std::cin>>dir>>jump) {
+                if(dir < -1 || dir > 1 || (jump!=0 && jump!=1)) throw std::runtime_error("invalid input");
+                p.tick(dir,jump!=0);
+                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;}
+                report();
+            }
+            return 0;
+        }
         for(int frame=0;frame<=180;++frame) {
             if(frame) {
                 int dir=frame>=30?(mode=="left"?-1:(mode=="right"||mode=="right-jump"?1:0)):0;

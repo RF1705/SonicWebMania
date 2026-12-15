@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Local AIZ tile viewer using the native movement probe. No original assets shipped."""
+import argparse
+import io
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+from PIL import Image, ImageDraw
+from export_aiz import Pack, Reader, export
+
+W, H = 424, 240
+
+
+class Scene:
+    def __init__(self, pack):
+        folder = 'Data/Stages/3K_AIZ1/'
+        atlas = Image.open(io.BytesIO(pack.read(folder + '16x16Tiles.gif')))
+        if atlas.mode != 'P' or atlas.size != (16, 16384):
+            raise ValueError('Unexpected tile atlas')
+        atlas = atlas.convert('RGBA') if atlas.info.get('transparency') == 0 else self.transparent(atlas)
+        self.tiles = [atlas.crop((0, i*16, 16, (i+1)*16)) for i in range(1024)]
+        self.cache = {}
+        r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
+        r.take(16)
+        r.take(r.u8()+1)
+        self.layers = {}
+        for _ in range(r.u8()):
+            r.u8()
+            name = r.string()
+            r.take(2)
+            w, h = r.u16(), r.u16()
+            parallax = r.u16()/256
+            r.u16()
+            r.take(r.u16()*6)
+            r.compressed()
+            data = r.compressed()
+            if len(data) != w*h*2:
+                raise ValueError('Invalid tile layout')
+            self.layers[name] = (w, h, parallax, struct.unpack('<%dH' % (w*h), data))
+        self.width, self.height = (v*16 for v in self.layers['FG Low'][:2])
+
+    @staticmethod
+    def transparent(atlas):
+        rgba = atlas.convert('RGBA')
+        rgba.putalpha(atlas.point([0]+[255]*255, mode='L'))
+        return rgba
+
+    def tile(self, value):
+        key = value & 4095
+        if key not in self.cache:
+            tile = self.tiles[key & 1023]
+            if key & 1024:
+                tile = tile.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            if key & 2048:
+                tile = tile.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+            self.cache[key] = tile
+        return self.cache[key]
+
+    def camera(self, x, y):
+        return (max(0, min(self.width-W, int(x)-W//2)),
+                max(0, min(self.height-H, int(y)-H//2)))
+
+    def render(self, x, y, grounded):
+        cx, cy = self.camera(x, y)
+        image = Image.new('RGBA', (W, H), (32, 96, 128, 255))
+        for name in ('BG', 'FG Low', 'Platform', 'FG High'):
+            w, h, factor, tiles = self.layers[name]
+            ox = int(cx*factor) if name == 'BG' else cx
+            oy = int(cy*factor) if name == 'BG' else cy
+            for row in range(max(0, oy//16), min(h, (oy+H+15)//16)):
+                for col in range(ox//16, (ox+W+15)//16):
+                    if name != 'BG' and not 0 <= col < w:
+                        continue
+                    value = tiles[row*w+col%w]
+                    if value != 65535:
+                        image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
+        draw = ImageDraw.Draw(image)
+        px, py = round(x)-cx, round(y)-cy
+        draw.ellipse((px-6, py-23, px+6, py-11), fill='#2079ed', outline='white')
+        draw.line((px, py-11, px, py), fill='white', width=1)
+        draw.rectangle((px-4, py-1, px+4, py+1), fill='#fae04b')
+        draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
+        draw.text((5, 2), 'AIZ1 | geometry preview (not game logic)', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | cam {cx},{cy}', fill='white')
+        return image.convert('RGB')
+
+
+class Native:
+    def __init__(self, binary, fixture, plane):
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+        self.proc.stdout.readline()  # CSV header
+        self.state = self.read()
+
+    def read(self):
+        line = self.proc.stdout.readline()
+        if not line:
+            raise RuntimeError('Movement probe stopped')
+        x, y, vx, vy, grounded = map(float, line.strip().split(','))
+        return x, y, bool(grounded)
+
+    def tick(self, direction, jump=False):
+        self.proc.stdin.write(f'{direction} {int(jump)}\n')
+        self.proc.stdin.flush()
+        self.state = self.read()
+        return self.state
+
+    def close(self):
+        self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self.proc.stdout.close()
+
+
+def interactive(scene, native):
+    import tkinter as tk
+    from PIL import ImageTk
+    import time
+    root = tk.Tk()
+    root.title('Sonic 3K geometry preview | arrows / space / Esc')
+    label = tk.Label(root)
+    label.pack()
+    keys = set()
+    jump = False
+    def press(event):
+        nonlocal jump
+        if event.keysym == 'space' and 'space' not in keys:
+            jump = True
+        keys.add(event.keysym)
+    root.bind('<KeyPress>', press)
+    root.bind('<KeyRelease>', lambda e: keys.discard(e.keysym))
+    root.bind('<FocusOut>', lambda e: keys.clear())
+    root.bind('<Escape>', lambda e: root.destroy())
+    previous = time.monotonic()
+    accumulator = 0.0
+    def frame():
+        nonlocal jump, previous, accumulator
+        now = time.monotonic()
+        accumulator = min(accumulator+now-previous, 0.1)
+        previous = now
+        while accumulator >= 1/60:
+            native.tick(int('Right' in keys)-int('Left' in keys), jump)
+            jump = False
+            accumulator -= 1/60
+        photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
+        label.configure(image=photo)
+        label.image = photo
+        root.after(8, frame)
+    frame()
+    root.mainloop()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('pack', type=Path)
+    p.add_argument('probe', type=Path)
+    p.add_argument('--plane', type=int, choices=(0, 1), default=0)
+    p.add_argument('--preview', type=Path, help='Save headless screenshot instead of opening GUI')
+    p.add_argument('--frames', type=int, default=90)
+    a = p.parse_args()
+    if not 0 <= a.frames <= 3600:
+        p.error('frames must be between 0 and 3600')
+    pack = Pack(a.pack)
+    scene = Scene(pack)
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = Path(tmp)/'aiz.geo'
+        export(pack, fixture)
+        native = Native(a.probe, fixture, a.plane)
+        try:
+            if a.preview:
+                for f in range(1, a.frames+1):
+                    native.tick(int(f >= 30), f == 40)
+                scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
+                print('Preview:', a.preview, native.state)
+            else:
+                interactive(scene, native)
+        finally:
+            native.close()
+
+
+if __name__ == '__main__':
+    main()

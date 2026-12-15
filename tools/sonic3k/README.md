@@ -81,3 +81,27 @@ python3 test_movement_probe.py /tmp/movement_probe /tmp/aiz.geo
 The movement probe prints CSV per simulated frame. Keep the generated fixture
 local. Tested with the supplied pack: both planes pass idle, jump, left,
 right and right-jump smoke checks. These are not gameplay fidelity tests.
+
+
+## Desktop tile viewer
+
+The separate Python viewer renders original GIF tiles and four scene layers
+from a locally supplied pack; the native C++ movement probe drives the player
+marker through an interactive stdin/stdout protocol. Requires Python 3, Pillow
+and (for interactive mode) Tk. No new dependency for the production build.
+
+```sh
+cd tools/sonic3k
+python3 -m pip install Pillow
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe
+# Headless screenshot:
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --preview /tmp/aiz.png --frames 60
+```
+
+Arrows move, Space jumps, Esc exits. Fixed 60 Hz simulation. The viewer uses
+the GIF palette, basic parallax and a debug marker, not authentic game rendering.
+No animated tiles, scanline palette/scroll changes, sprite animations, walls,
+ceiling collisions or platform dynamics yet. Headless rendering and the ten
+movement smoke scenarios were tested locally; interactive GUI not yet tested
+in a graphical desktop session. Never commit generated screenshots or assets.
