@@ -9,11 +9,13 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double px(unsigned clock) const {return x+ax*wave(clock);}
     double py(unsigned clock) const {return y+ay*wave(clock)+top;}
 };
+struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip; };
 
 struct Player {
     const Geometry &g;
-    unsigned plane;
+    unsigned plane, initialPlane, priority=0;
+    std::vector<PlaneSwitch> switches;
     double x, y, vx=0, vy=0; // y is the point sensor, NOT sprite center.
     bool grounded=false;
     unsigned jumps=0, landings=0;
@@ -25,7 +27,7 @@ struct Player {
     bool crouch=false, rolling=false, boosted=false;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
     static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
-    Player(const Geometry &geo,unsigned p):g(geo),plane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
+    Player(const Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
     // Approximate body sensors. The original Origins player uses more
     // detailed angle-aware collision; this preview intentionally does not.
     bool sideBlocked(double nx, int dir) const {
@@ -56,12 +58,28 @@ struct Player {
             fired=s.slot; cooldown=12; charge=0; crouch=false; break;
         }
     }
+    void updatePlane() {
+        // Rotate to the switch's local coordinates (RSDK angle units, 256/turn).
+        // Use the approximate body center; the preview y is a foot sensor.
+        for(const auto &s:switches) {
+            if(s.onPath && !grounded) continue;
+            const double a=s.angle*6.283185307179586/256;
+            const double c=std::cos(a), sn=std::sin(a);
+            const double dx=x-s.x, dy=y-12-s.y;
+            const double localX=dx*c-dy*sn, localY=dx*sn+dy*c;
+            const double localV=vx*c-vy*sn;
+            if(std::abs(localX)>=24 || std::abs(localY)>=s.size*8) continue;
+            const unsigned bits=(localX+localV>=0)?s.flags>>2:s.flags;
+            plane=(bits>>1)&1; priority=bits&1;
+        }
+    }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
         }
+        updatePlane();
         double ox=x,oy=y;
         step(dir,jump,down);
         checkSprings(ox,oy);
@@ -136,7 +154,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc<4 || argc>6) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture]]\n";return 2;}
+    if(argc<4 || argc>7) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture]]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -154,7 +172,7 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid spring fixture");
         }
-        if(argc==6) {
+        if(argc>=6) {
             std::ifstream objects(argv[5]);
             if(!objects) throw std::runtime_error("cannot open platform fixture");
             Platform obj{};
@@ -164,18 +182,28 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid platform fixture");
         }
+        if(argc==7) {
+            std::ifstream objects(argv[6]);
+            if(!objects) throw std::runtime_error("cannot open switch fixture");
+            PlaneSwitch obj{};
+            while(objects>>obj.slot>>obj.x>>obj.y>>obj.flags>>obj.size>>obj.angle>>obj.onPath) {
+                if(obj.slot<0 || !std::isfinite(obj.x)||!std::isfinite(obj.y)||obj.flags>15||!obj.size||obj.size>255||obj.angle>255||obj.onPath>1||p.switches.size()>=2048) throw std::runtime_error("invalid switch");
+                p.switches.push_back(obj);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid switch fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
                 if(dir < -1 || dir > 1 || (jump<0 || jump>31)) throw std::runtime_error("invalid input");
                 p.boosted=(jump&16)!=0;
-                if(jump&4) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
+                if(jump&4) {p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
                 else if(jump&8) {p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
-                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
+                if(p.y>g.h*16+128) {p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
                 report();
             }
             return 0;

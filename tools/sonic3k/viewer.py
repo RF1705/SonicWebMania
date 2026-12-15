@@ -13,6 +13,7 @@ from rings import RingState
 from springs import Springs
 from objects import Objects
 from platforms import Platforms
+from plane_switches import write_switches
 
 W, H = 424, 240
 
@@ -30,6 +31,7 @@ class Scene:
         self.springs = Springs(pack)
         self.objects = Objects(pack)
         self.platforms = Platforms(pack)
+        self.plane = self.priority = 0
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -74,7 +76,7 @@ class Scene:
     def render(self, x, y, grounded):
         cx, cy = self.camera(x, y)
         image = Image.new('RGBA', (W, H), (32, 96, 128, 255))
-        for name in ('BG', 'FG Low', 'Platform', 'FG High'):
+        def layer(name):
             w, h, factor, tiles = self.layers[name]
             ox = int(cx*factor) if name == 'BG' else cx
             oy = int(cy*factor) if name == 'BG' else cy
@@ -85,6 +87,9 @@ class Scene:
                     value = tiles[row*w+col%w]
                     if value != 65535:
                         image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
+        for name in ('BG', 'FG Low', 'Platform'):
+            layer(name)
+        if self.priority: layer('FG High')
         px, py = round(x)-cx, round(y)-cy
         self.rings.draw(image, cx, cy)
         self.springs.draw(image, cx, cy)
@@ -93,19 +98,20 @@ class Scene:
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
             self.sonic.draw(image, px, py)
+        if not self.priority: layer('FG High')
         draw = ImageDraw.Draw(image)
         if g.shield:
             draw.ellipse((px-18,py-36,px+18,py+1),outline={1:'#66aaff',2:'#44ddff',3:'#ff7733',4:'#ffff66'}[g.shield],width=2)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
         draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
-        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | P{self.plane} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
         if g.lives<=0: draw.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None):
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []),
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None):
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -114,9 +120,10 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority = map(float, line.strip().split(','))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.clock, self.riding = int(clock), int(riding)
+        self.plane, self.priority = int(plane), int(priority)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -142,6 +149,7 @@ def advance(scene, native, direction, jump=False, down=False):
     action=g.pending; g.pending=0
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
     scene.platforms.clock = native.clock
+    scene.plane, scene.priority = native.plane, native.priority
     scene.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
     scene.rings.tick(*native.state[:2])
     scene.springs.tick(native.fired)
@@ -206,7 +214,10 @@ def main():
         scene.springs.write(spring_file)
         platform_file = Path(tmp)/'platforms.txt'
         scene.platforms.write(platform_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file)
+        switch_file = Path(tmp)/'switches.txt'
+        write_switches(pack,switch_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file)
+        scene.plane = native.plane
         try:
             if a.preview:
                 for f in range(1, a.frames+1):

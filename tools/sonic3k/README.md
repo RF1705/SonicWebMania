@@ -210,3 +210,23 @@ python3 test_platforms.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
 Original platform inventory, synthetic horizontal/vertical rider tests
 on both planes, patrol and moving contact, and previous movement,
 spring, damage, ring and sprite tests passed locally.
+
+
+## Collision path switches
+
+Read all 14 original AIZ1 PlaneSwitch entities into a local fixture. The
+native probe uses the public Mania PlaneSwitch reference for angle, size,
+side-specific plane and draw-priority flags and ground-only activation.
+The desktop viewer exposes the current plane and approximates foreground
+priority. The foot-to-center offset and timing remain preview approximations.
+This does not implement angle-aware slope physics, rolling on walls, ceilings
+or complete loops. The original loop routes have not been played through.
+
+Rebuild and run:
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_plane_switches.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+Original inventory and synthetic bidirectional, rotated, ground-only and
+reset tests passed. Previous movement, interactions, springs, objects,
+platforms and sprite tests also passed locally. No original assets committed.
