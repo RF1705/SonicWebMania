@@ -126,3 +126,23 @@ Sonic's 77 animation groups / 615 frames parsed successfully in the supplied
 pack. Tails and Knux have invalid or unresolved sheet/rectangle references
 in their Continue animations; the strict parser rejects those files for now.
 No assets are included in this branch.
+
+
+## Experimental wall, ceiling and fixed ring interactions
+
+The C++ probe now checks wall/roof solidity bits and flipped tile masks with
+approximate body sensors and subpixel movement sweeps. Original angle-aware
+physics, slopes at high speeds, loops, and dynamic collision are not implemented.
+The Python viewer loads 104 fixed normal rings from the original AIZ1 scene,
+draws their original sprite frames, counts collected rings and shows sparkles.
+Collection bounds and animation timing are approximate; other ring types,
+sound, ring loss and native RSDK object integration are not implemented.
+
+After rebuilding the movement probe:
+```sh
+python3 test_interactions.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --preview /tmp/aiz.png --frames 170
+```
+
+Ten previous movement and six sprite tests pass; synthetic wall and roof
+scenarios on both planes, fixed ring parsing and collection checks pass.

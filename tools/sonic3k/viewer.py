@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 from export_aiz import Pack, Reader, export
 from sprite_animation import SpriteFile, SonicAnimator
+from rings import RingState
 
 W, H = 424, 240
 
@@ -22,6 +23,7 @@ class Scene:
         atlas = atlas.convert('RGBA') if atlas.info.get('transparency') == 0 else self.transparent(atlas)
         self.tiles = [atlas.crop((0, i*16, 16, (i+1)*16)) for i in range(1024)]
         self.cache = {}
+        self.rings = RingState(pack)
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -78,11 +80,12 @@ class Scene:
                     if value != 65535:
                         image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
         px, py = round(x)-cx, round(y)-cy
+        self.rings.draw(image, cx, cy)
         self.sonic.draw(image, px, py)
         draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
         draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
-        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | {self.sonic.name}:{self.sonic.index}', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | RINGS {len(self.rings.collected):03d}', fill='white')
         return image.convert('RGB')
 
 
@@ -147,6 +150,7 @@ def interactive(scene, native):
             direction = int('Right' in keys)-int('Left' in keys)
             native.tick(direction, jump)
             scene.sonic.tick(native.vx, native.state[2], direction)
+            scene.rings.tick(*native.state[:2])
             jump = False
             accumulator -= 1/60
         photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
@@ -179,6 +183,7 @@ def main():
                     direction = int(f >= 30)
                     native.tick(direction, f == 40)
                     scene.sonic.tick(native.vx, native.state[2], direction)
+                    scene.rings.tick(*native.state[:2])
                 scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
                 print('Preview:', a.preview, native.state)
             else:

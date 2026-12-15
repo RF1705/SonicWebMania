@@ -54,6 +54,21 @@ struct Geometry {
         if (tile & 0x800) floor=15-roof;
         return floor;
     }
+    // Wall/roof flag is distinct from floor solidity. Sample occupied pixels
+    // in the original collision mask, including both tile flips.
+    bool wallSolid(int x, int y, unsigned plane) const {
+        if (plane>1 || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return false;
+        for (const auto &layer: layers) {
+            uint16_t tile=layer[size_t(y/16)*w+unsigned(x)/16];
+            if (tile==0xffff || !(tile & (1u<<(13+2*plane)))) continue;
+            const auto *m=&masks[(plane*1024+(tile&1023))*38];
+            unsigned col=unsigned(x)%16, row=unsigned(y)%16;
+            if (tile&0x400) col=15-col;
+            if (tile&0x800) row=15-row;
+            if (m[16+col] && m[col]<=15 && (m[32]?row<=m[col]:row>=m[col])) return true;
+        }
+        return false;
+    }
     std::optional<int> groundBelow(int x, int y, unsigned plane) const {
         return floorBetween(x, y, int(h*16)-1, plane);
     }
