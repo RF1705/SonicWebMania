@@ -111,17 +111,19 @@ struct Player {
             plane=(bits>>1)&1; priority=bits&1;
         }
     }
-    // Keep the experimental tangent tracker opt-in. Enter only near a
-    // plane-changing switch, at rolling/running speed, from a valid floor.
+    // Keep the experimental tangent tracker opt-in. Enter near a switch
+    // or on an ascending slope at speed, from a valid floor boundary.
     bool nearSwitch() const {
         for(const auto &s:switches)
             if(((s.flags>>1)&1)!=((s.flags>>3)&1) && std::abs(x-s.x)<250 && std::abs(y-s.y)<240) return true;
         return false;
     }
     void startSurface() {
-        if(!surfaceEnabled || surfaceRide || !grounded || riding>=0 || std::abs(vx)<7 || !nearSwitch()) return;
+        if(!surfaceEnabled || surfaceRide || !grounded || riding>=0 || std::abs(vx)<7) return;
         auto h=surface::edge(g,int(x),int(std::lround(y)),plane,surface::Floor);
         if(!h || surface::distance(h->angle,0)>=48) return;
+        const bool uphill=std::sin(h->angle*surface::tau/256)*vx<0 && surface::distance(h->angle,0)>=12;
+        if(!nearSwitch() && !uphill) return;
         surfaceRide.emplace(g,plane,*h,vx);
         surfaceRide->x=x;
         surfaceRide->priority=priority;
@@ -141,7 +143,7 @@ struct Player {
         // A held direction maintains momentum; opposite input brakes.
         if(dir && dir*r.speed<0) r.speed+=dir*0.125;
         else if(!dir) r.speed=std::copysign(std::max(0.0,std::abs(r.speed)-0.015625),r.speed);
-        if(!jump && r.mode==surface::Floor && (std::abs(r.speed)<5 || !nearSwitch())) {
+        if(!jump && r.mode==surface::Floor && (std::abs(r.speed)<5 || (!nearSwitch() && surface::distance(r.angle,0)<12))) {
             vx=r.speed;vy=0;surfaceRide.reset();return false;
         }
         r.tick(jump);

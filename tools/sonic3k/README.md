@@ -539,3 +539,29 @@ It still collects 15 rings and keeps 3 lives, exits surface tracking at
 X=11421.9 after 192 release frames, and verifies a subsequent jump/landing.
 That test retains its debug spawn. No movement implementation was changed
 and no original assets or screenshots are committed.
+
+
+## Extended lower-route traversal
+
+The experimental surface tracker may now also engage on an ascending
+floor boundary at sufficient speed (7 px/frame), even outside a
+PlaneSwitch region. A floor-mode rider is retained on steep slopes
+until the existing low-speed exit or a shallow surface outside that
+region. This is still a contact-point approximation.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --extended
+```
+
+The extended script uses a second spindash and suppresses periodic
+jump inputs on the steep approach. From the original spawn with all
+current fixtures enabled, it verifies the wall ascent around X=11104
+above Y=900, returns to ordinary movement beyond X=11400, and reaches
+X=11623.96 with 22 rings, three lives and 100 points. The existing
+19 regression scripts and the extended variant pass locally.
+The previous ordinary-input route remains reproducible as well.
+The next wall is near an unimplemented Cylinder object at (11520,944);
+its role in the remaining route has not yet been verified.
+The checkpoint, boss and full act completion are still not reached.
+No original game assets are committed.
