@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 from export_aiz import Pack, Reader, export
+from sprite_animation import SpriteFile, SonicAnimator
 
 W, H = 424, 240
 
@@ -21,6 +22,7 @@ class Scene:
         atlas = atlas.convert('RGBA') if atlas.info.get('transparency') == 0 else self.transparent(atlas)
         self.tiles = [atlas.crop((0, i*16, 16, (i+1)*16)) for i in range(1024)]
         self.cache = {}
+        self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
         r.take(r.u8()+1)
@@ -75,14 +77,12 @@ class Scene:
                     value = tiles[row*w+col%w]
                     if value != 65535:
                         image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
-        draw = ImageDraw.Draw(image)
         px, py = round(x)-cx, round(y)-cy
-        draw.ellipse((px-6, py-23, px+6, py-11), fill='#2079ed', outline='white')
-        draw.line((px, py-11, px, py), fill='white', width=1)
-        draw.rectangle((px-4, py-1, px+4, py+1), fill='#fae04b')
+        self.sonic.draw(image, px, py)
+        draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
-        draw.text((5, 2), 'AIZ1 | geometry preview (not game logic)', fill='white')
-        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | cam {cx},{cy}', fill='white')
+        draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | {self.sonic.name}:{self.sonic.index}', fill='white')
         return image.convert('RGB')
 
 
@@ -98,6 +98,7 @@ class Native:
         if not line:
             raise RuntimeError('Movement probe stopped')
         x, y, vx, vy, grounded = map(float, line.strip().split(','))
+        self.vx = vx
         return x, y, bool(grounded)
 
     def tick(self, direction, jump=False):
@@ -143,7 +144,9 @@ def interactive(scene, native):
         accumulator = min(accumulator+now-previous, 0.1)
         previous = now
         while accumulator >= 1/60:
-            native.tick(int('Right' in keys)-int('Left' in keys), jump)
+            direction = int('Right' in keys)-int('Left' in keys)
+            native.tick(direction, jump)
+            scene.sonic.tick(native.vx, native.state[2], direction)
             jump = False
             accumulator -= 1/60
         photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
@@ -173,7 +176,9 @@ def main():
         try:
             if a.preview:
                 for f in range(1, a.frames+1):
-                    native.tick(int(f >= 30), f == 40)
+                    direction = int(f >= 30)
+                    native.tick(direction, f == 40)
+                    scene.sonic.tick(native.vx, native.state[2], direction)
                 scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
                 print('Preview:', a.preview, native.state)
             else:

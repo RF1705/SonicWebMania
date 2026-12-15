@@ -105,3 +105,24 @@ No animated tiles, scanline palette/scroll changes, sprite animations, walls,
 ceiling collisions or platform dynamics yet. Headless rendering and the ten
 movement smoke scenarios were tested locally; interactive GUI not yet tested
 in a graphical desktop session. Never commit generated screenshots or assets.
+
+
+## Original Sonic sprite preview
+
+The viewer now loads the local Origins 3K_Players/Sonic.bin animation
+definitions and their indexed GIF sheet. The original frame bounds, pivots,
+durations, speed and loop indexes drive a basic Idle/Walk/Jog/Run/Jump
+preview. Facing is mirrored on input. The point sensor is aligned to the
+outer hitbox bottom; this is not yet a full player collision box.
+Animation state selection and velocity thresholds are approximations.
+No runtime palette changes, rotated sprites or original player state machine.
+
+```sh
+python3 test_sprite_animation.py /path/to/Sonic3ku.rsdk
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --preview /tmp/aiz.png --frames 145
+```
+
+Sonic's 77 animation groups / 615 frames parsed successfully in the supplied
+pack. Tails and Knux have invalid or unresolved sheet/rectangle references
+in their Continue animations; the strict parser rejects those files for now.
+No assets are included in this branch.
