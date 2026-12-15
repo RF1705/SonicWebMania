@@ -1,0 +1,62 @@
+# Sonic 3 & Knuckles (Origins) research
+
+Experimental research only. Sonic 3 & Knuckles is not yet playable. No changes
+to the production game selector, engine, existing game logic or CMake build
+are made by this work. Do not copy the Windows executable, original game
+assets or generated binary analysis data into the repository.
+
+## Reproduce the callback inventory
+
+On a development machine with Python 3 and GNU binutils:
+
+```sh
+python3 tools/sonic3k/inspect_callbacks.py /path/to/SonicOrigins.exe -o /tmp/s3k-callbacks.json
+```
+
+The current tool recognizes the inspected PE32+ build (PE timestamp
+2023-09-15 08:51:07 UTC, image base 0x140000000). It is not a generic Origins
+version detector. Analysis is static and never executes the PE. Results
+describe the original Windows ABI, not native ARM layouts.
+
+Observed: 405 registration records, 2,905 non-null callback slots, 2,432
+distinct callback RVAs; all 66 configured global/stage classes for Angel Island
+Act 1 are covered by the inventory. Null callbacks are expected. Six helper
+classes use a shorter registration sequence.
+
+The callback entry point is not always the implementation. For example,
+Player Update (RVA 0x1d7f00) forwards to 0x1ed450, Player Create (0x1d7f40)
+to 0x1e0730 and Ring Create (0x1ee080) to 0x1ee0d0. Ring Update forwards to
+a shared state dispatcher. Function addresses are useful for analysis only.
+
+## Initial scene compatibility audit
+
+The original Angel Island Act 1 scene contains 104 placed Ring entities,
+12 Spring entities and one Player entity. Compare the editable schema with
+Sonic-Mania-Decompilation-Plus at d7f4614c7bcb645f953487d6c3cc5b129dc732d3.
+
+| Object | Origins serialized fields (excluding engine filter) | Findings |
+| --- | --- | --- |
+| Ring | type, planeFilter, moveType, amplitude, speed, angle | Same names as Mania; check enum values, runtime behavior and assets |
+| Spring | type, flipFlag, onGround, planeFilter, twirl, swap, passThrough, velOverride | Last four are not registered by the Mania Spring serializer |
+| Player | characterID | Same field name; does not establish physics compatibility |
+
+The Origins scene uses int32 (type 5) for several fields registered as enum
+in Mania. Both occupy four serialized bytes; semantic compatibility still
+needs verification. Spring's additional fields use bool32, uint8, bool32,
+and int16 respectively.
+
+## Prototype sequence
+
+1. Confirm asset paths, animation IDs, type values, globals and state-machine
+   behavior for the Player, Ring and Spring.
+2. Introduce a separate game-logic selection path before loading v5U classes,
+   rather than registering incompatible objects alongside Mania classes.
+3. Build a minimal native Angel Island Act 1 test with a desktop test target;
+   explicitly track unsupported classes and avoid silent placeholder behavior.
+4. Implement collision, camera, physics, and stage setup before enabling
+   normal gameplay. Preserve the existing Mania and retro game paths.
+5. Test on desktop before cross-compiling for webOS ARM.
+
+References: RSDKv5-Decompilation public RegisterObject API and Scene loader;
+S3KOEditorLink's public game-link interface. The latter is Windows-specific
+and is not a native game implementation.
