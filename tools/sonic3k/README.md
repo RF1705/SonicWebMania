@@ -412,3 +412,28 @@ python3 test_enemies.py /path/to/Sonic3ku.rsdk
 Local tests confirm inventory, firing, projectile hit and expiry, single
 defeat reward, original sprite loading, the existing object regression and
 the integrated double-loop regression. No original assets committed.
+
+
+## Breakable wall preview
+
+Read both original AIZ1 BreakableWall entities and their 2x7 Platform-layer
+tile regions. Slot 277 has onlyKnux=1; slot 268 is unrestricted. The
+native probe uses an approximate lateral body collision, accepts a grounded
+rolling attack at 4.5 px/frame or faster for unrestricted walls, and refuses
+Sonic attacks on the restricted wall. A Knuckles permission flag exists in
+the local test fixture only, not a playable Knuckles implementation.
+The viewer removes original wall graphics and renders falling fragments.
+No full wall hitbox, surface-tracker collision, fire shield/super attacks,
+stage reload or exact original debris behavior yet.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_walls.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+All 16 synthetic side-contact tests passed across both planes/directions.
+The unrestricted original wall was broken by Sonic's spindash using a
+debug spawn. The Knuckles restriction was verified in synthetic geometry;
+the actual Knuckles route has not been played. The integrated double-loop,
+collapse, checkpoint and additional enemy regressions also passed.
+No original game assets are committed.
