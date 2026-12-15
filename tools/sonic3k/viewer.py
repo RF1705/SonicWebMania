@@ -21,6 +21,7 @@ from walls import Walls
 from ropes import Ropes
 from zip_rope import Zips
 from waterfall_log import Logs
+from cylinders import write_cylinders
 
 W, H = 424, 240
 
@@ -132,11 +133,11 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None, zips=None, logs=None):
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None, zips=None, logs=None, cylinders=None):
         self.surface = surface
         self.log_count = len(logs.read_text().splitlines()) if logs is not None else 0
         self.wall_count = len(walls.read_text().splitlines())-1 if walls is not None else 0
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []) + ([str(zips)] if zips is not None else []) + ([str(logs)] if logs is not None else []),
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []) + ([str(zips)] if zips is not None else []) + ([str(logs)] if logs is not None else []) + ([str(cylinders)] if cylinders is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -145,7 +146,7 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, hanging, *ages = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, hanging, cylinder, cylinder_phase, cylinder_angle, *ages = map(float, line.strip().split(','))
         self.log_positions = ages[-self.log_count:] if self.log_count else []
         if self.log_count: ages=ages[:-self.log_count]
         self.wall_ages = list(map(int,ages[-self.wall_count:])) if self.wall_count else []
@@ -157,6 +158,7 @@ class Native:
         self.surface_active, self.surface_mode, self.tangent = bool(surface_active), int(surface_mode), tangent
         self.checkpoint_saved, self.fallen = bool(checkpoint_saved), bool(fallen)
         self.hanging = int(hanging)
+        self.cylinder, self.cylinder_phase, self.cylinder_angle = int(cylinder), int(cylinder_phase), int(cylinder_angle)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -200,6 +202,10 @@ def advance(scene, native, direction, jump=False, down=False):
     scene.angle = native.angle
     scene.surface_active = native.surface_active
     scene.sonic.tick(native.tangent if native.surface_active else native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling, hanging=native.hanging>=0)
+    if native.cylinder_phase == 2:
+        scene.sonic.name = "Spring CS"
+        scene.sonic.index = (native.cylinder_angle * len(scene.sonic.sprites.animations["Spring CS"].frames)//1024)
+        scene.sonic.timer = 0
     x, y = native.state[:2]
     if native.surface_active:
         a = native.angle*math.tau/256
@@ -288,7 +294,9 @@ def main():
         scene.zips.write(zip_file)
         log_file = Path(tmp)/"logs.txt"
         scene.logs.write(log_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file, zips=zip_file, logs=log_file)
+        cylinder_file = Path(tmp)/"cylinders.txt"
+        write_cylinders(pack,cylinder_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file, zips=zip_file, logs=log_file, cylinders=cylinder_file)
         scene.plane = native.plane
         try:
             if a.preview:

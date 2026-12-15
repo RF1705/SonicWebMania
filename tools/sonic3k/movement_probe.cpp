@@ -25,11 +25,17 @@ struct Wall { int slot,tx,ty,w,h,onlyKnux,age=-1; };
 
 struct Zip { int slot; double x,y,endX,endY; };
 
+struct Cylinder { int slot; double x,y; int type,length,radius; };
+
 struct Player {
     Geometry &g;
     std::vector<Collapse> collapses;
     std::vector<Wall> walls;
     bool knuckles=false;
+    std::vector<Cylinder> cylinders;
+    int cylinder=-1, cylinderPhase=0, cylinderAngle=768;
+    double cylinderSpeed=0;
+    unsigned cylinderPriority=0;
     std::vector<rope::Swing> ropes;
     int hanging=-1, grabDelay=0;
     std::vector<Zip> zips;
@@ -165,6 +171,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        leaveCylinder();
         for(auto &p:platforms) p.fallStart=0;
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
@@ -235,11 +242,65 @@ struct Player {
             charge=0;crouch=rolling=false;riding=-1;slopeAngle=0;break;
         }
     }
+    // Type 8 is the AIZ rising spiral. Its entry bounds, speed threshold,
+    // phase advance and rise are derived from the inspected Origins callback.
+    // The approach and exit are simplified for this point-sensor preview.
+    void leaveCylinder() {
+        if(cylinder>=0) priority=cylinderPriority;
+        cylinder=-1;cylinderPhase=0;
+    }
+    void startCylinder() {
+        if(cylinder>=0 || !grounded || riding>=0) return;
+        double speed=surfaceRide?surfaceRide->speed:vx;
+        if(speed<=3) return;
+        for(size_t i=0;i<cylinders.size();++i) {
+            const auto &c=cylinders[i];
+            if(x<c.x-c.radius-112 || x>c.x-c.radius || y-12<c.y+c.length-64 || y-12>c.y+c.length) continue;
+            cylinder=int(i);cylinderPhase=1;cylinderSpeed=speed;cylinderAngle=768;cylinderPriority=priority;
+            surfaceRide.reset();slopeAngle=0;rolling=crouch=false;charge=0;vy=0;break;
+        }
+    }
+    bool followCylinder(int dir,bool jump) {
+        if(cylinder<0) return false;
+        const auto &c=cylinders[size_t(cylinder)];
+        if(dir<0) cylinderSpeed-=.125;
+        if(jump || cylinderSpeed<=3) {
+            vx=cylinderSpeed;vy=jump?-6.5:0;grounded=false;
+            if(jump) ++jumps;
+            leaveCylinder();return true;
+        }
+        vx=cylinderSpeed;vy=0;grounded=true;facing=1;fired=-1;
+        if(cylinderPhase==1) {
+            x=std::min(c.x,x+cylinderSpeed);
+            // Follow the entrance slope where available, then enter the shaft.
+            if(auto f=g.floorBetween(int(x),int(y)-8,int(y)+12,plane)) y=*f;
+            if(x>=c.x) cylinderPhase=2;
+        } else if(cylinderPhase==2) {
+            cylinderAngle=(cylinderAngle+int(cylinderSpeed*2))&1023;
+            x=c.x+(c.radius-24)*std::cos(cylinderAngle*surface::tau/1024);
+            y=std::max(c.y-c.length+64,y-std::floor(cylinderSpeed*2)/8);
+            priority=cylinderAngle>=512?0:1;
+            if(y<=c.y-c.length+64) cylinderPhase=3;
+        } else {
+            // Finish across the open top passage before restoring ordinary
+            // terrain collision. Exact Origins exit/body handling is pending.
+            x=std::min(c.x+c.radius+24,x+cylinderSpeed);
+            if(x>=c.x+c.radius+24) {
+                auto f=g.floorBetween(int(x),int(y)-8,int(y)+16,plane);
+                if(f) y=*f;
+                else grounded=false;
+                leaveCylinder();
+            }
+        }
+        return true;
+    }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
         for(auto &wall:walls) if(wall.age>=0 && wall.age<45) ++wall.age;
         updateCollapses();
         if(followRope(dir,jump)) return;
+        startCylinder();
+        if(followCylinder(dir,jump)) return;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
@@ -333,7 +394,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc<4 || argc>12) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture [rope-fixture [zip-fixture [log-fixture]]]]]]]]\n";return 2;}
+    if(argc<4 || argc>13) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture [rope-fixture [zip-fixture [log-fixture [cylinder-fixture]]]]]]]]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -422,7 +483,7 @@ int main(int argc,char **argv) {
             if(!objects.eof()) throw std::runtime_error("invalid zip fixture");
         }
         p.logStart=p.platforms.size();
-        if(argc==12) {
+        if(argc>=12) {
             std::ifstream objects(argv[11]);
             if(!objects) throw std::runtime_error("cannot open log fixture");
             Platform obj{}; int bottom;
@@ -439,9 +500,19 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid log fixture");
         }
+        if(argc==13) {
+            std::ifstream objects(argv[12]);
+            if(!objects) throw std::runtime_error("cannot open cylinder fixture");
+            Cylinder c{};
+            while(objects>>c.slot>>c.x>>c.y>>c.type>>c.length>>c.radius) {
+                if(c.slot<0 || !std::isfinite(c.x)||!std::isfinite(c.y)||c.type!=8||c.length<64||c.length>1024||c.radius<32||c.radius>512||c.x-c.radius-112<0||c.x+c.radius+24>=g.w*16||c.y-c.length<0||c.y+c.length>=g.h*16||p.cylinders.size()>=128) throw std::runtime_error("invalid cylinder");
+                p.cylinders.push_back(c);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid cylinder fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot));for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;for(size_t i=p.logStart;i<p.platforms.size();++i) std::cout<<','<<p.platforms[i].py(p.clock)-p.platforms[i].top;std::cout<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot))<<','<<(p.cylinder<0?-1:p.cylinders[size_t(p.cylinder)].slot)<<','<<p.cylinderPhase<<','<<p.cylinderAngle;for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;for(size_t i=p.logStart;i<p.platforms.size();++i) std::cout<<','<<p.platforms[i].py(p.clock)-p.platforms[i].top;std::cout<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
@@ -457,7 +528,7 @@ int main(int argc,char **argv) {
                 p.surfaceEnabled=(jump&32)!=0;
                 if(!p.surfaceEnabled) p.leaveSurface();
                 if(jump&4) p.respawn();
-                else if(jump&8) {p.hanging=-1;p.zip=-1;p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                else if(jump&8) {p.hanging=-1;p.zip=-1;p.leaveCylinder();p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
                 if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
                 report();

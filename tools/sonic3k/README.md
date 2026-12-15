@@ -565,3 +565,31 @@ The next wall is near an unimplemented Cylinder object at (11520,944);
 its role in the remaining route has not yet been verified.
 The checkpoint, boss and full act completion are still not reached.
 No original game assets are committed.
+
+
+## AIZ1 type-8 rising Cylinder preview
+
+The local scene contains a type-8 Cylinder at (11520,944), with
+length=160 and radius=124. Inspection of the local x64 Origins build
+identified the create switch table at RVA 0x199ed0, type-8 branch at
+0x199c56 and state routine at 0x19d160. The entry region, positive
+ground speed threshold (>3), phase advance and upward movement are
+informed by that analysis. The native preview uses an approximate
+foot sensor, entrance and top-exit handling, sprite frame selection
+and draw priority. The exact original collision handling, camera
+bounds, layer manipulation and all player states are not reconstructed.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --cylinder
+```
+
+The original-spawn route test enables all currently supported fixtures,
+observes all three cylinder phases and both draw priorities, verifies
+a grounded exit and reaches X=12754 with 22 rings, 3 lives and 100 points.
+The earlier extended route and integrated double-loop regression also
+passed with the rebuilt binary. The test stops deliberately at X>=12750;
+a longer trial using ordinary right/jump inputs fell into a later gap.
+The checkpoint, fire sequence, boss and full act completion are not
+verified. Rebuild the native probe for the updated interactive protocol.
+No original assets or executable code are included in the repository.
