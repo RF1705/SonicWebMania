@@ -73,7 +73,7 @@ class Scene:
         return (max(0, min(self.width-W, int(x)-W//2)),
                 max(0, min(self.height-H, int(y)-H//2)))
 
-    def render(self, x, y, grounded):
+    def render(self, x, y, grounded, full_rotation=False):
         cx, cy = self.camera(x, y)
         image = Image.new('RGBA', (W, H), (32, 96, 128, 255))
         def layer(name):
@@ -97,7 +97,7 @@ class Scene:
         self.objects.draw(image, cx, cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
-            self.sonic.draw(image, px, py, self.angle if grounded else 0)
+            self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation)
         if not self.priority: layer('FG High')
         draw = ImageDraw.Draw(image)
         if g.shield:

@@ -277,3 +277,30 @@ both planes. The actual AIZ loop route is not yet verified. Full player
 body/sensor pairs, integration with plane switches, airborne collisions
 and reattachment, and native game logic remain outstanding. Synthetic
 test success does not establish original Origins physics fidelity.
+
+
+## Original AIZ1 double-loop regression and graphical replay
+
+The standalone surface probe now accepts the original local PlaneSwitch
+fixture. The attached rider updates its plane and draw priority with a
+rotated approximate body-center offset. This fixes loss of contact at the
+top of both original loops in the tested forward route (start x=10480).
+The regression tests require all four surface modes, the A-to-B switch
+on each ceiling, the return to A after exit, and uninterrupted attachment.
+Initial tangent speeds of 8, 10, 12 and 16 pass both loops; 6 detaches
+before reaching the ceiling. Disabling switches at speed 10 also fails.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 surface_probe.cpp -o /tmp/surface_probe
+python3 test_real_loops.py /tmp/surface_probe /path/to/Sonic3ku.rsdk
+python3 loop_replay.py /tmp/surface_probe /path/to/Sonic3ku.rsdk /tmp/aiz-loops.gif
+```
+
+The GIF is a deterministic visualization of the contact-point trace with
+original tiles and rotated Sonic sprites; it is not interactive gameplay.
+No generated images or original game assets are committed. The normal
+viewer still uses the original movement probe; merging both physics
+implementations, full body sensors, airborne reattachment, reverse
+traversal of the actual loops and integration with gameplay remain open.
+The synthetic surface tests, ten movement tests, slope tests and sprite
+tests also passed locally.

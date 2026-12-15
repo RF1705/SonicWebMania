@@ -98,7 +98,7 @@ class SonicAnimator:
             if self.index == len(anim.frames):
                 self.index = anim.loop
 
-    def draw(self, image, x, feet_y, angle=0):
+    def draw(self, image, x, feet_y, angle=0, full_rotation=False):
         frame = self.sprites.animations[self.name].frames[self.index]
         sprite = self.sprites.image(frame, self.facing)
         if not sprite.width or not sprite.height:
@@ -108,7 +108,7 @@ class SonicAnimator:
         bottom = frame.hitboxes[0][3] if frame.hitboxes else 0
         if self.facing < 0:
             px = -px - sprite.width
-        if angle and abs(angle)<48:
+        if angle and (full_rotation or abs(angle)<48):
             # Rotate around the contact sensor, not the sprite's bounding box.
             pad = max(64, abs(px)+sprite.width+2, abs(py-bottom)+sprite.height+2)
             canvas = Image.new('RGBA', (2*pad, 2*pad))
