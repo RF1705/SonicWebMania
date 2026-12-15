@@ -683,3 +683,33 @@ handoff, FireBreath, integrated double-loop, checkpoint, wall, rope,
 zip, waterfall log and collapsing ledge regression scripts also pass.
 Other special tile substitutions, palette effects and the scripted
 original fire cutscene remain pending. No game assets are committed.
+
+
+## Act 2 shared object preview
+
+The existing ring, spring, monitor, enemy, checkpoint, moving platform
+and plane-switch loaders now take a stage folder, defaulting to AIZ1.
+The AIZ2 handoff initializes fresh scene-local collections but retains
+the carried GameState, and starts the native probe with Act 2 spring,
+platform and switch fixtures. Supported placements: 306 fixed rings,
+23 springs, 26 moving platforms, 22 visible monitors, 39 static upward
+spikes, 9 Cyclone, 11 Tulippon, 1 Saruder, 5 StarPost and 28 PlaneSwitch.
+These counts reflect the supported preview subset, not exact original
+behavior or individual testing of every placement. Ten springs with
+unsupported configurations, six hidden monitors and 39 differently
+oriented/moving spikes are excluded. Other Act 2-specific objects
+remain pending.
+
+```sh
+python3 test_act2_objects.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --fire
+```
+
+The new test checks inventory and shared rewards, actual checkpoint,
+spring and platform contact on both planes using debug spawns, and a
+2600-frame ordinary-input run from the mapped entry (128,783) with
+22 carried rings, 3 lives and 100 points. It reaches X=3447.97 with
+29 rings and 3 lives, then stalls at a high wall. The boss is not yet
+reached on this route. The existing original-spawn handoff, FireBreath,
+animated tile and integrated double-loop tests also pass locally.
+No native code was changed and no original game assets were committed.

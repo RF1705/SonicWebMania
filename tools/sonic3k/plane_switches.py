@@ -3,8 +3,8 @@ import struct
 from export_aiz import Reader, md5, words
 
 
-def load_switches(pack):
-    r = Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'), b'SCN\0')
+def load_switches(pack, folder='3K_AIZ1'):
+    r = Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'), b'SCN\0')
     r.take(16); r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8(); r.string(); r.take(10); r.take(r.u16()*6)
@@ -32,6 +32,6 @@ def load_switches(pack):
     return result
 
 
-def write_switches(pack,path):
-    rows=load_switches(pack)
+def write_switches(pack,path,folder='3K_AIZ1'):
+    rows=load_switches(pack,folder)
     path.write_text(''.join(' '.join(map(str,row))+'\n' for row in rows))

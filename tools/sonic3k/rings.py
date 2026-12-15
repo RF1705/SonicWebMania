@@ -4,8 +4,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def positions(pack):
-    r = Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'), b'SCN\0')
+def positions(pack, folder='3K_AIZ1'):
+    r = Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'), b'SCN\0')
     r.take(16)
     r.take(r.u8()+1)
     for _ in range(r.u8()):
@@ -41,8 +41,8 @@ def positions(pack):
 
 
 class RingState:
-    def __init__(self, pack):
-        self.positions = positions(pack)
+    def __init__(self, pack, folder='3K_AIZ1'):
+        self.positions = positions(pack,folder)
         self.sprites = SpriteFile(pack, '3K_Global/Ring.bin')
         self.collected = set()
         self.sparkles = {}

@@ -6,8 +6,8 @@ from sprite_animation import SpriteFile
 
 
 class Platforms:
-    def __init__(self, pack):
-        r = Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'), b'SCN\0')
+    def __init__(self, pack, folder='3K_AIZ1'):
+        r = Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'), b'SCN\0')
         r.take(16); r.take(r.u8()+1)
         for _ in range(r.u8()):
             r.u8(); r.string(); r.take(10); r.take(r.u16()*6)

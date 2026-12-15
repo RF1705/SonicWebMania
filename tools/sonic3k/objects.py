@@ -5,8 +5,8 @@ from sprite_animation import SpriteFile
 from enemies import Enemies
 
 
-def load_objects(pack):
-    r = Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'), b'SCN\0')
+def load_objects(pack, folder='3K_AIZ1'):
+    r = Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'), b'SCN\0')
     r.take(16); r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8(); r.string(); r.take(10); r.take(r.u16()*6)
@@ -81,10 +81,10 @@ class GameState:
 
 
 class Objects:
-    def __init__(self,pack):
-        self.data=load_objects(pack)
+    def __init__(self,pack, folder='3K_AIZ1'):
+        self.data=load_objects(pack,folder)
         self.game=GameState()
-        self.extra=Enemies(pack)
+        self.extra=Enemies(pack,folder)
         self.enemies={slot:[x,y,-1 if direction else 1,0] for slot,x,y,direction in self.data['Cyclone']}
         self.sprites={name:SpriteFile(pack,path) for name,path in (
             ('ItemBox','3K_Global/ItemBox.bin'),('Spikes','3K_Global/Spikes.bin'),('Cyclone','3K_AIZ/Cyclone.bin'))}

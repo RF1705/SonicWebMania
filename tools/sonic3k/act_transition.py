@@ -1,12 +1,18 @@
 """Opt-in AIZ1 -> AIZ2 geometry handoff, not the original fire cutscene."""
 import io
+import math
 import struct
 from pathlib import Path
 from PIL import Image, ImageDraw
 from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile, SonicAnimator
 from viewer import Native, Scene, advance, W, H
-from objects import GameState
+from objects import GameState, Objects
+from rings import RingState
+from springs import Springs
+from checkpoints import Checkpoints
+from platforms import Platforms
+from plane_switches import write_switches
 from firebreath import FireBreath
 from animated_tiles import AnimatedTiles
 
@@ -55,6 +61,14 @@ class Act2Geometry:
         atlas=atlas.convert('RGBA') if atlas.info.get('transparency')==0 else Scene.transparent(atlas)
         self.tiles=[atlas.crop((0,i*16,16,(i+1)*16)) for i in range(1024)]
         self.cache={};self.game=game
+        folder="3K_AIZ2"
+        self.rings=RingState(pack,folder)
+        self.springs=Springs(pack,folder)
+        self.platforms=Platforms(pack,folder)
+        self.checkpoints=Checkpoints(pack,folder)
+        self.objects=Objects(pack,folder)
+        self.objects.game=game
+        self.pack=pack
         self.boss=FireBreath(pack,self.entities["FireBreath"])
         self.bounce=0
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
@@ -67,10 +81,15 @@ class Act2Geometry:
         if a[:2]!=b[:2] or not (0<=x<self.width and 0<=y<self.height):raise ValueError('Invalid mapped spawn')
         path.write_bytes(b'S3KGEO1\0'+struct.pack('<HHii',*a[:2],round(x*65536),round(y*65536))+self.masks+b''.join(struct.pack('<%dH'%len(v[3]),*v[3]) for v in (a,b)))
 
+    def start_native(self,probe,directory,x,y,plane):
+        f,s,p,t=(Path(directory)/name for name in ("aiz2.geo","aiz2-springs","aiz2-platforms","aiz2-switches"))
+        self.fixture(f,x,y)
+        self.springs.write(s);self.platforms.write(p);write_switches(self.pack,t,"3K_AIZ2")
+        return Native(probe,f,plane,s,p,t,surface=True)
+
     def tick(self,native,direction,jump=False,down=False):
         if self.game.lives<=0:return
         g=self.game
-        g.tick()
         action=g.pending;g.pending=0
         if action==4:
             if not self.boss.defeated:self.boss.reset()
@@ -82,13 +101,22 @@ class Act2Geometry:
         self.bounce=0
         native.tick(direction,jump,down,action=action,boosted=bool(g.speed))
         self.animated.clock=native.clock
+        self.platforms.clock=native.clock
+        self.springs.tick(native.fired)
         if native.fallen:
             g.die();g.pending=0
             if not self.boss.defeated:self.boss.reset()
             return
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         x,y,grounded=native.state
-        self.bounce=self.boss.tick(x,y,(self.sonic.name=='Jump' and not g.immunity),g)
+        if native.surface_active:
+            a=native.angle*math.tau/256
+            x+=12*math.sin(a);y+=12*(1-math.cos(a))
+        self.checkpoints.tick(x,y,native)
+        self.rings.tick(x,y)
+        attacking=self.sonic.name=="Jump" and not g.immunity
+        self.objects.tick(x,y,attacking,len(self.rings.collected))
+        if g.pending!=4:self.bounce=self.boss.tick(x,y,attacking,g)
 
     def render(self,x,y,grounded):
         cx,cy=self.camera(x,y)
@@ -103,6 +131,11 @@ class Act2Geometry:
                     t=tiles[row*w+col%w]
                     if t!=65535:image.alpha_composite(self.tile(t),(col*16-ox,row*16-oy))
         for name in ('Background','FG Low','Platform'):layer(name)
+        self.platforms.draw(image,cx,cy)
+        self.checkpoints.draw(image,cx,cy)
+        self.rings.draw(image,cx,cy)
+        self.springs.draw(image,cx,cy)
+        self.objects.draw(image,cx,cy)
         self.boss.draw(image,cx,cy)
         if not self.game.immunity or self.game.immunity//4%2==0:
             self.sonic.draw(image,round(x)-cx,round(y)-cy)
@@ -146,9 +179,8 @@ class Transition:
         for name in ('rings','lives','score','shield','invincible','speed','immunity'):
             setattr(carried,name,getattr(g,name))
         next_scene=Act2Geometry(self.pack,carried)
-        target=(x-OFFSET[0],y-OFFSET[1]);fixture=self.directory/'aiz2.geo'
-        next_scene.fixture(fixture,*target)
-        next_native=Native(self.probe,fixture,plane)
+        target=(x-OFFSET[0],y-OFFSET[1])
+        next_native=next_scene.start_native(self.probe,self.directory,*target,plane)
         # Existing player progress survives; local stage/checkpoint/objects do not.
         self.native.close();self.native=next_native;self.scene=next_scene
         self.target=target;self.act=2

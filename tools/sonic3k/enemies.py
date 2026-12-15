@@ -4,8 +4,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def load_enemies(pack):
-    r=Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'),b'SCN\0')
+def load_enemies(pack, folder='3K_AIZ1'):
+    r=Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'),b'SCN\0')
     r.take(16); r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8(); r.string(); r.take(10); r.take(r.u16()*6)
@@ -34,8 +34,8 @@ def load_enemies(pack):
 
 
 class Enemies:
-    def __init__(self,pack):
-        self.rows=load_enemies(pack)
+    def __init__(self,pack, folder='3K_AIZ1'):
+        self.rows=load_enemies(pack,folder)
         self.sprites={n:SpriteFile(pack,'3K_AIZ/'+n+'.bin') for n in ('Saruder','Tulippon')}
         self.timers={r[0]:0 for r in self.rows}
         self.shots=[]

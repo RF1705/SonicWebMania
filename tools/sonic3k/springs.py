@@ -4,8 +4,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def positions(pack):
-    r = Reader(pack.read('Data/Stages/3K_AIZ1/Scene1.bin'), b'SCN\0')
+def positions(pack, folder='3K_AIZ1'):
+    r = Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'), b'SCN\0')
     r.take(16); r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8(); r.string(); r.take(10); r.take(r.u16()*6)
@@ -27,7 +27,8 @@ def positions(pack):
             kind, flip = field('type'), field('flipFlag')
             if (kind not in (0,2,3) or flip not in (0,1) or field('filter') != 255
                 or any(field(k) for k in ('planeFilter','swap','passThrough','velOverride','onGround'))):
-                raise ValueError('Unsupported spring configuration')
+                if folder=='3K_AIZ1': raise ValueError('Unsupported spring configuration')
+                continue
             result.append((slot, x/65536, y/65536, kind, flip))
     if r.pos != len(r.data) or len({p[0] for p in result}) != len(result):
         raise ValueError('Invalid scene object data')
@@ -35,8 +36,8 @@ def positions(pack):
 
 
 class Springs:
-    def __init__(self, pack):
-        self.positions = positions(pack)
+    def __init__(self, pack, folder='3K_AIZ1'):
+        self.positions = positions(pack,folder)
         self.sprites = SpriteFile(pack, '3K_Global/Springs.bin')
         self.age = 0
         self.active = {}
