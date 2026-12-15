@@ -64,6 +64,14 @@ These show the app's own screens and the Plus menu; none of them contain game gr
 |---|---|
 | <img src="docs/images/web-pin.png" alt="Transfer page asking for the PIN" width="260"> | <img src="docs/images/web-page.png" alt="Transfer page with storage, Sonic Mania's pack, saves per game, retro game packs, Sonic Origins audio and videos, mods and settings" width="260"> |
 
+## Optional webOS Network Storage (rooted TVs)
+
+[webos-network-storage](https://github.com/RF1705/webos-network-storage) can expose an SMB or NFSv4 share to the app jail. Enable a writable profile (`READ_ONLY=false`), select application `io.github.pustal.sonicwebmania` (or your custom build's app ID) and mount/expose the share. The mount is visible inside the jail at `/media/developer/network-storage/<mount-name>`.
+
+Open the existing PIN-protected transfer page and select **App data and saves** (use **Check Network Storage** after mounting a share). Apply the selection, close the app and reopen it. The entire app data directory will be `/media/developer/network-storage/<mount-name>/SonicWebMania`, including game packs, saves, settings, achievements and mods. Existing local data is not moved; back it up and copy it manually if desired. USB storage remains available for packs and mods; the app's existing move/replace operations still apply to those files.
+
+The selection is saved in the local app home, not on the NAS. If a selected share is missing or not writable at startup, the app offers Retry, Switch to internal storage, or Exit rather than silently opening a different save profile. Keep the share mounted while playing, and avoid using the same data directory from multiple running instances. No root privileges are needed by SonicWebMania itself, and TVs without Network Storage keep the normal local/USB behaviour. The advanced `SWM_DATA_DIR` environment override still takes precedence.
+
 ## Remote control
 
 Hold the remote sideways, like a classic pad. The colour buttons match the Xbox

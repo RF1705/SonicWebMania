@@ -13,6 +13,9 @@
 #include <filesystem>
 #include <fstream>
 #include <system_error>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 
@@ -46,6 +49,66 @@ bool EnsureWritableDirectory(const fs::path &dir)
     }
     fs::remove(probe, ec);
     return true;
+}
+
+// Network Storage mounts are exposed into the application jail by its root helper.
+constexpr const char *kNetworkRoot = "/media/developer/network-storage";
+
+bool SafeMountName(const std::string &name)
+{
+    return !name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
+}
+
+fs::path NetworkPreferencePath()
+{
+#if defined(SWM_TARGET_WEBOS)
+    if (const char *home = std::getenv("HOME"))
+        if (*home)
+            return fs::path(home) / ".sonicwebmania-network-storage";
+#endif
+    return {};
+}
+
+// Same mount test as webos-network-storage: a leftover, unmounted directory
+// has the same device number as its parent. Do not write into such directories.
+bool MountedNetworkShare(const std::string &name, bool requireWritable)
+{
+    if (!SafeMountName(name))
+        return false;
+    const auto path = fs::path(kNetworkRoot) / name;
+    struct stat parent {}, share {};
+    if (stat(kNetworkRoot, &parent) != 0 || lstat(path.c_str(), &share) != 0
+        || !S_ISDIR(share.st_mode) || share.st_dev == parent.st_dev)
+        return false;
+    if (!requireWritable)
+        return true;
+    struct statvfs info {};
+    if (statvfs(path.c_str(), &info) != 0 || (info.f_flag & ST_RDONLY))
+        return false;
+    const auto folder = path / Storage::kUsbFolderName;
+    struct stat data {};
+    if (lstat(folder.c_str(), &data) == 0)
+        return S_ISDIR(data.st_mode) && data.st_dev == share.st_dev && access(folder.c_str(), W_OK | X_OK) == 0;
+    return access(path.c_str(), W_OK | X_OK) == 0;
+}
+
+bool PrepareNetworkDirectory(const std::string &name)
+{
+    if (!MountedNetworkShare(name, true))
+        return false;
+    const auto path = fs::path(kNetworkRoot) / name / Storage::kUsbFolderName;
+    std::error_code ec;
+    fs::create_directory(path, ec);
+    if (ec || !MountedNetworkShare(name, true))
+        return false;
+    // Use an exclusive, uniquely named probe instead of overwriting a file on the NAS.
+    std::string probe = (path / ".swm-write-XXXXXX").string();
+    const int fd = mkstemp(probe.data());
+    if (fd < 0)
+        return false;
+    const bool closed = close(fd) == 0;
+    const bool removed = unlink(probe.c_str()) == 0;
+    return closed && removed && MountedNetworkShare(name, true);
 }
 
 /** Last write time of @p path as seconds since the Unix epoch (0 on error). */
@@ -94,11 +157,73 @@ void AdoptLegacyData(const fs::path &home, const fs::path &dir)
 
 } // namespace
 
+std::string Storage::NetworkStorageSelection()
+{
+    const auto path = NetworkPreferencePath();
+    if (path.empty())
+        return {};
+    std::ifstream in(path);
+    std::string name;
+    if (std::getline(in, name))
+        return name; // Invalid nonempty selections also fail closed at startup.
+    return {};
+}
+
+std::vector<std::string> Storage::NetworkStorageMounts()
+{
+    std::vector<std::string> names;
+#if defined(SWM_TARGET_WEBOS)
+    if (NetworkPreferencePath().empty())
+        return names;
+    std::error_code ec;
+    for (fs::directory_iterator it(kNetworkRoot, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        if (MountedNetworkShare(name, true))
+            names.push_back(name);
+    }
+    std::sort(names.begin(), names.end());
+#endif
+    return names;
+}
+
+bool Storage::SetNetworkStorageSelection(const std::string &name)
+{
+    const auto path = NetworkPreferencePath();
+    if (path.empty() || (!name.empty() && !PrepareNetworkDirectory(name)))
+        return false;
+    // The preference must stay local so an offline NAS cannot hide it.
+    std::string temp = path.string() + ".XXXXXX";
+    const int fd = mkstemp(temp.data());
+    if (fd < 0)
+        return false;
+    const std::string value = name + "\n";
+    const bool written = write(fd, value.data(), value.size()) == static_cast<ssize_t>(value.size());
+    const bool synced = fsync(fd) == 0;
+    const bool closed = close(fd) == 0;
+    if (written && synced && closed && rename(temp.c_str(), path.c_str()) == 0)
+        return true;
+    unlink(temp.c_str());
+    return false;
+}
+
+bool Storage::IsNetworkStorage() const
+{
+    return root_.rfind(std::string(kNetworkRoot) + "/", 0) == 0;
+}
+
 Storage Storage::Resolve()
 {
     if (const char *overrideDir = std::getenv("SWM_DATA_DIR")) {
         if (*overrideDir && EnsureWritableDirectory(overrideDir))
             return Storage(overrideDir, true);
+    }
+
+    const std::string network = NetworkStorageSelection();
+    if (!network.empty()) {
+        if (PrepareNetworkDirectory(network))
+            return Storage((fs::path(kNetworkRoot) / network / kUsbFolderName).string(), true);
+        // Never silently start a different save profile on an unavailable NAS.
+        return Storage("", false);
     }
 
     if (const char *home = std::getenv("HOME")) {

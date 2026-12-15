@@ -336,6 +336,14 @@ int32 main(int32 argc, char *argv[])
 
     // The engine reads and writes everything relative to the working directory.
     swm::Storage storage = swm::Storage::Resolve();
+    while (storage.Root().empty()) {
+        const auto recovery = swm::RunStorageRecoveryScreen();
+        if (recovery == swm::StorageRecovery::Exit)
+            return 0;
+        if (recovery == swm::StorageRecovery::Local && !swm::Storage::SetNetworkStorageSelection(""))
+            return 1;
+        storage = swm::Storage::Resolve();
+    }
     if (chdir(storage.Root().c_str()) != 0) {
         std::fprintf(stderr, "SonicWebMania: cannot enter %s\n", storage.Root().c_str());
         return 1;
