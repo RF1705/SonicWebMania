@@ -7,6 +7,7 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile, SonicAnimator
 from viewer import Native, Scene, advance, W, H
 from objects import GameState
+from firebreath import FireBreath
 
 # The local Origins fire callback calls its entity-transfer helper with
 # this fixed-point offset, then selects the next scene. The preview does
@@ -52,6 +53,8 @@ class Act2Geometry:
         atlas=atlas.convert('RGBA') if atlas.info.get('transparency')==0 else Scene.transparent(atlas)
         self.tiles=[atlas.crop((0,i*16,16,(i+1)*16)) for i in range(1024)]
         self.cache={};self.game=game
+        self.boss=FireBreath(pack,self.entities["FireBreath"])
+        self.bounce=0
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         r=Reader(pack.read('Data/Stages/3K_AIZ2/TileConfig.bin'),b'TIL\0')
         self.masks=r.compressed()
@@ -64,11 +67,25 @@ class Act2Geometry:
 
     def tick(self,native,direction,jump=False,down=False):
         if self.game.lives<=0:return
-        self.game.tick()
-        native.tick(direction,jump,down,boosted=bool(self.game.speed))
+        g=self.game
+        g.tick()
+        action=g.pending;g.pending=0
+        if action==4:
+            if not self.boss.defeated:self.boss.reset()
+            self.bounce=0
+        if not action and self.bounce:
+            action=8;direction=self.bounce
+        elif action==8:
+            direction=g.knock
+        self.bounce=0
+        native.tick(direction,jump,down,action=action,boosted=bool(g.speed))
         if native.fallen:
-            self.game.die();self.game.pending=0
+            g.die();g.pending=0
+            if not self.boss.defeated:self.boss.reset()
+            return
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+        x,y,grounded=native.state
+        self.bounce=self.boss.tick(x,y,(self.sonic.name=='Jump' and not g.immunity),g)
 
     def render(self,x,y,grounded):
         cx,cy=self.camera(x,y)
@@ -83,11 +100,15 @@ class Act2Geometry:
                     t=tiles[row*w+col%w]
                     if t!=65535:image.alpha_composite(self.tile(t),(col*16-ox,row*16-oy))
         for name in ('Background','FG Low','Platform'):layer(name)
-        self.sonic.draw(image,round(x)-cx,round(y)-cy)
+        self.boss.draw(image,cx,cy)
+        if not self.game.immunity or self.game.immunity//4%2==0:
+            self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
         d=ImageDraw.Draw(image);d.rectangle((0,0,W,26),fill=(12,18,30))
-        d.text((5,2),'AIZ2 | geometry preview (objects not implemented)',fill='white')
+        d.text((5,2),'AIZ2 | experimental FireBreath encounter',fill='white')
         g=self.game;d.text((5,14),f'RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}',fill='white')
+        if self.boss.active is not None:
+            d.text((W-140,14),'FIREBREATH '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
         if g.lives<=0:d.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
 

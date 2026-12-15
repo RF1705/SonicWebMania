@@ -630,3 +630,31 @@ and checkpoint regression tests passed locally. A separate headless
 CLI test with a debug spawn also passed. GUI interaction was not
 manually tested. This is not a full Act 1 boss/cutscene completion or
 a complete Act 2 gameplay implementation. No original data are committed.
+
+
+## Experimental FireBreath encounter in Act 2
+
+The Act 2 preview selects one of the two original FireBreath placements
+when the player approaches. It renders original Body, ExhaustFlame,
+Hatch, Bomb and FullExplosion frames. Preview-only hover and projectile
+behavior, six hit points, a 48-frame hit cooldown, separation between
+hits, and a 1000-point defeat reward are not recovered original game
+constants. Contact damage uses the existing GameState, with native
+knockback, attack bounce and respawn commands. The encounter resets on
+death unless already defeated.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_firebreath.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Local tests confirm boss state, repeated-hit protection, projectile
+damage, defeat and reward. Real Act 2 geometry tests use debug spawns
+near each original placement and regular jump/movement inputs on both
+planes to land one hit, bounce and respawn. The entire battle was tested
+at the state-machine level, not completed by normal inputs. The original
+Act 1 spawn -> Act 2 handoff and integrated double-loop regression
+also pass. Act 2 terrain objects, the approach from its beginning to
+the boss, animated tile substitutions, arena locking, exact boss AI,
+the original fire cutscene and post-boss progression remain pending.
+No game assets or original executable code are committed.
