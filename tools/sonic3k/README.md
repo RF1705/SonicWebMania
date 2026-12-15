@@ -252,3 +252,28 @@ Synthetic slope tests on both planes and mirrored ramps, reset and jump
 checks and original sprite rotation tests pass. Previous movement,
 interactions, springs, objects, platforms, switches and sprite tests pass.
 A real AIZ1 slope was reached in the preview. No original assets committed.
+
+
+## Experimental four-direction surface probe
+
+A separate native C++17 probe queries floor, right-wall, ceiling and
+left-wall boundaries from the existing geometry fixture. It reads the
+directional tile angles and applies flip transforms. Its experimental rider
+tracks a single contact point using tangent speed and local boundary
+selection, detaches on a jump or insufficient ceiling speed. The existing
+movement probe and desktop viewer are unchanged.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 surface_probe.cpp -o /tmp/surface_probe
+python3 test_surface_probe.py /tmp/surface_probe
+python3 export_aiz.py /path/to/Sonic3ku.rsdk /tmp/aiz.geo
+python3 test_surface_probe.py /tmp/surface_probe --real /tmp/aiz.geo
+```
+
+The asset-free synthetic circular fixture tests all four modes and both
+directions of traversal on both collision planes, jump and ceiling
+detachment. The optional real AIZ fixture confirms the spawn floor on
+both planes. The actual AIZ loop route is not yet verified. Full player
+body/sensor pairs, integration with plane switches, airborne collisions
+and reattachment, and native game logic remain outstanding. Synthetic
+test success does not establish original Origins physics fidelity.
