@@ -153,6 +153,9 @@ add_library(swm_port STATIC
     src/port/UsbDrives.cpp
     "${SWM_GENERATED_DIR}/WebPage.generated.h"
 )
+if(SWM_TARGET_WEBOS)
+    target_sources(swm_port PRIVATE src/port/WebOSPlayerLeds.cpp)
+endif()
 target_compile_features(swm_port PUBLIC cxx_std_17)
 set_target_properties(swm_port PROPERTIES CXX_EXTENSIONS OFF)
 target_include_directories(swm_port
@@ -210,6 +213,7 @@ set(RETRO_OUTPUT_NAME "SonicWebMania" CACHE STRING "Executable name" FORCE)
 set(PLUS_VIDEO_CONVERTER ON CACHE BOOL "" FORCE)
 set(PLUS_THEORA_ENCODER_LINKED ON CACHE BOOL "" FORCE)
 
+include(OriginsAudioTestPatch)
 add_subdirectory("${SWM_RSDK_DIR}" rsdk)
 
 target_link_libraries(RetroEngine ${GAME_NAME})

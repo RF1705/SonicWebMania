@@ -48,6 +48,7 @@
 #include "NetInfo.h"
 #include "PortInfo.h"
 #include "SettingsChannel.h"
+#include "AudioVolumes.h"
 #include "RetroGames.h"
 #include "RsdkPack.h"
 #include "Storage.h"
@@ -449,9 +450,9 @@ std::string GeneratePin()
     return buffer;
 }
 
-TransferServer::TransferServer(Storage &storage, SettingsChannel &settings, const RetroLibrary &retro, const ModLibrary &mods,
+TransferServer::TransferServer(Storage &storage, SettingsChannel &settings, AudioVolumes &volumes, const RetroLibrary &retro, const ModLibrary &mods,
                                std::string pin)
-    : storage_(storage), settings_(settings), retro_(retro), mods_(mods), pin_(std::move(pin))
+    : storage_(storage), settings_(settings), volumes_(volumes), retro_(retro), mods_(mods), pin_(std::move(pin))
 {
 }
 
@@ -590,6 +591,32 @@ void TransferServer::RegisterRoutes()
         res.set_content(kWebPageHtml, "text/html; charset=utf-8");
     });
 
+    server.Get("/api/network-storage", [this](const httplib::Request &, httplib::Response &res) {
+        std::ostringstream json;
+        json << "{\"active\":" << (storage_.IsNetworkStorage() ? "true" : "false")
+             << ",\"selected\":\"" << JsonEscape(Storage::NetworkStorageSelection()) << "\",\"mounts\":[";
+        bool first = true;
+        for (const auto &name : Storage::NetworkStorageMounts()) {
+            if (!first)
+                json << ",";
+            first = false;
+            json << "\"" << JsonEscape(name) << "\"";
+        }
+        json << "]}";
+        res.set_content(json.str(), kJsonType);
+    });
+
+    server.Put("/api/network-storage", [this](const httplib::Request &req, httplib::Response &res) {
+        const bool internal = req.get_param_value("internal") == "1";
+        const std::string name = req.get_param_value("mount");
+        if ((internal && !name.empty()) || (!internal && name.empty()))
+            return Fail(res, 400, "Missing or ambiguous storage selection.");
+        if (!Storage::SetNetworkStorageSelection(internal ? std::string() : name))
+            return Fail(res, 409, "Storage is unavailable, read-only, or the choice could not be saved.");
+        PublishEvent("Storage selection saved. Close and reopen the app.");
+        res.set_content("Storage selection saved. Close and reopen the app.", "text/plain");
+    });
+
     server.Get("/api/status", [this](const httplib::Request &, httplib::Response &res) {
         const TransferStatus status   = Snapshot();
         const GameSettings settings   = settings_.Current();
@@ -603,6 +630,7 @@ void TransferServer::RegisterRoutes()
              << ",\"mode\":\"" << (setupMode_.load() ? "setup" : "game") << "\""
              << ",\"freeBytes\":" << storage_.FreeBytes() << ",\"safetyMarginBytes\":" << Storage::kSafetyMarginBytes
              << ",\"persistent\":" << (storage_.IsPersistent() ? "true" : "false")
+             << ",\"networkStorage\":" << (storage_.IsNetworkStorage() ? "true" : "false")
              << ",\"dataPack\":{\"present\":" << (packValid ? "true" : "false")
              << ",\"size\":" << (packValid ? Storage::FileSize(packPath) : 0) << ",\"location\":\""
              << (packOnUsb ? "usb" : "tv") << "\",\"mount\":\"" << JsonEscape(packOnUsb ? packDrive.mountPoint : "")
@@ -832,6 +860,38 @@ void TransferServer::RegisterRoutes()
         settings_.Request(changed);
         PublishEvent(message);
         res.set_content("saved", kTextType);
+    });
+
+    // The global PIN check also protects these per-game settings routes.
+    server.Get("/api/audio-volume", [this](const httplib::Request &req, httplib::Response &res) {
+        const int game = AudioVolumes::Index(req.get_param_value("game"));
+        if (game < 0)
+            return Fail(res, 400, "Unknown game.");
+        AudioVolume value;
+        volumes_.Get(game, value);
+        const AudioVolume defaults = volumes_.Defaults();
+        std::ostringstream json;
+        json << "{\"music\":" << value.music << ",\"effects\":" << value.effects
+             << ",\"defaultMusic\":" << defaults.music << ",\"defaultEffects\":" << defaults.effects << "}";
+        res.set_content(json.str(), kJsonType);
+    });
+
+    server.Put("/api/audio-volume", [this](const httplib::Request &req, httplib::Response &res) {
+        const int game = AudioVolumes::Index(req.get_param_value("game"));
+        const auto percent = [&req](const char *key) {
+            const std::string value = req.get_param_value(key);
+            if (value.empty() || value.size() > 3 || value.find_first_not_of("0123456789") != std::string::npos)
+                return -1;
+            const int parsed = std::stoi(value);
+            return parsed <= 100 ? parsed : -1;
+        };
+        const AudioVolume volume{ percent("music"), percent("effects") };
+        if (game < 0 || volume.music < 0 || volume.effects < 0)
+            return Fail(res, 400, "Choose a known game and two volume values from 0 to 100.");
+        std::string error;
+        if (!volumes_.Set(game, volume, &error))
+            return Fail(res, 500, error.empty() ? "Could not save audio volume." : error);
+        res.set_content("Volume saved.", kTextType);
     });
 
     RegisterRetroRoutes();

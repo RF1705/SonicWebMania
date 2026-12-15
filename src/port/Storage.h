@@ -47,9 +47,18 @@ public:
 
     /**
      * Picks the data directory: $SWM_DATA_DIR if set, otherwise a folder in
-     * the app's home directory, falling back to /tmp when that is not writable.
+     * the selected network share or the app's home directory, falling back to /tmp
+     * for local storage only. An unavailable selected network share returns an empty Root().
      */
     static Storage Resolve();
+
+    /** Names of currently mounted, writable Network Storage shares exposed to this app. */
+    static std::vector<std::string> NetworkStorageMounts();
+    /** Local preference (empty means internal storage). */
+    static std::string NetworkStorageSelection();
+    /** Validate and persist a choice for the next launch; empty selects internal storage. */
+    static bool SetNetworkStorageSelection(const std::string &name);
+    bool IsNetworkStorage() const;
 
     explicit Storage(std::string root, bool persistent);
 

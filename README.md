@@ -64,6 +64,14 @@ These show the app's own screens and the Plus menu; none of them contain game gr
 |---|---|
 | <img src="docs/images/web-pin.png" alt="Transfer page asking for the PIN" width="260"> | <img src="docs/images/web-page.png" alt="Transfer page with storage, Sonic Mania's pack, saves per game, retro game packs, Sonic Origins audio and videos, mods and settings" width="260"> |
 
+## Optional webOS Network Storage (rooted TVs)
+
+[webos-network-storage](https://github.com/RF1705/webos-network-storage) can expose an SMB or NFSv4 share to the app jail. Enable a writable profile (`READ_ONLY=false`), select application `io.github.pustal.sonicwebmania` (or your custom build's app ID) and mount/expose the share. The mount is visible inside the jail at `/media/developer/network-storage/<mount-name>`.
+
+Open the existing PIN-protected transfer page and select **App data and saves** (use **Check Network Storage** after mounting a share). Apply the selection, close the app and reopen it. The entire app data directory will be `/media/developer/network-storage/<mount-name>/SonicWebMania`, including game packs, saves, settings, achievements and mods. Existing local data is not moved; back it up and copy it manually if desired. USB storage remains available for packs and mods; the app's existing move/replace operations still apply to those files.
+
+The selection is saved in the local app home, not on the NAS. If a selected share is missing or not writable at startup, the app offers Retry, Switch to internal storage, or Exit rather than silently opening a different save profile. Keep the share mounted while playing, and avoid using the same data directory from multiple running instances. No root privileges are needed by SonicWebMania itself, and TVs without Network Storage keep the normal local/USB behaviour. The advanced `SWM_DATA_DIR` environment override still takes precedence.
+
 ## Remote control
 
 Hold the remote sideways, like a classic pad. The colour buttons match the Xbox
@@ -107,6 +115,7 @@ the remote are held for at least a frame, so the game never misses a short press
 - **Clean up** removes what interrupted uploads, moves and Sonic CD conversions leave
   behind (`.part` and `.conv` files, on the TV and the drives). The app keeps no cache;
   files waiting for the next start are left alone.
+- **Game audio volume**: select Sonic Mania, Sonic 1, Sonic 2, Sonic CD or Sonic Nexus on the transfer page and set music and effects separately (0–100%). Save to apply the selected game's profile without restarting; the profiles are kept in `AudioVolumes.ini` in the app data folder. Until the first profile is saved, existing engine audio settings are untouched. Reset restores the initial audio settings.
 - **Settings**: the Plus DLC and the retro games' audio settings, the same as in the Plus
   menu's Settings page. A change applies right away (the Plus DLC restarts the game; the
   audio settings apply the next time a retro game starts).
@@ -400,6 +409,29 @@ apply to the whole repository. Builds must keep the Plus DLC off by default, may
 or used for profit, and may not include game assets.
 
 Sonic Mania, Sonic the Hedgehog, Sonic CD and Sonic Origins are trademarks of SEGA. This project is not affiliated with SEGA.
+
+### Nintendo Switch Online SNES controller on webOS
+
+The webOS build includes a mapping and the classic Linux joystick workaround for the Bluetooth SNES controller. Once RSDK assigns a pad to a player, SonicWebMania also attempts to set its matching player LED (1–4) through the public Luna Bluetooth HID API. This is best-effort, and does not change the TV firmware or require root in the game.
+
+Some LG MediaTek Bluedroid firmware sends the wrong HID report type from this API. On these TVs, the LEDs require a separate system-level compatibility fix (see [Homebrew Channel proposal](https://github.com/RF1705/webos-homebrew-channel/pull/1)); game input remains independent of that fix. The game only sends to a matching Bluetooth Nintendo VID/PID and input handler, never to the Magic Remote or an unrelated pad.
+
+The report builder and input-device matching can be tested on a Linux host without SDL or the game data:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/port tests/webos-player-leds.cpp src/port/WebOSPlayerLeds.cpp -o /tmp/swm-player-leds-test
+/tmp/swm-player-leds-test
+```
+
+### Experimental Sonic Origins audio balance
+
+This branch applies a small patch to a private build-directory copy of the pinned RSDK source, without changing the engine submodule. The build requires the standard `patch` utility. Disable it with `-DSWM_ORIGINS_AUDIO_TEST_FIX=OFF` for comparison.
+
+The converter reads the ACB sheet volume and static sequence command 0x0057, using an experimental linear raw/100 interpretation. It preserves those gains in a versioned HCA trailer, and retains stereo for newly converted two-channel effects. Existing HCA packs still work with the old gains and mono path. Unknown, malformed and randomized gain commands keep the old behavior. This is not a full CRIWARE runtime: multiple-track cues, AISACs, runtime category gain and the exact compact parameter curve are not reproduced.
+
+After installing a test build, run **Convert Sonic Origins audio** again using the original ACB/AWB files; the old converted pack lacks the metadata. Start with Music and Sound effects at 100% in the per-game profile, then compare Green Hill's music, waterfalls, rings and jumps against Origins. Personal volume controls still multiply the authored gain. Classic WAV/Ogg and Sonic Mania audio are unchanged.
+
+Host-side metadata test: `c++ -std=c++17 -Wall -Wextra -Wpedantic -Ipatches tests/origins-gain.cpp -o /tmp/origins-gain-test && /tmp/origins-gain-test`.
 
 ### Sonic Origins sound effect compatibility
 

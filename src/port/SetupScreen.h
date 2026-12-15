@@ -25,6 +25,10 @@ enum class SetupResult {
     Failed,    ///< The screen could not be created.
 };
 
+/** Show a recovery screen when the selected network share is unavailable. */
+enum class StorageRecovery { Retry, Local, Exit };
+StorageRecovery RunStorageRecoveryScreen();
+
 /**
  * Runs the setup screen until the data arrives or the user exits.
  * Creates and destroys its own window; SDL video is shut down on return so

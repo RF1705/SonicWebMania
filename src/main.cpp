@@ -30,6 +30,7 @@
 #include <GameMain.h>
 #undef EngineInfo
 
+#include "port/AudioVolumes.h"
 #include "port/IniEdit.h"
 #include "port/ModLibrary.h"
 #include "port/NetInfo.h"
@@ -41,6 +42,9 @@
 #include "port/SetupScreen.h"
 #include "port/Storage.h"
 #include "port/TransferServer.h"
+#ifdef SWM_TARGET_WEBOS
+#include "port/WebOSPlayerLeds.h"
+#endif
 
 #include <unistd.h>
 
@@ -55,6 +59,10 @@
 #if !RETRO_USE_PLUS
 #error "SonicWebMania needs the engine's Plus module: RETRO_PLUS, RETRO_MOD_LOADER and RETRO_REVISION 3 (see CMakeLists.txt)"
 #endif
+
+// The engine uses this game ID internally in Plus.cpp; expose it to this port
+// until the Plus platform API provides a public accessor.
+namespace RSDK { namespace Plus { const std::string &CurrentGameId(); } }
 
 namespace
 {
@@ -130,6 +138,9 @@ swm::OriginsState ToOriginsState(const RSDK::Plus::OriginsAudioStatus &status)
 /** What the engine's callbacks (plain function pointers) reach. */
 struct Session {
     swm::SettingsChannel *settings = nullptr;
+    swm::AudioVolumes *volumes = nullptr;
+    int appliedVolumeGame = -1;
+    swm::AudioVolume appliedVolume;
     swm::TransferServer *server    = nullptr;
     const swm::RetroLibrary *retro = nullptr;
     std::string maniaPack;                  ///< Sonic Mania's pack this session ("" without it).
@@ -175,14 +186,68 @@ std::vector<std::string> PacksInUse(const std::string &maniaPack, const swm::Ret
  * the remote's mapping, then a settings change asked for on the web page,
  * then the settings as they are now, for the page to show.
  */
+#if defined(SWM_TARGET_WEBOS) && RETRO_INPUTDEVICE_SDL2
+// Read the actual engine assignment, not SDL's enumeration order. The Plus
+// menu and auto-assignment can change it during a session.
+void UpdatePlayerLeds()
+{
+    static Uint32 nextUpdate = 0;
+    const Uint32 now = SDL_GetTicks();
+    if (nextUpdate && !SDL_TICKS_PASSED(now, nextUpdate))
+        return;
+    nextUpdate = now + 250;
+    std::vector<swm::WebOSPlayerLeds::Pad> pads;
+    for (int32 i = 0; i < RSDK::inputDeviceCount; ++i) {
+        auto *device = RSDK::inputDeviceList[i];
+        if (!device || !device->active || device->disabled ||
+            ((device->gamepadType >> 16) & 0xff) != RSDK::DEVICE_API_SDL2)
+            continue;
+        auto *pad = static_cast<RSDK::SKU::InputDeviceSDL *>(device)->controllerPtr;
+        if (!pad || !SDL_GameControllerGetAttached(pad))
+            continue;
+        const char *path = SDL_GameControllerPath(pad);
+        if (!path)
+            continue;
+        unsigned player = 0;
+        for (int32 slot = 0; slot < PLAYER_COUNT; ++slot) {
+            if (static_cast<uint32>(RSDK::inputSlots[slot]) == device->id) {
+                player = static_cast<unsigned>(slot + 1);
+                break;
+            }
+        }
+        pads.push_back({ SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)), path, player });
+    }
+    swm::WebOSPlayerLeds::Update(pads);
+}
+#endif
+
 void OnEngineFrame()
 {
     swm::PortRuntime::Instance().OnFrame(RSDK::Plus::MenuOpen());
+#if defined(SWM_TARGET_WEBOS) && RETRO_INPUTDEVICE_SDL2
+    UpdatePlayerLeds();
+#endif
 
     swm::GameSettings requested;
     if (session.settings->TakeRequest(&requested))
         RSDK::Plus::ApplySettings(ToPlusSettings(requested));
     session.settings->Publish(ToGameSettings(RSDK::Plus::CurrentSettings()));
+
+    const int game = swm::AudioVolumes::Index(RSDK::Plus::CurrentGameId());
+    swm::AudioVolume volume;
+    if (session.volumes->Get(game, volume) && (game != session.appliedVolumeGame || !(volume == session.appliedVolume))) {
+        // The SDL audio callback reads these values while mixing; change both
+        // together on the engine thread with the device locked.
+        const auto device = RSDK::AudioDevice::device;
+        if (device)
+            SDL_LockAudioDevice(device);
+        RSDK::engine.streamVolume = static_cast<float>(volume.music) / 100.0f;
+        RSDK::engine.soundFXVolume = static_cast<float>(volume.effects) / 100.0f;
+        if (device)
+            SDL_UnlockAudioDevice(device);
+        session.appliedVolumeGame = game;
+        session.appliedVolume = volume;
+    }
 
     // A conversion wrote new packs, which the engine now reads: the page must leave them alone.
     const bool converting = RSDK::Plus::GetOriginsAudioStatus().running || RSDK::Plus::GetOriginsVideoStatus().running;
@@ -271,6 +336,14 @@ int32 main(int32 argc, char *argv[])
 
     // The engine reads and writes everything relative to the working directory.
     swm::Storage storage = swm::Storage::Resolve();
+    while (storage.Root().empty()) {
+        const auto recovery = swm::RunStorageRecoveryScreen();
+        if (recovery == swm::StorageRecovery::Exit)
+            return 0;
+        if (recovery == swm::StorageRecovery::Local && !swm::Storage::SetNetworkStorageSelection(""))
+            return 1;
+        storage = swm::Storage::Resolve();
+    }
     if (chdir(storage.Root().c_str()) != 0) {
         std::fprintf(stderr, "SonicWebMania: cannot enter %s\n", storage.Root().c_str());
         return 1;
@@ -287,7 +360,9 @@ int32 main(int32 argc, char *argv[])
 
     swm::SettingsChannel settings(swm::ReadSavedSettings(storage));
     session.settings = &settings;
-    swm::TransferServer server(storage, settings, retro, mods, swm::GeneratePin());
+    swm::AudioVolumes volumes(storage.PathFor("AudioVolumes.ini"), storage.PathFor("Settings.ini"));
+    session.volumes = &volumes;
+    swm::TransferServer server(storage, settings, volumes, retro, mods, swm::GeneratePin());
     swm::OriginsHooks audio, video;
     audio.fileNames.assign(std::begin(RSDK::Plus::kOriginsAudioFileNames), std::end(RSDK::Plus::kOriginsAudioFileNames));
     audio.packSuffix = swm::TransferServer::kOriginsPackSuffix;
@@ -340,6 +415,9 @@ int32 main(int32 argc, char *argv[])
     std::fflush(stdout);
 
     const int32 exitCode = RunEngine(argc, argv);
+#ifdef SWM_TARGET_WEBOS
+    swm::WebOSPlayerLeds::Stop();
+#endif
     server.Stop();
 
     if (session.restartRequested) {
