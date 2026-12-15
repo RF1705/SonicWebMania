@@ -76,13 +76,15 @@ class SonicAnimator:
         self.index = self.timer = 0
         self.facing = 1
 
-    def tick(self, vx, grounded, direction=0):
+    def tick(self, vx, grounded, direction=0, charge=0, crouch=False, rolling=False):
         if direction:
             self.facing = direction
         elif abs(vx) > 0.1:
             self.facing = 1 if vx > 0 else -1
         speed = abs(vx)
         name = 'Jump' if not grounded else ('Idle' if speed < 0.1 else 'Walk' if speed < 2 else 'Jog' if speed < 4.5 else 'Run')
+        if crouch: name = 'Spindash' if charge else 'Crouch'
+        elif rolling: name = 'Jump'
         if self.name != name:
             self.name, self.index, self.timer = name, 0, 0
         anim = self.sprites.animations[self.name]

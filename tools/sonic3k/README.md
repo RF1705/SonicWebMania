@@ -146,3 +146,22 @@ python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --preview /tmp/aiz.
 
 Ten previous movement and six sprite tests pass; synthetic wall and roof
 scenarios on both planes, fixed ring parsing and collection checks pass.
+
+
+## Experimental spindash and springs
+
+Hold Down while almost stationary, tap Space to charge, then release Down.
+C++ implements charge, rolling and approximate spring impulses; the viewer
+loads all twelve AIZ1 spring positions and the original spring animations.
+This is not yet original physics: special spring options, slope rotation,
+full hitboxes and original spring twirl states are not implemented.
+The interactive protocol changed; rebuild the probe before launching the viewer.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_springs.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Local tests passed for charging/release, synthetic vertical and horizontal
+spring activation on both planes, original spring inventory, previous
+movement, sprite and ring tests. No original assets are committed.

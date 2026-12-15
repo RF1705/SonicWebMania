@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from export_aiz import Pack, Reader, export
 from sprite_animation import SpriteFile, SonicAnimator
 from rings import RingState
+from springs import Springs
 
 W, H = 424, 240
 
@@ -24,6 +25,7 @@ class Scene:
         self.tiles = [atlas.crop((0, i*16, 16, (i+1)*16)) for i in range(1024)]
         self.cache = {}
         self.rings = RingState(pack)
+        self.springs = Springs(pack)
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -81,6 +83,7 @@ class Scene:
                         image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
         px, py = round(x)-cx, round(y)-cy
         self.rings.draw(image, cx, cy)
+        self.springs.draw(image, cx, cy)
         self.sonic.draw(image, px, py)
         draw = ImageDraw.Draw(image)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
@@ -90,8 +93,8 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane):
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'],
+    def __init__(self, binary, fixture, plane, springs=None):
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -100,12 +103,13 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired = map(float, line.strip().split(','))
+        self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.vx = vx
         return x, y, bool(grounded)
 
-    def tick(self, direction, jump=False):
-        self.proc.stdin.write(f'{direction} {int(jump)}\n')
+    def tick(self, direction, jump=False, down=False):
+        self.proc.stdin.write(f'{direction} {int(jump)+2*int(down)}\n')
         self.proc.stdin.flush()
         self.state = self.read()
         return self.state
@@ -125,7 +129,7 @@ def interactive(scene, native):
     from PIL import ImageTk
     import time
     root = tk.Tk()
-    root.title('Sonic 3K geometry preview | arrows / space / Esc')
+    root.title('Sonic 3K geometry preview | arrows / down+space spindash / Esc')
     label = tk.Label(root)
     label.pack()
     keys = set()
@@ -148,9 +152,10 @@ def interactive(scene, native):
         previous = now
         while accumulator >= 1/60:
             direction = int('Right' in keys)-int('Left' in keys)
-            native.tick(direction, jump)
-            scene.sonic.tick(native.vx, native.state[2], direction)
+            native.tick(direction, jump, 'Down' in keys)
+            scene.sonic.tick(native.vx, native.state[2], direction, native.charge, native.crouch, native.rolling)
             scene.rings.tick(*native.state[:2])
+            scene.springs.tick(native.fired)
             jump = False
             accumulator -= 1/60
         photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
@@ -176,14 +181,17 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp)/'aiz.geo'
         export(pack, fixture)
-        native = Native(a.probe, fixture, a.plane)
+        spring_file = Path(tmp)/'springs.txt'
+        scene.springs.write(spring_file)
+        native = Native(a.probe, fixture, a.plane, spring_file)
         try:
             if a.preview:
                 for f in range(1, a.frames+1):
                     direction = int(f >= 30)
                     native.tick(direction, f == 40)
-                    scene.sonic.tick(native.vx, native.state[2], direction)
+                    scene.sonic.tick(native.vx, native.state[2], direction, native.charge, native.crouch, native.rolling)
                     scene.rings.tick(*native.state[:2])
+                    scene.springs.tick(native.fired)
                 scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
                 print('Preview:', a.preview, native.state)
             else:

@@ -4,12 +4,17 @@
 #include <string>
 #include <iomanip>
 
+struct Spring { int slot; double x,y; int kind,flip; };
+
 struct Player {
     const Geometry &g;
     unsigned plane;
     double x, y, vx=0, vy=0; // y is the point sensor, NOT sprite center.
     bool grounded=false;
     unsigned jumps=0, landings=0;
+    std::vector<Spring> springs;
+    int facing=1, charge=0, fired=-1, cooldown=0;
+    bool crouch=false, rolling=false;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
     static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
     Player(const Geometry &geo,unsigned p):g(geo),plane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
@@ -26,7 +31,46 @@ struct Player {
             if(g.wallSolid(int(std::floor(x))+dx,int(std::floor(ny))-24,plane)) return true;
         return false;
     }
-    void tick(int dir, bool jump) {
+    void checkSprings(double oldX,double oldY) {
+        if(cooldown) return;
+        for(const auto &s:springs) {
+            if(s.kind==0) {
+                const double top=s.y-8;
+                if(vy<0 || oldY>top || y<top || std::abs(x-s.x)>16) continue;
+                y=top; vy=-10; grounded=false;
+            } else {
+                const int dir=s.flip?-1:1;
+                const double edge=s.x+dir*8;
+                if((oldX-edge)*dir>8 && (x-edge)*dir>8) continue;
+                if((oldX-edge)*dir<0 || (x-oldX)*dir>=0 || std::abs(y-12-s.y)>20) continue;
+                x=edge+dir*9;vx=dir*(s.kind==3?16:10);rolling=true;
+            }
+            fired=s.slot; cooldown=12; charge=0; crouch=false; break;
+        }
+    }
+    void tick(int dir, bool jump, bool down=false) {
+        double ox=x,oy=y;
+        step(dir,jump,down);
+        checkSprings(ox,oy);
+    }
+    void step(int dir, bool jump, bool down) {
+        fired=-1;
+        if(cooldown) --cooldown;
+        if(dir) facing=dir;
+        if(grounded && down && std::abs(vx)<1.0 && !rolling) {
+            crouch=true; vx=0;
+            if(jump) charge=std::min(8,charge+2);
+            return;
+        }
+        if(crouch) {
+            crouch=false;
+            if(charge) {vx=facing*(7.0+charge*0.5);rolling=true;}
+            charge=0;
+        }
+        if(rolling) {
+            if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-0.03125),vx);
+            if(std::abs(vx)<1.0) rolling=false;
+        } else
         if (dir) vx=std::clamp(vx+dir*(grounded?acceleration:airAccel),-maxSpeed,maxSpeed);
         else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-acceleration),vx);
         if (jump && grounded) {vy=-jumpSpeed; grounded=false; ++jumps;}
@@ -64,7 +108,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc!=4) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive}\n";return 2;}
+    if(argc!=4 && argc!=5) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -72,15 +116,25 @@ int main(int argc,char **argv) {
         if(plane!="0"&&plane!="1") throw std::runtime_error("invalid plane");
         if(mode!="interactive"&&mode!="idle"&&mode!="jump"&&mode!="right"&&mode!="left"&&mode!="right-jump") throw std::runtime_error("invalid scenario");
         Player p(g,plane=="1"?1:0);
+        if(argc==5) {
+            std::ifstream objects(argv[4]);
+            if(!objects) throw std::runtime_error("cannot open spring fixture");
+            Spring s{};
+            while(objects>>s.slot>>s.x>>s.y>>s.kind>>s.flip) {
+                if(s.slot<0 || !std::isfinite(s.x) || !std::isfinite(s.y) || (s.kind!=0 && s.kind!=2 && s.kind!=3) || s.flip<0 || s.flip>1 || p.springs.size()>=2048) throw std::runtime_error("invalid spring");
+                p.springs.push_back(s);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid spring fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump!=0 && jump!=1)) throw std::runtime_error("invalid input");
-                p.tick(dir,jump!=0);
-                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;}
+                if(dir < -1 || dir > 1 || (jump<0 || jump>3)) throw std::runtime_error("invalid input");
+                p.tick(dir,(jump&1)!=0,(jump&2)!=0);
+                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
                 report();
             }
             return 0;
