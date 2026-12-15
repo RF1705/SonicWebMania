@@ -338,3 +338,33 @@ the original level start, reverse original loops, general airborne
 reattachment to walls/ceilings, full body sensors, spring/platform
 contacts while tangent tracking, and native RSDK/webOS integration are
 not validated. No original data or generated images are committed.
+
+
+## Experimental StarPost checkpoints and fatal falls
+
+The single original AIZ1 StarPost (ID 2) is loaded from the local scene
+and rendered using the original pole and bulb frames. On proximity contact,
+the preview requests a native checkpoint save, including plane and draw
+priority. The native probe checks for a floor up to 64 pixels below the
+post, stores its contact position, and resets movement/rolling/platform/
+surface tracking on respawn. Falling past the scene now costs a life in
+the viewer even with rings, shields or invincibility, rather than silently
+resetting the debug position. Zero lives stop simulation input.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_checkpoints.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Rebuild required for the updated interactive protocol. Tests verify the
+original post contact and respawn at (10104,624) on both planes, fallback
+to original spawn before activation, fatal fall and game-over input guard.
+The integrated double-loop regression and previous movement, sprite,
+platform, switch, slope, object, ring and spring tests pass.
+
+This is a preview-only checkpoint, not a reconstruction of original
+StarPost behavior. No bonus stages, persistent save data, timer restoration,
+full stage reload, death animation or recovered scattered rings. Previously
+consumed objects stay consumed across lives; score is retained. The native
+probe rejects an invalid checkpoint floor rather than searching other planes.
+No original assets or generated images are committed.

@@ -15,6 +15,10 @@ struct Spring { int slot; double x,y; int kind,flip; };
 struct Player {
     const Geometry &g;
     unsigned plane, initialPlane, priority=0;
+    double checkpointX=0,checkpointY=0;
+    unsigned checkpointPlane=0,checkpointPriority=0;
+    int checkpointFacing=1;
+    bool checkpointSaved=false,fallen=false;
     std::vector<PlaneSwitch> switches;
     double x, y, vx=0, vy=0; // y is the point sensor, NOT sprite center.
     bool grounded=false;
@@ -117,6 +121,19 @@ struct Player {
             leaveSurface();
         }
         return true;
+    }
+    bool saveCheckpoint(int px,int py,unsigned pl,unsigned pr,int direction) {
+        if(pl>1 || pr>1 || direction<0 || direction>1 || px<0 || py<0 || px>=int(g.w*16) || py>=int(g.h*16)) return false;
+        auto floor=g.floorBetween(px,py,std::min(py+64,int(g.h*16)-1),pl);
+        if(!floor) return false;
+        checkpointX=px;checkpointY=*floor;checkpointPlane=pl;checkpointPriority=pr;
+        checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
+    }
+    void respawn() {
+        surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
+        x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
+        facing=checkpointSaved?checkpointFacing:1;vx=vy=0;grounded=false;riding=-1;slopeAngle=0;
+        charge=0;crouch=rolling=false;cooldown=0;fired=-1;boosted=false;
     }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
@@ -251,18 +268,25 @@ int main(int argc,char **argv) {
         }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || jump>63)) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || jump>64)) throw std::runtime_error("invalid input");
+                p.fallen=false;
+                if(jump==64) {
+                    int x,y,pl,pr,face;
+                    if(!(std::cin>>x>>y>>pl>>pr>>face)) throw std::runtime_error("invalid checkpoint command");
+                    if(!p.saveCheckpoint(x,y,unsigned(pl),unsigned(pr),face)) throw std::runtime_error("invalid checkpoint floor");
+                    report();continue;
+                }
                 p.boosted=(jump&16)!=0;
                 p.surfaceEnabled=(jump&32)!=0;
                 if(!p.surfaceEnabled) p.leaveSurface();
-                if(jump&4) {p.surfaceRide.reset();p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
+                if(jump&4) p.respawn();
                 else if(jump&8) {p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
-                if(p.y>g.h*16+128) {p.surfaceRide.reset();p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
+                if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
                 report();
             }
             return 0;

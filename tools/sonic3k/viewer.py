@@ -15,6 +15,7 @@ from springs import Springs
 from objects import Objects
 from platforms import Platforms
 from plane_switches import write_switches
+from checkpoints import Checkpoints
 
 W, H = 424, 240
 
@@ -31,6 +32,7 @@ class Scene:
         self.rings = RingState(pack)
         self.springs = Springs(pack)
         self.objects = Objects(pack)
+        self.checkpoints = Checkpoints(pack)
         self.platforms = Platforms(pack)
         self.plane = self.priority = self.angle = 0
         self.surface_active = False
@@ -97,6 +99,7 @@ class Scene:
         self.springs.draw(image, cx, cy)
         self.platforms.draw(image, cx, cy)
         self.objects.draw(image, cx, cy)
+        self.checkpoints.draw(image,cx,cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
             self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation or self.surface_active)
@@ -107,6 +110,7 @@ class Scene:
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
         draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
         draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | P{self.plane} A{self.angle} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
+        if self.checkpoints.active is not None: draw.text((5,28),f'CHECKPOINT {self.checkpoints.active}',fill='white',stroke_width=1,stroke_fill='black')
         if g.lives<=0: draw.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
 
@@ -123,12 +127,13 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen = map(float, line.strip().split(','))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.clock, self.riding = int(clock), int(riding)
         self.plane, self.priority = int(plane), int(priority)
         self.angle = int(angle)
         self.surface_active, self.surface_mode, self.tangent = bool(surface_active), int(surface_mode), tangent
+        self.checkpoint_saved, self.fallen = bool(checkpoint_saved), bool(fallen)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -137,6 +142,11 @@ class Native:
         self.proc.stdin.flush()
         self.state = self.read()
         return self.state
+
+    def save_checkpoint(self,x,y,plane,priority,direction):
+        self.proc.stdin.write(f'0 64 {x} {y} {plane} {priority} {direction}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
 
     def close(self):
         self.proc.stdin.close()
@@ -153,6 +163,9 @@ def advance(scene, native, direction, jump=False, down=False):
     if g.lives<=0: return
     action=g.pending; g.pending=0
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
+    if native.fallen:
+        g.die()
+        return
     scene.platforms.clock = native.clock
     scene.plane, scene.priority = native.plane, native.priority
     scene.angle = native.angle
@@ -162,6 +175,7 @@ def advance(scene, native, direction, jump=False, down=False):
     if native.surface_active:
         a = native.angle*math.tau/256
         x += 12*math.sin(a); y += 12*(1-math.cos(a))
+    scene.checkpoints.tick(x,y,native)
     scene.rings.tick(x,y)
     scene.springs.tick(native.fired)
     scene.objects.tick(x,y,scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))

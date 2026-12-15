@@ -64,13 +64,17 @@ class GameState:
         elif kind==6: self.speed=1200
         elif kind==7: self.lives+=1
 
+    def die(self):
+        if self.lives<=0 or self.pending==4: return
+        self.lives-=1; self.rings=0; self.shield=0; self.invincible=0; self.speed=0
+        self.pending=4; self.immunity=120
+
     def hurt(self,direction):
         if self.invincible or self.immunity or self.lives<=0: return
         if self.shield: self.shield=0
         elif self.rings: self.rings=0
         else:
-            self.lives-=1; self.speed=0; self.pending=4
-            self.immunity=120
+            self.die()
             return
         self.immunity=120; self.pending=8; self.knock=direction
 
