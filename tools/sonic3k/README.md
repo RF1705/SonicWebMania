@@ -60,3 +60,24 @@ and int16 respectively.
 References: RSDKv5-Decompilation public RegisterObject API and Scene loader;
 S3KOEditorLink's public game-link interface. The latter is Windows-specific
 and is not a native game implementation.
+
+
+## Experimental headless movement probe
+
+The standalone probe uses a single point sensor and approximate physics, not
+the original Origins player implementation. No sprite rendering, wall or
+ceiling collision, loop traversal, moving platforms or game integration yet.
+It can replay fixed input sequences against the two foreground layers.
+
+```sh
+cd tools/sonic3k
+python3 export_aiz.py /path/to/Sonic3ku.rsdk /tmp/aiz.geo
+c++ -std=c++17 -Wall -Wextra -Werror geometry_probe.cpp -o /tmp/geometry_probe
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_movement_probe.py /tmp/movement_probe /tmp/aiz.geo
+/tmp/movement_probe /tmp/aiz.geo 0 right-jump
+```
+
+The movement probe prints CSV per simulated frame. Keep the generated fixture
+local. Tested with the supplied pack: both planes pass idle, jump, left,
+right and right-jump smoke checks. These are not gameplay fidelity tests.
