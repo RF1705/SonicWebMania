@@ -432,3 +432,7 @@ The converter reads the ACB sheet volume and static sequence command 0x0057, usi
 After installing a test build, run **Convert Sonic Origins audio** again using the original ACB/AWB files; the old converted pack lacks the metadata. Start with Music and Sound effects at 100% in the per-game profile, then compare Green Hill's music, waterfalls, rings and jumps against Origins. Personal volume controls still multiply the authored gain. Classic WAV/Ogg and Sonic Mania audio are unchanged.
 
 Host-side metadata test: `c++ -std=c++17 -Wall -Wextra -Wpedantic -Ipatches tests/origins-gain.cpp -o /tmp/origins-gain-test && /tmp/origins-gain-test`.
+
+### Sonic Origins sound effect compatibility
+
+Some Origins game configurations (notably Sonic 2) request sound effects with an `.ogg` suffix, but the converter stores HCA effects under `.wav` names. The engine now falls back to the corresponding WAV name in the active converted Origins audio pack if the exact requested name is unavailable. Existing converted audio packs work without reconversion. Music, classic audio, and Sonic Mania playback are unchanged. The patch is applied to a private build-directory source overlay, not the RSDK submodule, and can be disabled with `-DSWM_ORIGINS_SFX_EXTENSION_FIX=OFF`.
