@@ -14,7 +14,7 @@ struct Player {
     unsigned jumps=0, landings=0;
     std::vector<Spring> springs;
     int facing=1, charge=0, fired=-1, cooldown=0;
-    bool crouch=false, rolling=false;
+    bool crouch=false, rolling=false, boosted=false;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
     static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
     Player(const Geometry &geo,unsigned p):g(geo),plane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
@@ -71,7 +71,7 @@ struct Player {
             if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-0.03125),vx);
             if(std::abs(vx)<1.0) rolling=false;
         } else
-        if (dir) vx=std::clamp(vx+dir*(grounded?acceleration:airAccel),-maxSpeed,maxSpeed);
+        if (dir) vx=std::clamp(vx+dir*(grounded?acceleration:airAccel)*(boosted?2:1),-maxSpeed*(boosted?2:1),maxSpeed*(boosted?2:1));
         else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-acceleration),vx);
         if (jump && grounded) {vy=-jumpSpeed; grounded=false; ++jumps;}
         const int steps=std::max(1,int(std::ceil(std::abs(vx))));
@@ -132,8 +132,11 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || jump>3)) throw std::runtime_error("invalid input");
-                p.tick(dir,(jump&1)!=0,(jump&2)!=0);
+                if(dir < -1 || dir > 1 || (jump<0 || jump>31)) throw std::runtime_error("invalid input");
+                p.boosted=(jump&16)!=0;
+                if(jump&4) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
+                else if(jump&8) {p.vx=dir*3;p.vy=-4;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
                 if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
                 report();
             }

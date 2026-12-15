@@ -11,6 +11,7 @@ from export_aiz import Pack, Reader, export
 from sprite_animation import SpriteFile, SonicAnimator
 from rings import RingState
 from springs import Springs
+from objects import Objects
 
 W, H = 424, 240
 
@@ -26,6 +27,7 @@ class Scene:
         self.cache = {}
         self.rings = RingState(pack)
         self.springs = Springs(pack)
+        self.objects = Objects(pack)
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -84,11 +86,17 @@ class Scene:
         px, py = round(x)-cx, round(y)-cy
         self.rings.draw(image, cx, cy)
         self.springs.draw(image, cx, cy)
-        self.sonic.draw(image, px, py)
+        self.objects.draw(image, cx, cy)
+        g = self.objects.game
+        if not g.immunity or g.immunity//4%2==0:
+            self.sonic.draw(image, px, py)
         draw = ImageDraw.Draw(image)
+        if g.shield:
+            draw.ellipse((px-18,py-36,px+18,py+1),outline={1:'#66aaff',2:'#44ddff',3:'#ff7733',4:'#ffff66'}[g.shield],width=2)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
         draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
-        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | RINGS {len(self.rings.collected):03d}', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
+        if g.lives<=0: draw.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
 
 
@@ -108,8 +116,8 @@ class Native:
         self.vx = vx
         return x, y, bool(grounded)
 
-    def tick(self, direction, jump=False, down=False):
-        self.proc.stdin.write(f'{direction} {int(jump)+2*int(down)}\n')
+    def tick(self, direction, jump=False, down=False, action=0, boosted=False):
+        self.proc.stdin.write(f'{direction} {int(jump)+2*int(down)+action+16*int(boosted)}\n')
         self.proc.stdin.flush()
         self.state = self.read()
         return self.state
@@ -122,6 +130,17 @@ class Native:
             self.proc.kill()
             self.proc.wait()
         self.proc.stdout.close()
+
+
+def advance(scene, native, direction, jump=False, down=False):
+    g=scene.objects.game
+    if g.lives<=0: return
+    action=g.pending; g.pending=0
+    native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
+    scene.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+    scene.rings.tick(*native.state[:2])
+    scene.springs.tick(native.fired)
+    scene.objects.tick(*native.state[:2],scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))
 
 
 def interactive(scene, native):
@@ -152,10 +171,7 @@ def interactive(scene, native):
         previous = now
         while accumulator >= 1/60:
             direction = int('Right' in keys)-int('Left' in keys)
-            native.tick(direction, jump, 'Down' in keys)
-            scene.sonic.tick(native.vx, native.state[2], direction, native.charge, native.crouch, native.rolling)
-            scene.rings.tick(*native.state[:2])
-            scene.springs.tick(native.fired)
+            advance(scene,native,direction,jump,'Down' in keys)
             jump = False
             accumulator -= 1/60
         photo = ImageTk.PhotoImage(scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST))
@@ -188,10 +204,7 @@ def main():
             if a.preview:
                 for f in range(1, a.frames+1):
                     direction = int(f >= 30)
-                    native.tick(direction, f == 40)
-                    scene.sonic.tick(native.vx, native.state[2], direction, native.charge, native.crouch, native.rolling)
-                    scene.rings.tick(*native.state[:2])
-                    scene.springs.tick(native.fired)
+                    advance(scene,native,direction,f==40)
                 scene.render(*native.state).resize((W*2,H*2), Image.Resampling.NEAREST).save(a.preview)
                 print('Preview:', a.preview, native.state)
             else:

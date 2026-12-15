@@ -165,3 +165,28 @@ python3 test_springs.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
 Local tests passed for charging/release, synthetic vertical and horizontal
 spring activation on both planes, original spring inventory, previous
 movement, sprite and ring tests. No original assets are committed.
+
+
+## Experimental monitors, static spikes and Cyclone contacts
+
+The AIZ1 preview loads 11 normal monitors, seven static upward spike objects
+and three Cyclone enemies from the local scene. Two moving spike objects are
+not implemented. Cyclone remains stationary; its original AI, movement,
+attack logic and animations are not reconstructed. Monitor rewards and
+damage use approximate contact checks; shield graphics are temporary circles,
+not the original shield animations. The preview tracks rings, lives and score,
+time-limited immunity and speed shoes, and sends knockback/reset/speed flags
+to the C++ movement probe. Lost rings are not scattered or recoverable yet.
+Respawning does not restore all stage objects or handle checkpoints; falling
+out of the level still uses the previous debug reset. No native game integration.
+
+Rebuild the probe and run the local test:
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_objects.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+The previous movement, spring, animation and wall/roof/ring tests pass
+alongside the new inventory, reward, damage and native action checks.
+No original game assets are committed.
