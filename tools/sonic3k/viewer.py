@@ -31,7 +31,7 @@ class Scene:
         self.springs = Springs(pack)
         self.objects = Objects(pack)
         self.platforms = Platforms(pack)
-        self.plane = self.priority = 0
+        self.plane = self.priority = self.angle = 0
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -97,14 +97,14 @@ class Scene:
         self.objects.draw(image, cx, cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
-            self.sonic.draw(image, px, py)
+            self.sonic.draw(image, px, py, self.angle if grounded else 0)
         if not self.priority: layer('FG High')
         draw = ImageDraw.Draw(image)
         if g.shield:
             draw.ellipse((px-18,py-36,px+18,py+1),outline={1:'#66aaff',2:'#44ddff',3:'#ff7733',4:'#ffff66'}[g.shield],width=2)
         draw.rectangle((0, 0, W, 26), fill=(12, 18, 30, 255))
         draw.text((5, 2), 'AIZ1 | sprite preview (not original physics)', fill='white')
-        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | P{self.plane} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
+        draw.text((5, 14), f'X {x:.1f} Y {y:.1f} | {"ground" if grounded else "air"} | P{self.plane} A{self.angle} | RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}', fill='white')
         if g.lives<=0: draw.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
 
@@ -120,10 +120,11 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle = map(float, line.strip().split(','))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.clock, self.riding = int(clock), int(riding)
         self.plane, self.priority = int(plane), int(priority)
+        self.angle = int(angle)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -150,6 +151,7 @@ def advance(scene, native, direction, jump=False, down=False):
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
     scene.platforms.clock = native.clock
     scene.plane, scene.priority = native.plane, native.priority
+    scene.angle = native.angle
     scene.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
     scene.rings.tick(*native.state[:2])
     scene.springs.tick(native.fired)

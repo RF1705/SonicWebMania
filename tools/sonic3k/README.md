@@ -230,3 +230,25 @@ python3 test_plane_switches.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
 Original inventory and synthetic bidirectional, rotated, ground-only and
 reset tests passed. Previous movement, interactions, springs, objects,
 platforms and sprite tests also passed locally. No original assets committed.
+
+
+## Experimental floor-angle physics
+
+The native probe reads the angle of the contacted floor from TileConfig,
+including horizontal and vertical flip transforms. Ground speed is adjusted
+by a sinusoidal slope force for walking and rolling. The desktop preview
+rotates the original sprite about its foot sensor. Only floor-like angles
+(abs(angle) < 48 in 256 units/turn) receive slope acceleration and rotation.
+This is a horizontal-speed approximation, not the original tangent-speed
+physics, wall/ceiling adhesion or a complete loop implementation.
+
+Rebuild the probe (interactive protocol now includes the angle) and run:
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_slopes.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Synthetic slope tests on both planes and mirrored ramps, reset and jump
+checks and original sprite rotation tests pass. Previous movement,
+interactions, springs, objects, platforms, switches and sprite tests pass.
+A real AIZ1 slope was reached in the preview. No original assets committed.
