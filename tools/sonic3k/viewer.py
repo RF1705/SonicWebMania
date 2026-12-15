@@ -12,6 +12,7 @@ from sprite_animation import SpriteFile, SonicAnimator
 from rings import RingState
 from springs import Springs
 from objects import Objects
+from platforms import Platforms
 
 W, H = 424, 240
 
@@ -28,6 +29,7 @@ class Scene:
         self.rings = RingState(pack)
         self.springs = Springs(pack)
         self.objects = Objects(pack)
+        self.platforms = Platforms(pack)
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -86,6 +88,7 @@ class Scene:
         px, py = round(x)-cx, round(y)-cy
         self.rings.draw(image, cx, cy)
         self.springs.draw(image, cx, cy)
+        self.platforms.draw(image, cx, cy)
         self.objects.draw(image, cx, cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
@@ -101,8 +104,8 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None):
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []),
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None):
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -111,8 +114,9 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding = map(float, line.strip().split(','))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
+        self.clock, self.riding = int(clock), int(riding)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -137,6 +141,7 @@ def advance(scene, native, direction, jump=False, down=False):
     if g.lives<=0: return
     action=g.pending; g.pending=0
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
+    scene.platforms.clock = native.clock
     scene.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
     scene.rings.tick(*native.state[:2])
     scene.springs.tick(native.fired)
@@ -199,7 +204,9 @@ def main():
         export(pack, fixture)
         spring_file = Path(tmp)/'springs.txt'
         scene.springs.write(spring_file)
-        native = Native(a.probe, fixture, a.plane, spring_file)
+        platform_file = Path(tmp)/'platforms.txt'
+        scene.platforms.write(platform_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file)
         try:
             if a.preview:
                 for f in range(1, a.frames+1):

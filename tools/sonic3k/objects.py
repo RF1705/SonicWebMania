@@ -79,6 +79,7 @@ class Objects:
     def __init__(self,pack):
         self.data=load_objects(pack)
         self.game=GameState()
+        self.enemies={slot:[x,y,-1 if direction else 1,0] for slot,x,y,direction in self.data['Cyclone']}
         self.sprites={name:SpriteFile(pack,path) for name,path in (
             ('ItemBox','3K_Global/ItemBox.bin'),('Spikes','3K_Global/Spikes.bin'),('Cyclone','3K_AIZ/Cyclone.bin'))}
 
@@ -87,7 +88,20 @@ class Objects:
         for slot,ox,oy,kind in self.data['ItemBox']:
             if attacking and abs(x-ox)<=24 and y-30<=oy+16 and y>=oy-16:
                 g.powerup(slot,kind)
-        for slot,ox,oy,direction in self.data['Cyclone']:
+        for slot,origin,oy,_ in self.data['Cyclone']:
+            if slot in g.defeated: continue
+            enemy=self.enemies[slot]
+            # Preview patrol, active near the player. Original Cyclone AI is not reconstructed.
+            if abs(x-origin)<=240 and abs(y-oy)<=160:
+                if enemy[3]:
+                    enemy[3]-=1
+                    if not enemy[3]: enemy[2]*=-1
+                else:
+                    enemy[0]+=enemy[2]*0.75
+                    if abs(enemy[0]-origin)>=24:
+                        enemy[0]=origin+enemy[2]*24
+                        enemy[3]=16
+            ox=enemy[0]
             if slot in g.defeated or abs(x-ox)>25 or not y-30<=oy+12 or y<oy-12: continue
             if attacking or g.invincible:
                 g.defeated.add(slot); g.score+=100
@@ -109,4 +123,6 @@ class Objects:
                 frame('ItemBox','Normal',0,x,y); frame('ItemBox','Powerups',kind,x,y-4)
         for _,x,y in self.data['Spikes']: frame('Spikes','Spikes V',0,x,y)
         for slot,x,y,direction in self.data['Cyclone']:
-            if slot not in self.game.defeated: frame('Cyclone','Main',0,x,y,-1 if direction else 1)
+            if slot not in self.game.defeated:
+                ox,oy,facing,turn=self.enemies[slot]
+                frame('Cyclone','Turning' if turn else 'Main',min(2,(16-turn)//6) if turn else 0,ox,oy,facing)

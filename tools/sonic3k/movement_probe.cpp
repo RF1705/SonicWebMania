@@ -4,6 +4,11 @@
 #include <string>
 #include <iomanip>
 
+struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
+    double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
+    double px(unsigned clock) const {return x+ax*wave(clock);}
+    double py(unsigned clock) const {return y+ay*wave(clock)+top;}
+};
 struct Spring { int slot; double x,y; int kind,flip; };
 
 struct Player {
@@ -13,6 +18,9 @@ struct Player {
     bool grounded=false;
     unsigned jumps=0, landings=0;
     std::vector<Spring> springs;
+    std::vector<Platform> platforms;
+    unsigned clock=0;
+    int riding=-1;
     int facing=1, charge=0, fired=-1, cooldown=0;
     bool crouch=false, rolling=false, boosted=false;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
@@ -49,9 +57,15 @@ struct Player {
         }
     }
     void tick(int dir, bool jump, bool down=false) {
+        ++clock;
+        if(riding>=0) {
+            const auto &p=platforms[size_t(riding)];
+            x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
+        }
         double ox=x,oy=y;
         step(dir,jump,down);
         checkSprings(ox,oy);
+        if(!grounded) riding=-1;
     }
     void step(int dir, bool jump, bool down) {
         fired=-1;
@@ -73,7 +87,7 @@ struct Player {
         } else
         if (dir) vx=std::clamp(vx+dir*(grounded?acceleration:airAccel)*(boosted?2:1),-maxSpeed*(boosted?2:1),maxSpeed*(boosted?2:1));
         else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-acceleration),vx);
-        if (jump && grounded) {vy=-jumpSpeed; grounded=false; ++jumps;}
+        if (jump && grounded) {vy=-jumpSpeed; grounded=false; riding=-1; ++jumps;}
         const int steps=std::max(1,int(std::ceil(std::abs(vx))));
         const double dx=vx/steps;
         for(int i=0;i<steps;++i) {
@@ -81,6 +95,11 @@ struct Player {
             if(dx && sideBlocked(nx,dx>0?1:-1)) {vx=0;break;}
             x=nx;
             if(grounded) {
+                if(riding>=0) {
+                    const auto &p=platforms[size_t(riding)];
+                    if(x>=p.px(clock)+p.left && x<=p.px(clock)+p.right) continue;
+                    riding=-1; grounded=false; continue;
+                }
                 int sy=int(std::lround(y));
                 auto f=g.floorBetween(int(x),sy-2,sy+2,plane);
                 if(f) y=*f;
@@ -92,7 +111,16 @@ struct Player {
         double next=y+vy;
         if(vy>=0) {
             auto f=g.floorBetween(int(x),int(std::ceil(y)),int(std::floor(next)),plane);
-            if(f) { y=*f; vy=0; grounded=true; ++landings; return; }
+            double best=f?double(*f):next+1;
+            int platform=-1;
+            for(size_t i=0;i<platforms.size();++i) {
+                const auto &p=platforms[i];
+                double px=p.px(clock), top=p.py(clock);
+                if(x>=px+p.left && x<=px+p.right && y<=p.py(clock-1)+0.01 && next>=top && top<best) {
+                    best=top; platform=int(i);
+                }
+            }
+            if(platform>=0 || f) { y=best; vy=0; grounded=true; riding=platform; ++landings; return; }
         } else {
             const int n=std::max(1,int(std::ceil(-vy)));
             const double dy=vy/n;
@@ -108,7 +136,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc!=4 && argc!=5) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture]\n";return 2;}
+    if(argc<4 || argc>6) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -116,7 +144,7 @@ int main(int argc,char **argv) {
         if(plane!="0"&&plane!="1") throw std::runtime_error("invalid plane");
         if(mode!="interactive"&&mode!="idle"&&mode!="jump"&&mode!="right"&&mode!="left"&&mode!="right-jump") throw std::runtime_error("invalid scenario");
         Player p(g,plane=="1"?1:0);
-        if(argc==5) {
+        if(argc>=5) {
             std::ifstream objects(argv[4]);
             if(!objects) throw std::runtime_error("cannot open spring fixture");
             Spring s{};
@@ -126,18 +154,28 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid spring fixture");
         }
+        if(argc==6) {
+            std::ifstream objects(argv[5]);
+            if(!objects) throw std::runtime_error("cannot open platform fixture");
+            Platform obj{};
+            while(objects>>obj.slot>>obj.x>>obj.y>>obj.ax>>obj.ay>>obj.speed>>obj.left>>obj.top>>obj.right) {
+                if(!std::isfinite(obj.x)||!std::isfinite(obj.y)||!std::isfinite(obj.ax)||!std::isfinite(obj.ay)||obj.speed<0||obj.speed>1024||obj.left>=obj.right||p.platforms.size()>=2048) throw std::runtime_error("invalid platform");
+                p.platforms.push_back(obj);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid platform fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
                 if(dir < -1 || dir > 1 || (jump<0 || jump>31)) throw std::runtime_error("invalid input");
                 p.boosted=(jump&16)!=0;
-                if(jump&4) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
-                else if(jump&8) {p.vx=dir*3;p.vy=-4;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                if(jump&4) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
+                else if(jump&8) {p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
-                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
+                if(p.y>g.h*16+128) {p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
                 report();
             }
             return 0;

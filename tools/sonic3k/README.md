@@ -190,3 +190,23 @@ python3 test_objects.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
 The previous movement, spring, animation and wall/roof/ring tests pass
 alongside the new inventory, reward, damage and native action checks.
 No original game assets are committed.
+
+
+## Linear platforms and Cyclone patrol preview
+
+All three AIZ1 linear Platform entities are loaded with original center,
+amplitude, speed, sprite frame and top hitbox. The sinusoidal approximation
+uses a shared native frame counter. The C++ point sensor can land on, ride
+and jump from the platform; side/underside collision, crushing, full
+hitboxes and collapsing platforms remain unimplemented.
+Cyclone has an experimental bounded patrol and turning animation, not
+reconstructed original AI or terrain following.
+
+Rebuild the probe and run:
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror movement_probe.cpp -o /tmp/movement_probe
+python3 test_platforms.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+Original platform inventory, synthetic horizontal/vertical rider tests
+on both planes, patrol and moving contact, and previous movement,
+spring, damage, ring and sprite tests passed locally.
