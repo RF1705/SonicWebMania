@@ -1,5 +1,6 @@
 // Headless experimental movement, not an implementation of Origins physics.
 #include "surface.hpp"
+#include "swing_rope.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -25,6 +26,8 @@ struct Player {
     std::vector<Collapse> collapses;
     std::vector<Wall> walls;
     bool knuckles=false;
+    std::vector<rope::Swing> ropes;
+    int hanging=-1, grabDelay=0;
     unsigned plane, initialPlane, priority=0;
     double checkpointX=0,checkpointY=0;
     unsigned checkpointPlane=0,checkpointPriority=0;
@@ -152,6 +155,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        hanging=-1;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
         facing=checkpointSaved?checkpointFacing:1;vx=vy=0;grounded=false;riding=-1;slopeAngle=0;
@@ -177,10 +181,36 @@ struct Player {
             if(f && std::abs(y-(ty*16+*f))<.01) c.age=0;
         }
     }
+    bool followRope(int dir,bool jump) {
+        if(grabDelay) --grabDelay;
+        if(hanging<0) return false;
+        const auto &r=ropes[size_t(hanging)];
+        auto h=r.handle(clock), prev=r.handle(clock-1);
+        x=h.first;y=h.second+34;grounded=false;riding=-1;slopeAngle=0;
+        vx=vy=0;fired=-1;
+        if(dir) facing=dir;
+        if(jump) {
+            hanging=-1;grabDelay=30;
+            vx=dir?dir*2:(h.first-prev.first)*.5;
+            vy=(h.second-prev.second)*.5-3.5;
+            ++jumps;
+        }
+        return true;
+    }
+    void grabRope() {
+        if(grounded || surfaceRide || grabDelay || hanging>=0) return;
+        for(size_t i=0;i<ropes.size();++i) {
+            auto h=ropes[i].handle(clock);
+            if(std::abs(x-h.first)>18 || y-12<h.second-8 || y-12>h.second+24) continue;
+            hanging=int(i);x=h.first;y=h.second+34;vx=vy=0;
+            charge=0;crouch=rolling=false;riding=-1;slopeAngle=0;break;
+        }
+    }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
         for(auto &wall:walls) if(wall.age>=0 && wall.age<45) ++wall.age;
         updateCollapses();
+        if(followRope(dir,jump)) return;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
@@ -192,6 +222,7 @@ struct Player {
         step(dir,jump,down);
         checkSprings(ox,oy);
         triggerCollapses();
+        grabRope();
         if(!grounded) {riding=-1;slopeAngle=0;}
     }
     void step(int dir, bool jump, bool down) {
@@ -273,7 +304,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc<4 || argc>9) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture]]]]]\n";return 2;}
+    if(argc<4 || argc>10) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture [rope-fixture]]]]]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -329,7 +360,7 @@ int main(int argc,char **argv) {
             if(!objects.eof()) throw std::runtime_error("invalid collapse fixture");
             p.updateCollapses();
         }
-        if(argc==9) {
+        if(argc>=9) {
             std::ifstream objects(argv[8]);
             int character;
             if(!(objects>>character) || character<0 || character>1) throw std::runtime_error("invalid wall character");
@@ -341,9 +372,19 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid wall fixture");
         }
+        if(argc==10) {
+            std::ifstream objects(argv[9]);
+            if(!objects) throw std::runtime_error("cannot open rope fixture");
+            rope::Swing r{};
+            while(objects>>r.slot>>r.x>>r.y>>r.length>>r.phase) {
+                if(r.slot<0 || !std::isfinite(r.x)||!std::isfinite(r.y)||r.x<0||r.y<0||r.x>=g.w*16||r.y>=g.h*16||r.length<1||r.length>32||r.phase>511||p.ropes.size()>=128) throw std::runtime_error("invalid rope");
+                p.ropes.push_back(r);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid rope fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen;for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;std::cout<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot);for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;std::cout<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
@@ -359,7 +400,7 @@ int main(int argc,char **argv) {
                 p.surfaceEnabled=(jump&32)!=0;
                 if(!p.surfaceEnabled) p.leaveSurface();
                 if(jump&4) p.respawn();
-                else if(jump&8) {p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                else if(jump&8) {p.hanging=-1;p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
                 if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
                 report();

@@ -76,7 +76,7 @@ class SonicAnimator:
         self.index = self.timer = 0
         self.facing = 1
 
-    def tick(self, vx, grounded, direction=0, charge=0, crouch=False, rolling=False):
+    def tick(self, vx, grounded, direction=0, charge=0, crouch=False, rolling=False, hanging=False):
         if direction:
             self.facing = direction
         elif abs(vx) > 0.1:
@@ -85,6 +85,7 @@ class SonicAnimator:
         name = 'Jump' if not grounded else ('Idle' if speed < 0.1 else 'Walk' if speed < 2 else 'Jog' if speed < 4.5 else 'Run')
         if crouch: name = 'Spindash' if charge else 'Crouch'
         elif rolling: name = 'Jump'
+        if hanging: name = 'HangGimmick'
         if self.name != name:
             self.name, self.index, self.timer = name, 0, 0
         anim = self.sprites.animations[self.name]
@@ -106,6 +107,7 @@ class SonicAnimator:
         px, py = frame.pivot
         # Convert the point sensor to a sprite origin using the outer hitbox.
         bottom = frame.hitboxes[0][3] if frame.hitboxes else 0
+        if self.name == 'HangGimmick': bottom = 10
         if self.facing < 0:
             px = -px - sprite.width
         if angle and (full_rotation or abs(angle)<48):

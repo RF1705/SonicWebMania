@@ -437,3 +437,30 @@ debug spawn. The Knuckles restriction was verified in synthetic geometry;
 the actual Knuckles route has not been played. The integrated double-loop,
 collapse, checkpoint and additional enemy regressions also passed.
 No original game assets are committed.
+
+
+## Swing rope preview
+
+All four original AIZ1 SwingRope entities are read with their serialized
+ropeSize and angleOffset. The articulated chain is based on the related
+Mania SwingRope reference (11 * sin512, 3 phase units per frame, 16-pixel
+segments). The C++ probe and desktop renderer calculate the same approximate
+handle position. Airborne proximity grabs the handle, follows it until
+jump or knockback, and releases with a directional impulse or partial
+horizontal momentum and partial vertical momentum. A 30-frame grab
+cooldown prevents immediate reattachment. The original HangGimmick and
+rope sprite frames are rendered. The interactive protocol has one new
+field; rebuild the probe.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_ropes.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Tests verify all four actual rope locations on both planes, using debug
+spawns near the handles, following the computed chain, directional
+release, initial cooldown and reset. The existing 15 regression scripts
+also passed. The full route and rope-to-rope transfers were not tested.
+No full-body collision while hanging, exact Origins rope physics, sound,
+or ZipRope behavior yet. The ZipRope serialized fields and sprite resources
+still need identification. No original assets or generated images committed.

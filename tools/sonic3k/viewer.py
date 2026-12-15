@@ -18,6 +18,7 @@ from plane_switches import write_switches
 from checkpoints import Checkpoints
 from collapses import Collapses
 from walls import Walls
+from ropes import Ropes
 
 W, H = 424, 240
 
@@ -37,6 +38,7 @@ class Scene:
         self.checkpoints = Checkpoints(pack)
         self.collapses = Collapses(pack)
         self.walls = Walls(pack)
+        self.ropes = Ropes(pack)
         self.platforms = Platforms(pack)
         self.plane = self.priority = self.angle = 0
         self.surface_active = False
@@ -107,6 +109,7 @@ class Scene:
         self.walls.draw_debris(image,cx,cy,self.tile)
         self.objects.draw(image, cx, cy)
         self.checkpoints.draw(image,cx,cy)
+        self.ropes.draw(image,cx,cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
             self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation or self.surface_active)
@@ -123,10 +126,10 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None):
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None):
         self.surface = surface
         self.wall_count = len(walls.read_text().splitlines())-1 if walls is not None else 0
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []),
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -135,7 +138,7 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, *ages = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, hanging, *ages = map(float, line.strip().split(','))
         self.wall_ages = list(map(int,ages[-self.wall_count:])) if self.wall_count else []
         self.collapse_ages = list(map(int,ages[:-self.wall_count] if self.wall_count else ages))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
@@ -144,6 +147,7 @@ class Native:
         self.angle = int(angle)
         self.surface_active, self.surface_mode, self.tangent = bool(surface_active), int(surface_mode), tangent
         self.checkpoint_saved, self.fallen = bool(checkpoint_saved), bool(fallen)
+        self.hanging = int(hanging)
         self.vx = vx
         return x, y, bool(grounded)
 
@@ -179,10 +183,11 @@ def advance(scene, native, direction, jump=False, down=False):
         g.die()
         return
     scene.platforms.clock = native.clock
+    scene.ropes.clock = native.clock
     scene.plane, scene.priority = native.plane, native.priority
     scene.angle = native.angle
     scene.surface_active = native.surface_active
-    scene.sonic.tick(native.tangent if native.surface_active else native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+    scene.sonic.tick(native.tangent if native.surface_active else native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling, hanging=native.hanging>=0)
     x, y = native.state[:2]
     if native.surface_active:
         a = native.angle*math.tau/256
@@ -265,7 +270,9 @@ def main():
         scene.collapses.write(collapse_file)
         wall_file = Path(tmp)/"walls.txt"
         scene.walls.write(wall_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file)
+        rope_file = Path(tmp)/"ropes.txt"
+        scene.ropes.write(rope_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file)
         scene.plane = native.plane
         try:
             if a.preview:
