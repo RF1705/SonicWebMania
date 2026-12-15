@@ -6,9 +6,11 @@
 #include <iomanip>
 
 struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
+    double fallRate=0, fallDistance=0;
+    unsigned fallStart=0;
     double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
     double px(unsigned clock) const {return x+ax*wave(clock);}
-    double py(unsigned clock) const {return y+ay*wave(clock)+top;}
+    double py(unsigned clock) const {return y+ay*wave(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip; };
@@ -44,6 +46,7 @@ struct Player {
     unsigned jumps=0, landings=0;
     std::vector<Spring> springs;
     std::vector<Platform> platforms;
+    size_t logStart=0;
     unsigned clock=0;
     int riding=-1, slopeAngle=0;
     int facing=1, charge=0, fired=-1, cooldown=0;
@@ -160,6 +163,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        for(auto &p:platforms) p.fallStart=0;
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
@@ -311,7 +315,7 @@ struct Player {
                     best=top; platform=int(i);
                 }
             }
-            if(platform>=0 || f) { y=best; vy=0; grounded=true; riding=platform; slopeAngle=platform<0?g.floorAngleAt(int(x),int(y),plane):0; ++landings; return; }
+            if(platform>=0 || f) { y=best; vy=0; grounded=true; riding=platform; if(platform>=0 && platforms[size_t(platform)].fallRate>0 && !platforms[size_t(platform)].fallStart) platforms[size_t(platform)].fallStart=clock; slopeAngle=platform<0?g.floorAngleAt(int(x),int(y),plane):0; ++landings; return; }
         } else {
             const int n=std::max(1,int(std::ceil(-vy)));
             const double dy=vy/n;
@@ -327,7 +331,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc<4 || argc>11) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture [rope-fixture [zip-fixture]]]]]]]\n";return 2;}
+    if(argc<4 || argc>12) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture [wall-fixture [rope-fixture [zip-fixture [log-fixture]]]]]]]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -405,7 +409,7 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid rope fixture");
         }
-        if(argc==11) {
+        if(argc>=11) {
             std::ifstream objects(argv[10]);
             if(!objects) throw std::runtime_error("cannot open zip fixture");
             Zip z{};
@@ -415,9 +419,27 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid zip fixture");
         }
+        p.logStart=p.platforms.size();
+        if(argc==12) {
+            std::ifstream objects(argv[11]);
+            if(!objects) throw std::runtime_error("cannot open log fixture");
+            Platform obj{}; int bottom;
+            while(objects>>obj.slot>>obj.x>>obj.y>>obj.fallRate>>obj.left>>obj.top>>obj.right>>bottom) {
+                if(obj.slot<0 || !std::isfinite(obj.x)||!std::isfinite(obj.y)||!std::isfinite(obj.fallRate)||obj.x<0||obj.y<0||obj.x>=g.w*16||obj.y>=g.h*16||obj.fallRate<=0||obj.fallRate>8||obj.left>=obj.right||obj.left<-128||obj.right>128||obj.top<-128||obj.top>0||bottom<0||bottom>128||p.platforms.size()-p.logStart>=128) throw std::runtime_error("invalid log");
+                // Stop at the first floor under the log, on either plane.
+                int limit=int(g.h*16)-1;
+                for(unsigned pl=0;pl<2;++pl) for(int dx=obj.left;dx<obj.right;++dx) {
+                    auto f=g.groundBelow(int(obj.x)+dx,int(obj.y)+bottom,pl);
+                    if(f) limit=std::min(limit,*f);
+                }
+                obj.fallDistance=std::max(0.0,limit-obj.y-bottom);
+                p.platforms.push_back(obj);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid log fixture");
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot));for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;std::cout<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot));for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;for(size_t i=p.logStart;i<p.platforms.size();++i) std::cout<<','<<p.platforms[i].py(p.clock)-p.platforms[i].top;std::cout<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {

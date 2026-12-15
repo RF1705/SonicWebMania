@@ -490,3 +490,27 @@ Full-body collisions while hanging, landing after the zip, transfers
 from the swing ropes and the entire level route with all fixtures enabled
 remain untested. WaterfallLog still needs implementation. No original
 assets or generated images are committed.
+
+
+## Experimental waterfall log
+
+Load the original AIZ1 WaterfallLog (slot 192), its serialized vertical
+fallSpeed (1 px/frame), and the original 48-pixel-wide platform hitbox.
+The native movement probe reuses platform riding logic, starts descent
+on landing, stops at the first floor below the log across its width on
+either plane, and resets the log on player respawn. The desktop viewer
+uses the original Idle and Splash1 frames at the reported native position.
+The resulting descent is 624 pixels, ending at Y=1392.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_waterfall_log.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+The targeted original-geometry tests verify landing, riding, jumping,
+reset, complete descent and stopping on both collision planes with the
+other optional fixtures empty. All 17 preceding regression scripts also
+pass. The exact Origins activation, stopping and reset behavior is not
+reconstructed; the remaining serialized fields and complete zip-to-log
+route with all fixtures enabled have not been verified. No original assets
+or generated images are committed.
