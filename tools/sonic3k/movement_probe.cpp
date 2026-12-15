@@ -1,5 +1,5 @@
 // Headless experimental movement, not an implementation of Origins physics.
-#include "geometry.hpp"
+#include "surface.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -24,7 +24,8 @@ struct Player {
     unsigned clock=0;
     int riding=-1, slopeAngle=0;
     int facing=1, charge=0, fired=-1, cooldown=0;
-    bool crouch=false, rolling=false, boosted=false;
+    bool crouch=false, rolling=false, boosted=false, surfaceEnabled=false;
+    std::optional<surface::Rider> surfaceRide;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
     static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
     Player(const Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
@@ -73,12 +74,58 @@ struct Player {
             plane=(bits>>1)&1; priority=bits&1;
         }
     }
+    // Keep the experimental tangent tracker opt-in. Enter only near a
+    // plane-changing switch, at rolling/running speed, from a valid floor.
+    bool nearSwitch() const {
+        for(const auto &s:switches)
+            if(((s.flags>>1)&1)!=((s.flags>>3)&1) && std::abs(x-s.x)<250 && std::abs(y-s.y)<240) return true;
+        return false;
+    }
+    void startSurface() {
+        if(!surfaceEnabled || surfaceRide || !grounded || riding>=0 || std::abs(vx)<7 || !nearSwitch()) return;
+        auto h=surface::edge(g,int(x),int(std::lround(y)),plane,surface::Floor);
+        if(!h || surface::distance(h->angle,0)>=48) return;
+        surfaceRide.emplace(g,plane,*h,vx);
+        surfaceRide->x=x;
+        surfaceRide->priority=priority;
+        for(const auto &s:switches) surfaceRide->switches.push_back({s.slot,s.x,s.y,s.flags,s.size,s.angle,s.onPath});
+    }
+    void leaveSurface() {
+        if(!surfaceRide) return;
+        double a=surfaceRide->angle*surface::tau/256;
+        x+=12*std::sin(a);y+=12*(1-std::cos(a));
+        grounded=false;slopeAngle=0;surfaceRide.reset();
+    }
+    bool followSurface(int dir,bool jump) {
+        if(!surfaceRide) return false;
+        auto &r=*surfaceRide;
+        fired=-1;
+        if(cooldown) --cooldown;
+        // A held direction maintains momentum; opposite input brakes.
+        if(dir && dir*r.speed<0) r.speed+=dir*0.125;
+        else if(!dir) r.speed=std::copysign(std::max(0.0,std::abs(r.speed)-0.015625),r.speed);
+        if(!jump && r.mode==surface::Floor && (std::abs(r.speed)<5 || !nearSwitch())) {
+            vx=r.speed;vy=0;surfaceRide.reset();return false;
+        }
+        r.tick(jump);
+        x=r.x;y=r.y;plane=r.plane;priority=r.priority;
+        slopeAngle=r.angle>=128?r.angle-256:r.angle;
+        vx=r.vx;vy=r.vy;grounded=r.attached;
+        if(!r.attached) {
+            // Rotate the old contact point into an upright foot sensor.
+            if(jump) ++jumps;
+            leaveSurface();
+        }
+        return true;
+    }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
         }
+        startSurface();
+        if(followSurface(dir,jump)) return;
         updatePlane();
         double ox=x,oy=y;
         step(dir,jump,down);
@@ -204,16 +251,18 @@ int main(int argc,char **argv) {
         }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || jump>31)) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || jump>63)) throw std::runtime_error("invalid input");
                 p.boosted=(jump&16)!=0;
-                if(jump&4) {p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
-                else if(jump&8) {p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                p.surfaceEnabled=(jump&32)!=0;
+                if(!p.surfaceEnabled) p.leaveSurface();
+                if(jump&4) {p.surfaceRide.reset();p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;p.fired=-1;}
+                else if(jump&8) {p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
-                if(p.y>g.h*16+128) {p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
+                if(p.y>g.h*16+128) {p.surfaceRide.reset();p.plane=p.initialPlane;p.priority=0;p.x=g.spawnX/65536.0;p.y=g.spawnY/65536.0;p.vx=p.vy=0;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.cooldown=0;}
                 report();
             }
             return 0;

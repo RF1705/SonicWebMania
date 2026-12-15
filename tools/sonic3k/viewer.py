@@ -2,6 +2,7 @@
 """Local AIZ tile viewer using the native movement probe. No original assets shipped."""
 import argparse
 import io
+import math
 import struct
 import subprocess
 import tempfile
@@ -32,6 +33,7 @@ class Scene:
         self.objects = Objects(pack)
         self.platforms = Platforms(pack)
         self.plane = self.priority = self.angle = 0
+        self.surface_active = False
         self.sonic = SonicAnimator(SpriteFile(pack, "3K_Players/Sonic.bin"))
         r = Reader(pack.read(folder + 'Scene1.bin'), b'SCN\0')
         r.take(16)
@@ -97,7 +99,7 @@ class Scene:
         self.objects.draw(image, cx, cy)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
-            self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation)
+            self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation or self.surface_active)
         if not self.priority: layer('FG High')
         draw = ImageDraw.Draw(image)
         if g.shield:
@@ -110,7 +112,8 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None):
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False):
+        self.surface = surface
         self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
@@ -120,16 +123,17 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent = map(float, line.strip().split(','))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.clock, self.riding = int(clock), int(riding)
         self.plane, self.priority = int(plane), int(priority)
         self.angle = int(angle)
+        self.surface_active, self.surface_mode, self.tangent = bool(surface_active), int(surface_mode), tangent
         self.vx = vx
         return x, y, bool(grounded)
 
     def tick(self, direction, jump=False, down=False, action=0, boosted=False):
-        self.proc.stdin.write(f'{direction} {int(jump)+2*int(down)+action+16*int(boosted)}\n')
+        self.proc.stdin.write(f'{direction} {int(jump)+2*int(down)+action+16*int(boosted)+32*int(self.surface)}\n')
         self.proc.stdin.flush()
         self.state = self.read()
         return self.state
@@ -152,10 +156,15 @@ def advance(scene, native, direction, jump=False, down=False):
     scene.platforms.clock = native.clock
     scene.plane, scene.priority = native.plane, native.priority
     scene.angle = native.angle
-    scene.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
-    scene.rings.tick(*native.state[:2])
+    scene.surface_active = native.surface_active
+    scene.sonic.tick(native.tangent if native.surface_active else native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+    x, y = native.state[:2]
+    if native.surface_active:
+        a = native.angle*math.tau/256
+        x += 12*math.sin(a); y += 12*(1-math.cos(a))
+    scene.rings.tick(x,y)
     scene.springs.tick(native.fired)
-    scene.objects.tick(*native.state[:2],scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))
+    scene.objects.tick(x,y,scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))
 
 
 def interactive(scene, native):
@@ -201,6 +210,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('pack', type=Path)
     p.add_argument('probe', type=Path)
+    p.add_argument('--surface', action='store_true', help='Enable experimental 360-degree surface tracking')
+    p.add_argument('--start', type=int, nargs=2, metavar=('X','Y'), help='Debug spawn override (local fixture only)')
     p.add_argument('--plane', type=int, choices=(0, 1), default=0)
     p.add_argument('--preview', type=Path, help='Save headless screenshot instead of opening GUI')
     p.add_argument('--frames', type=int, default=90)
@@ -212,13 +223,19 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         fixture = Path(tmp)/'aiz.geo'
         export(pack, fixture)
+        if a.start:
+            x,y = a.start
+            if not (0 <= x < scene.width and 0 <= y < scene.height): p.error('start outside scene')
+            data = bytearray(fixture.read_bytes())
+            struct.pack_into('<ii',data,12,x*65536,y*65536)
+            fixture.write_bytes(data)
         spring_file = Path(tmp)/'springs.txt'
         scene.springs.write(spring_file)
         platform_file = Path(tmp)/'platforms.txt'
         scene.platforms.write(platform_file)
         switch_file = Path(tmp)/'switches.txt'
         write_switches(pack,switch_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface)
         scene.plane = native.plane
         try:
             if a.preview:

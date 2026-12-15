@@ -304,3 +304,37 @@ implementations, full body sensors, airborne reattachment, reverse
 traversal of the actual loops and integration with gameplay remain open.
 The synthetic surface tests, ten movement tests, slope tests and sprite
 tests also passed locally.
+
+
+## Opt-in integrated double-loop gameplay preview
+
+The ordinary C++ movement probe and standalone surface probe now share
+surface.hpp. Enable experimental tangent tracking in the viewer with
+--surface. At grounded speeds of at least 7 px/frame near a plane-changing
+switch, the player can hand off to the directional contact tracker.
+The viewer continues to run its usual ring, object, damage and animation
+updates. It returns to conventional floor movement after leaving the
+switch region. The contact point is converted back to an upright foot
+sensor on detachment. Rebuild both binaries (interactive protocol changed).
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+c++ -std=c++17 -Wall -Wextra -Werror -O2 surface_probe.cpp -o /tmp/surface_probe
+python3 test_integrated_loops.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --gif /tmp/loops.gif
+python3 viewer.py /path/to/Sonic3ku.rsdk /tmp/movement_probe --surface --start 10440 750
+```
+
+The optional debug spawn overrides only the temporary geometry fixture.
+Hold Down, tap Space four times, then release Down and hold Right.
+The automated test drives the ordinary viewer input/update path with
+the actual AIZ1 rings, springs, platforms, objects and switches. It
+observes all four contact modes and both planes in both loops, collects
+15 rings, retains three lives, returns to ordinary physics after 192
+frames from spindash release, and jumps/lands afterward. The GIF is a
+recording of that scripted input, not a prerecorded surface trace.
+
+This remains an opt-in experimental desktop mode. The full route from
+the original level start, reverse original loops, general airborne
+reattachment to walls/ceilings, full body sensors, spring/platform
+contacts while tangent tracking, and native RSDK/webOS integration are
+not validated. No original data or generated images are committed.
