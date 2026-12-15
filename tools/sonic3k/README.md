@@ -464,3 +464,29 @@ also passed. The full route and rope-to-rope transfers were not tested.
 No full-body collision while hanging, exact Origins rope physics, sound,
 or ZipRope behavior yet. The ZipRope serialized fields and sprite resources
 still need identification. No original assets or generated images committed.
+
+
+## Experimental zip rope
+
+Read the original AIZ1 ZipRope placement and trace the cable in the FG Low
+tile layer. The estimated route is (8704,480) to (9616,708).
+The native probe implements airborne grabbing, acceleration, following,
+jump/automatic release and interruption by knockback or reset.
+The two unidentified serialized attributes are not interpreted.
+The original cable tiles and Sonic HangGimmick frames are rendered;
+the swing-rope handle is a temporary stand-in and returns immediately to
+the start when released. The traversal speed, catch bounds and endpoint
+are preview approximations, not reconstructed Origins behavior.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_zip_rope.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+Both collision planes pass grab, full traversal (132 frames), automatic
+release, jump, knockback and reset from a debug spawn with other optional
+native fixtures empty. All 16 earlier regression scripts passed locally.
+Full-body collisions while hanging, landing after the zip, transfers
+from the swing ropes and the entire level route with all fixtures enabled
+remain untested. WaterfallLog still needs implementation. No original
+assets or generated images are committed.

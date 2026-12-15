@@ -19,6 +19,7 @@ from checkpoints import Checkpoints
 from collapses import Collapses
 from walls import Walls
 from ropes import Ropes
+from zip_rope import Zips
 
 W, H = 424, 240
 
@@ -39,6 +40,7 @@ class Scene:
         self.collapses = Collapses(pack)
         self.walls = Walls(pack)
         self.ropes = Ropes(pack)
+        self.zips = Zips(pack)
         self.platforms = Platforms(pack)
         self.plane = self.priority = self.angle = 0
         self.surface_active = False
@@ -110,6 +112,7 @@ class Scene:
         self.objects.draw(image, cx, cy)
         self.checkpoints.draw(image,cx,cy)
         self.ropes.draw(image,cx,cy)
+        self.zips.draw(image,cx,cy,self.ropes.sprites)
         g = self.objects.game
         if not g.immunity or g.immunity//4%2==0:
             self.sonic.draw(image, px, py, self.angle if grounded else 0, full_rotation or self.surface_active)
@@ -126,10 +129,10 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None):
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None, zips=None):
         self.surface = surface
         self.wall_count = len(walls.read_text().splitlines())-1 if walls is not None else 0
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []),
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []) + ([str(zips)] if zips is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -184,6 +187,7 @@ def advance(scene, native, direction, jump=False, down=False):
         return
     scene.platforms.clock = native.clock
     scene.ropes.clock = native.clock
+    scene.zips.hanging, scene.zips.position = native.hanging, native.state[:2]
     scene.plane, scene.priority = native.plane, native.priority
     scene.angle = native.angle
     scene.surface_active = native.surface_active
@@ -272,7 +276,9 @@ def main():
         scene.walls.write(wall_file)
         rope_file = Path(tmp)/"ropes.txt"
         scene.ropes.write(rope_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file)
+        zip_file = Path(tmp)/"zips.txt"
+        scene.zips.write(zip_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file, walls=wall_file, ropes=rope_file, zips=zip_file)
         scene.plane = native.plane
         try:
             if a.preview:
