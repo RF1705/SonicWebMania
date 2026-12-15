@@ -8,6 +8,7 @@ from sprite_animation import SpriteFile, SonicAnimator
 from viewer import Native, Scene, advance, W, H
 from objects import GameState
 from firebreath import FireBreath
+from animated_tiles import AnimatedTiles
 
 # The local Origins fire callback calls its entity-transfer helper with
 # this fixed-point offset, then selects the next scene. The preview does
@@ -50,6 +51,7 @@ class Act2Geometry:
         w,h,_,_=self.layers['FG Low'];self.width=w*16;self.height=h*16
         atlas=Image.open(io.BytesIO(pack.read('Data/Stages/3K_AIZ2/16x16Tiles.gif')))
         if atlas.mode!='P' or atlas.size!=(16,16384):raise ValueError('Unexpected tile atlas')
+        self.animated=AnimatedTiles(pack,'3K_AIZ2',atlas.getpalette())
         atlas=atlas.convert('RGBA') if atlas.info.get('transparency')==0 else Scene.transparent(atlas)
         self.tiles=[atlas.crop((0,i*16,16,(i+1)*16)) for i in range(1024)]
         self.cache={};self.game=game
@@ -79,6 +81,7 @@ class Act2Geometry:
             direction=g.knock
         self.bounce=0
         native.tick(direction,jump,down,action=action,boosted=bool(g.speed))
+        self.animated.clock=native.clock
         if native.fallen:
             g.die();g.pending=0
             if not self.boss.defeated:self.boss.reset()

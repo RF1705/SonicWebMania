@@ -658,3 +658,28 @@ also pass. Act 2 terrain objects, the approach from its beginning to
 the boss, animated tile substitutions, arena locking, exact boss AI,
 the original fire cutscene and post-boss progression remain pending.
 No game assets or original executable code are committed.
+
+
+## Original FXAniTiles substitutions
+
+Read the original scene FXAniTiles objects and their aniID, frameID,
+tileID, animate and disable fields. The local AniTiles.bin animation
+resource specifies the source rectangles and durations. Recolor indexed
+source pixels with the corresponding stage atlas palette before slicing
+the animated strips into 16x16 tiles. The desktop preview substitutes
+8 tile IDs in Act 1 (701..708) and 23 in Act 2 (114..136), including
+both fire animations, four vine animations and flowers. Rendering
+uses the native frame clock and retains tile flip bits and collision
+geometry. Timing follows the existing preview animator's convention,
+not a frame-exact comparison against the commercial runtime.
+
+```sh
+python3 test_animated_tiles.py /path/to/Sonic3ku.rsdk
+```
+
+All seven original animation placements, frame changes, cycle wrap,
+indexed colors, flip bits and static fallback pass. The original-spawn
+handoff, FireBreath, integrated double-loop, checkpoint, wall, rope,
+zip, waterfall log and collapsing ledge regression scripts also pass.
+Other special tile substitutions, palette effects and the scripted
+original fire cutscene remain pending. No game assets are committed.

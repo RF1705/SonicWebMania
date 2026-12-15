@@ -22,6 +22,7 @@ from ropes import Ropes
 from zip_rope import Zips
 from waterfall_log import Logs
 from cylinders import write_cylinders
+from animated_tiles import AnimatedTiles
 
 W, H = 424, 240
 
@@ -32,6 +33,7 @@ class Scene:
         atlas = Image.open(io.BytesIO(pack.read(folder + '16x16Tiles.gif')))
         if atlas.mode != 'P' or atlas.size != (16, 16384):
             raise ValueError('Unexpected tile atlas')
+        self.animated = AnimatedTiles(pack,'3K_AIZ1',atlas.getpalette())
         atlas = atlas.convert('RGBA') if atlas.info.get('transparency') == 0 else self.transparent(atlas)
         self.tiles = [atlas.crop((0, i*16, 16, (i+1)*16)) for i in range(1024)]
         self.cache = {}
@@ -74,6 +76,8 @@ class Scene:
         return rgba
 
     def tile(self, value):
+        animated = self.animated.tile(value)
+        if animated is not None: return animated
         key = value & 4095
         if key not in self.cache:
             tile = self.tiles[key & 1023]
@@ -190,6 +194,7 @@ def advance(scene, native, direction, jump=False, down=False):
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
     if native.log_positions: scene.logs.positions = native.log_positions
     scene.logs.clock = native.clock
+    scene.animated.clock = native.clock
     if native.wall_ages: scene.walls.ages = native.wall_ages
     if native.collapse_ages: scene.collapses.ages = native.collapse_ages
     if native.fallen:
