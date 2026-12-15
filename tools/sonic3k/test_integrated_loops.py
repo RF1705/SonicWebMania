@@ -13,7 +13,7 @@ def main(pack, probe, output=None):
     scene = Scene(pack)
     frames = []
     with tempfile.TemporaryDirectory() as tmp:
-        fixture, springs, platforms, switches = (Path(tmp)/name for name in ('aiz.geo','springs','platforms','switches'))
+        fixture, springs, platforms, switches,c,w,r,z,l = (Path(tmp)/name for name in ('aiz.geo','springs','platforms','switches','collapse','walls','ropes','zips','logs'))
         export(pack, fixture)
         # Debug spawn on the approach, never modify the original pack.
         data = bytearray(fixture.read_bytes())
@@ -22,7 +22,8 @@ def main(pack, probe, output=None):
         scene.springs.write(springs)
         scene.platforms.write(platforms)
         write_switches(pack, switches)
-        native = Native(probe, fixture, 0, springs, platforms, switches, surface=True)
+        for obj,path in ((scene.collapses,c),(scene.walls,w),(scene.ropes,r),(scene.zips,z),(scene.logs,l)): obj.write(path)
+        native = Native(probe, fixture, 0, springs, platforms, switches, surface=True,collapses=c,walls=w,ropes=r,zips=z,logs=l)
         def tick(direction, jump=False, down=False):
             advance(scene,native,direction,jump,down)
             if output and native.clock%2==0:

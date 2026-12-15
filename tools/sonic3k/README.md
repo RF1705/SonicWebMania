@@ -514,3 +514,28 @@ pass. The exact Origins activation, stopping and reset behavior is not
 reconstructed; the remaining serialized fields and complete zip-to-log
 route with all fixtures enabled have not been verified. No original assets
 or generated images are committed.
+
+
+## Original-spawn route smoke test (all fixtures enabled)
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+python3 test_integrated_loops.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+The new 2200-frame scripted-input smoke test uses the original spawn
+(5264,1052), without position overrides, and enables every currently
+implemented native fixture and the normal viewer object logic. It verifies
+all four surface modes and both planes in the additional lower-route
+loop near X=8832, after charging a spindash using normal input.
+The local run reached X=11095.99, with 12 rings, 3 lives, 100 points and
+spring slot 11 activated. The script then gets stuck on the lower route;
+it does not reach the checkpoint or boss. This is a partial traversal,
+not a proof that the act can be completed or that every object was used.
+
+The existing targeted double-loop test now enables all optional fixtures.
+It still collects 15 rings and keeps 3 lives, exits surface tracking at
+X=11421.9 after 192 release frames, and verifies a subsequent jump/landing.
+That test retains its debug spawn. No movement implementation was changed
+and no original assets or screenshots are committed.
