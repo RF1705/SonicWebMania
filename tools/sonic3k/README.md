@@ -393,3 +393,22 @@ collapse and falling. A synthetic plane-B scenario confirms landing on
 the lower floor and distance-based restoration. Existing regression
 scripts passed with the updated binaries; the full start-to-finish route
 and the loop route with every optional stage object enabled remain untested.
+
+
+## Saruder and Tulippon preview encounters
+
+Load five Saruder and two Tulippon placements from the original AIZ1 scene.
+Use the original multipart monkey sprites and plant firing frames. A
+proximity timer triggers approximate ballistic coconut/spike projectiles;
+contact uses the existing preview damage and defeat logic. Projectile
+terrain collision, original timing, enemy AI and the unknown Saruder
+serialized field are not reconstructed. This remains Python preview logic,
+not native RSDK game logic.
+
+```sh
+python3 test_enemies.py /path/to/Sonic3ku.rsdk
+```
+
+Local tests confirm inventory, firing, projectile hit and expiry, single
+defeat reward, original sprite loading, the existing object regression and
+the integrated double-loop regression. No original assets committed.

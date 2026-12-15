@@ -2,6 +2,7 @@
 import struct
 from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
+from enemies import Enemies
 
 
 def load_objects(pack):
@@ -83,6 +84,7 @@ class Objects:
     def __init__(self,pack):
         self.data=load_objects(pack)
         self.game=GameState()
+        self.extra=Enemies(pack)
         self.enemies={slot:[x,y,-1 if direction else 1,0] for slot,x,y,direction in self.data['Cyclone']}
         self.sprites={name:SpriteFile(pack,path) for name,path in (
             ('ItemBox','3K_Global/ItemBox.bin'),('Spikes','3K_Global/Spikes.bin'),('Cyclone','3K_AIZ/Cyclone.bin'))}
@@ -114,6 +116,8 @@ class Objects:
             if abs(x-ox)<=21 and y>=oy-16 and y-24<=oy+12:
                 g.hurt(-1 if x<ox else 1)
 
+        self.extra.tick(x,y,attacking,g)
+
     def draw(self,image,cx,cy):
         def frame(name,animation,index,x,y,facing=1):
             if not (-48<=x-cx<=image.width+48 and -48<=y-cy<=image.height+48): return
@@ -130,3 +134,4 @@ class Objects:
             if slot not in self.game.defeated:
                 ox,oy,facing,turn=self.enemies[slot]
                 frame('Cyclone','Turning' if turn else 'Main',min(2,(16-turn)//6) if turn else 0,ox,oy,facing)
+        self.extra.draw(image,cx,cy,self.game)
