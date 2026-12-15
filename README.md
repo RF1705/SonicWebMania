@@ -422,3 +422,13 @@ The report builder and input-device matching can be tested on a Linux host witho
 c++ -std=c++17 -Wall -Wextra -Wpedantic -Isrc/port tests/webos-player-leds.cpp src/port/WebOSPlayerLeds.cpp -o /tmp/swm-player-leds-test
 /tmp/swm-player-leds-test
 ```
+
+### Experimental Sonic Origins audio balance
+
+This branch applies a small patch to a private build-directory copy of the pinned RSDK source, without changing the engine submodule. The build requires the standard `patch` utility. Disable it with `-DSWM_ORIGINS_AUDIO_TEST_FIX=OFF` for comparison.
+
+The converter reads the ACB sheet volume and static sequence command 0x0057, using an experimental linear raw/100 interpretation. It preserves those gains in a versioned HCA trailer, and retains stereo for newly converted two-channel effects. Existing HCA packs still work with the old gains and mono path. Unknown, malformed and randomized gain commands keep the old behavior. This is not a full CRIWARE runtime: multiple-track cues, AISACs, runtime category gain and the exact compact parameter curve are not reproduced.
+
+After installing a test build, run **Convert Sonic Origins audio** again using the original ACB/AWB files; the old converted pack lacks the metadata. Start with Music and Sound effects at 100% in the per-game profile, then compare Green Hill's music, waterfalls, rings and jumps against Origins. Personal volume controls still multiply the authored gain. Classic WAV/Ogg and Sonic Mania audio are unchanged.
+
+Host-side metadata test: `c++ -std=c++17 -Wall -Wextra -Wpedantic -Ipatches tests/origins-gain.cpp -o /tmp/origins-gain-test && /tmp/origins-gain-test`.
