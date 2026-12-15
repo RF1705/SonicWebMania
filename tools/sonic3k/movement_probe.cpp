@@ -12,8 +12,15 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip; };
 
+struct Collapse {
+    int slot,tx,ty,w,h,kind,delay,respawn,age=-1;
+    std::vector<uint16_t> tiles;
+    int threshold(int i,int j) const {return delay+3*(h+2*(kind?w-1-i:i)-j);}
+};
+
 struct Player {
-    const Geometry &g;
+    Geometry &g;
+    std::vector<Collapse> collapses;
     unsigned plane, initialPlane, priority=0;
     double checkpointX=0,checkpointY=0;
     unsigned checkpointPlane=0,checkpointPriority=0;
@@ -32,7 +39,7 @@ struct Player {
     std::optional<surface::Rider> surfaceRide;
     static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
     static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
-    Player(const Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
+    Player(Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
     // Approximate body sensors. The original Origins player uses more
     // detailed angle-aware collision; this preview intentionally does not.
     bool sideBlocked(double nx, int dir) const {
@@ -135,8 +142,29 @@ struct Player {
         facing=checkpointSaved?checkpointFacing:1;vx=vy=0;grounded=false;riding=-1;slopeAngle=0;
         charge=0;crouch=rolling=false;cooldown=0;fired=-1;boosted=false;
     }
+    void updateCollapses() {
+        for(auto &c:collapses) {
+            if(c.age>=0) {
+                ++c.age;
+                if(c.respawn && c.age>c.delay+3*(c.h+2*c.w)+45 &&
+                    (std::abs(x-(c.tx+c.w*.5)*16)>256 || std::abs(y-(c.ty+c.h*.5)*16)>256)) c.age=-1;
+            }
+            for(int j=0;j<c.h;++j) for(int i=0;i<c.w;++i)
+                g.layers[2][size_t(c.ty+j)*g.w+c.tx+i]=(c.age>=c.threshold(i,j))?0xffff:c.tiles[j*c.w+i];
+        }
+    }
+    void triggerCollapses() {
+        if(!grounded || riding>=0 || surfaceRide || x<0 || y<0) return;
+        int tx=int(x)/16, ty=int(std::lround(y))/16;
+        for(auto &c:collapses) {
+            if(c.age>=0 || tx<c.tx || ty<c.ty || tx>=c.tx+c.w || ty>=c.ty+c.h) continue;
+            auto f=g.surface(g.layers[2][size_t(ty)*g.w+tx],plane,unsigned(x)%16);
+            if(f && std::abs(y-(ty*16+*f))<.01) c.age=0;
+        }
+    }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
+        updateCollapses();
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
@@ -147,6 +175,7 @@ struct Player {
         double ox=x,oy=y;
         step(dir,jump,down);
         checkSprings(ox,oy);
+        triggerCollapses();
         if(!grounded) {riding=-1;slopeAngle=0;}
     }
     void step(int dir, bool jump, bool down) {
@@ -228,7 +257,7 @@ struct Player {
 };
 
 int main(int argc,char **argv) {
-    if(argc<4 || argc>7) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture]]]\n";return 2;}
+    if(argc<4 || argc>8) {std::cerr<<"usage: movement_probe fixture {0|1} {idle|jump|right|left|right-jump|interactive} [spring-fixture [platform-fixture [switch-fixture [collapse-fixture]]]]\n";return 2;}
     try {
         std::ifstream in(argv[1],std::ios::binary);
         Geometry g(in);
@@ -256,7 +285,7 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid platform fixture");
         }
-        if(argc==7) {
+        if(argc>=7) {
             std::ifstream objects(argv[6]);
             if(!objects) throw std::runtime_error("cannot open switch fixture");
             PlaneSwitch obj{};
@@ -266,9 +295,27 @@ int main(int argc,char **argv) {
             }
             if(!objects.eof()) throw std::runtime_error("invalid switch fixture");
         }
+        if(argc==8) {
+            std::ifstream objects(argv[7]);
+            if(!objects) throw std::runtime_error("cannot open collapse fixture");
+            Collapse c{};
+            while(objects>>c.slot>>c.tx>>c.ty>>c.w>>c.h>>c.kind>>c.delay>>c.respawn) {
+                if(c.tx<0||c.ty<0||c.w<1||c.h<1||c.w>64||c.h>64||c.tx>int(g.w)-c.w||c.ty>int(g.h)-c.h||c.kind<0||c.kind>1||c.delay<0||c.delay>600||c.respawn<0||c.respawn>1||p.collapses.size()>=128) throw std::runtime_error("invalid collapse region");
+                c.tiles.clear();c.age=-1;
+                for(int j=0;j<c.h;++j) for(int i=0;i<c.w;++i) {
+                    unsigned tile;
+                    if(!(objects>>tile)||tile>65535) throw std::runtime_error("invalid collapse tile");
+                    for(const auto &old:p.collapses) if(c.tx+i>=old.tx&&c.tx+i<old.tx+old.w&&c.ty+j>=old.ty&&c.ty+j<old.ty+old.h) throw std::runtime_error("overlapping collapse region");
+                    c.tiles.push_back(uint16_t(tile));
+                }
+                p.collapses.push_back(c);
+            }
+            if(!objects.eof()) throw std::runtime_error("invalid collapse fixture");
+            p.updateCollapses();
+        }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen;for(const auto &c:p.collapses) std::cout<<','<<c.age;std::cout<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {

@@ -368,3 +368,28 @@ full stage reload, death animation or recovered scattered rings. Previously
 consumed objects stay consumed across lives; score is retained. The native
 probe rejects an invalid checkpoint floor rather than searching other planes.
 No original assets or generated images are committed.
+
+
+## Collapsing ledge preview
+
+The four original AIZ1 CollapsingPlatform regions use the separate Platform
+tile layer (serialized layer ID 3). The native geometry probe now accepts
+an optional third collision layer, limited to those regions. Contact starts
+a countdown; the tiles are removed in a staggered direction based on the
+serialized type and delay, and the Python renderer draws falling fragments
+from the same tiles. A distance/time-based respawn approximation restores
+the tiles when the player leaves the region. Original floor masks and plane
+flags are retained. The rest of the Platform layer, original exact timing,
+full collision sensors, events, ropes and other stage objects are not yet
+implemented. No original data are committed.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_collapses.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```
+
+All four original regions were tested individually for landing, delay,
+collapse and falling. A synthetic plane-B scenario confirms landing on
+the lower floor and distance-based restoration. Existing regression
+scripts passed with the updated binaries; the full start-to-finish route
+and the loop route with every optional stage object enabled remain untested.

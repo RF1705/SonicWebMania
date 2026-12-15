@@ -16,6 +16,7 @@ from objects import Objects
 from platforms import Platforms
 from plane_switches import write_switches
 from checkpoints import Checkpoints
+from collapses import Collapses
 
 W, H = 424, 240
 
@@ -33,6 +34,7 @@ class Scene:
         self.springs = Springs(pack)
         self.objects = Objects(pack)
         self.checkpoints = Checkpoints(pack)
+        self.collapses = Collapses(pack)
         self.platforms = Platforms(pack)
         self.plane = self.priority = self.angle = 0
         self.surface_active = False
@@ -89,6 +91,7 @@ class Scene:
                     if name != 'BG' and not 0 <= col < w:
                         continue
                     value = tiles[row*w+col%w]
+                    if name == "Platform" and self.collapses.elapsed(col,row)>=0: continue
                     if value != 65535:
                         image.alpha_composite(self.tile(value), (col*16-ox, row*16-oy))
         for name in ('BG', 'FG Low', 'Platform'):
@@ -98,6 +101,7 @@ class Scene:
         self.rings.draw(image, cx, cy)
         self.springs.draw(image, cx, cy)
         self.platforms.draw(image, cx, cy)
+        self.collapses.draw_debris(image,cx,cy,self.tile)
         self.objects.draw(image, cx, cy)
         self.checkpoints.draw(image,cx,cy)
         g = self.objects.game
@@ -116,9 +120,9 @@ class Scene:
 
 
 class Native:
-    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False):
+    def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None):
         self.surface = surface
-        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []),
+        self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []),
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
         self.proc.stdout.readline()  # CSV header
         self.state = self.read()
@@ -127,7 +131,8 @@ class Native:
         line = self.proc.stdout.readline()
         if not line:
             raise RuntimeError('Movement probe stopped')
-        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen = map(float, line.strip().split(','))
+        x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, *ages = map(float, line.strip().split(','))
+        self.collapse_ages = list(map(int,ages))
         self.charge, self.crouch, self.rolling, self.fired = int(charge), bool(crouch), bool(rolling), int(fired)
         self.clock, self.riding = int(clock), int(riding)
         self.plane, self.priority = int(plane), int(priority)
@@ -163,6 +168,7 @@ def advance(scene, native, direction, jump=False, down=False):
     if g.lives<=0: return
     action=g.pending; g.pending=0
     native.tick(g.knock if action==8 else direction,jump,down,action,bool(g.speed))
+    if native.collapse_ages: scene.collapses.ages = native.collapse_ages
     if native.fallen:
         g.die()
         return
@@ -249,7 +255,9 @@ def main():
         scene.platforms.write(platform_file)
         switch_file = Path(tmp)/'switches.txt'
         write_switches(pack,switch_file)
-        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface)
+        collapse_file = Path(tmp)/"collapses.txt"
+        scene.collapses.write(collapse_file)
+        native = Native(a.probe, fixture, a.plane, spring_file, platform_file, switch_file, surface=a.surface, collapses=collapse_file)
         scene.plane = native.plane
         try:
             if a.preview:

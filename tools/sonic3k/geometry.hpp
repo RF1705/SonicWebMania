@@ -13,7 +13,7 @@ struct Geometry {
     unsigned w, h;
     int32_t spawnX, spawnY;
     std::array<uint8_t, 2*1024*38> masks{};
-    std::array<std::vector<uint16_t>, 2> layers;
+    std::array<std::vector<uint16_t>, 3> layers;
 
     static unsigned read(std::istream &in, unsigned bytes) {
         uint32_t v = 0;
@@ -35,10 +35,12 @@ struct Geometry {
             throw std::runtime_error("invalid dimensions");
         if (!in.read(reinterpret_cast<char*>(masks.data()),masks.size()))
             throw std::runtime_error("truncated masks");
-        for (auto &layer: layers) {
+        for (unsigned i=0;i<2;++i) {
+            auto &layer=layers[i];
             layer.resize(size_t(w)*h);
             for (auto &tile: layer) tile=static_cast<uint16_t>(read(in,2));
         }
+        layers[2].assign(size_t(w)*h,0xffff);
         if (in.peek()!=EOF) throw std::runtime_error("trailing data");
     }
     // Base floor masks, horizontal and vertical flips, and plane floor flags.
