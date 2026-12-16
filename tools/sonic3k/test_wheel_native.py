@@ -51,6 +51,12 @@ def main(probe):
                         state=cmd('0 0')
                         if state[4]:break
                     assert state[1]==120 and state[10]==0
+                    launched=cmd('0 131072 8 -9')
+                    assert launched[:2]==state[:2] and launched[2:5]==[8,-9,0]
+                    assert launched[9]==state[9] and launched[10]==-1
+                    moved=cmd('0 0')
+                    assert moved[0]>launched[0] and moved[1]<launched[1]
+                    assert moved[9]==launched[9]+1
                     print(f'Plane {plane}: path activation, rider carry, endpoint and reset OK')
                 finally:proc.stdin.close()
 
