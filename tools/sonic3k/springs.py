@@ -24,12 +24,13 @@ def positions(pack, folder='3K_AIZ1'):
                 raw = values.get(md5(name), values.get(words(md5(name))))
                 if raw is None: raise ValueError('Missing spring field: '+name)
                 return int.from_bytes(raw, 'little')
-            kind, flip = field('type'), field('flipFlag')
+            kind, flip, velocity = field('type'), field('flipFlag'), field('velOverride')
             if (kind not in (0,2,3) or flip not in (0,1) or field('filter') != 255
-                or any(field(k) for k in ('planeFilter','swap','passThrough','velOverride','onGround'))):
+                or (velocity and (kind!=0 or flip!=0 or velocity>32))
+                or any(field(k) for k in ('planeFilter','swap','passThrough','onGround'))):
                 if folder=='3K_AIZ1': raise ValueError('Unsupported spring configuration')
                 continue
-            result.append((slot, x/65536, y/65536, kind, flip))
+            result.append((slot, x/65536, y/65536, kind, flip, velocity))
     if r.pos != len(r.data) or len({p[0] for p in result}) != len(result):
         raise ValueError('Invalid scene object data')
     return result
@@ -43,14 +44,14 @@ class Springs:
         self.active = {}
 
     def write(self, path):
-        path.write_text(''.join(f'{slot} {x} {y} {kind} {flip}\n' for slot,x,y,kind,flip in self.positions))
+        path.write_text(''.join(f'{slot} {x} {y} {kind} {flip} {velocity}\n' for slot,x,y,kind,flip,velocity in self.positions))
 
     def tick(self, slot):
         self.age += 1
         if slot >= 0: self.active[slot] = self.age
 
     def draw(self, image, cx, cy):
-        for slot,x,y,kind,flip in self.positions:
+        for slot,x,y,kind,flip,velocity in self.positions:
             if not (-32 <= x-cx <= image.width+32 and -32 <= y-cy <= image.height+32): continue
             anim = self.sprites.animations[{0:'Yellow V',2:'Yellow H',3:'Red H'}[kind]]
             elapsed = self.age-self.active.get(slot,-100)

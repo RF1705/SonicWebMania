@@ -12,7 +12,8 @@ from plane_switches import load_switches
 def main(pack, probe, screenshot=None):
     g=GameState();scene=Act2Geometry(pack,g)
     assert len(scene.rings.positions)==306
-    assert len(scene.springs.positions)==23
+    assert len(scene.springs.positions)==28
+    assert {row[0] for row in scene.springs.positions if row[-1]==11}=={11,48,49,50,51}
     assert len(scene.platforms.rows)==26
     assert len(scene.checkpoints.posts)==5
     assert len(load_switches(pack,'3K_AIZ2'))==28

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 #include <iomanip>
+#include <sstream>
 
 struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double fallRate=0, fallDistance=0;
@@ -13,7 +14,7 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double py(unsigned clock) const {return y+ay*wave(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
-struct Spring { int slot; double x,y; int kind,flip; };
+struct Spring { int slot; double x,y; int kind,flip,velocity=0; };
 
 struct Collapse {
     int slot,tx,ty,w,h,kind,delay,respawn,age=-1;
@@ -91,7 +92,7 @@ struct Player {
             if(s.kind==0) {
                 const double top=s.y-8;
                 if(vy<0 || oldY>top || y<top || std::abs(x-s.x)>16) continue;
-                y=top; vy=-10; grounded=false;
+                y=top; vy=-(s.velocity?s.velocity:10); grounded=false;
             } else {
                 const int dir=s.flip?-1:1;
                 const double edge=s.x+dir*8;
@@ -406,8 +407,17 @@ int main(int argc,char **argv) {
             std::ifstream objects(argv[4]);
             if(!objects) throw std::runtime_error("cannot open spring fixture");
             Spring s{};
-            while(objects>>s.slot>>s.x>>s.y>>s.kind>>s.flip) {
-                if(s.slot<0 || !std::isfinite(s.x) || !std::isfinite(s.y) || (s.kind!=0 && s.kind!=2 && s.kind!=3) || s.flip<0 || s.flip>1 || p.springs.size()>=2048) throw std::runtime_error("invalid spring");
+            std::string line;
+            while(std::getline(objects,line)) {
+                if(line.find_first_not_of(" \t\r")==std::string::npos) continue;
+                std::istringstream row(line);
+                s.velocity=0;
+                if(!(row>>s.slot>>s.x>>s.y>>s.kind>>s.flip)) throw std::runtime_error("invalid spring row");
+                row>>std::ws;
+                if(!row.eof() && !(row>>s.velocity)) throw std::runtime_error("invalid spring velocity");
+                row>>std::ws;
+                if(!row.eof()) throw std::runtime_error("extra spring data");
+                if(s.slot<0 || !std::isfinite(s.x) || !std::isfinite(s.y) || (s.kind!=0 && s.kind!=2 && s.kind!=3) || s.flip<0 || s.flip>1 || s.velocity<0 || s.velocity>32 || (s.velocity && (s.kind!=0 || s.flip!=0)) || p.springs.size()>=2048) throw std::runtime_error("invalid spring");
                 p.springs.push_back(s);
             }
             if(!objects.eof()) throw std::runtime_error("invalid spring fixture");

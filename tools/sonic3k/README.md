@@ -713,3 +713,29 @@ spring and platform contact on both planes using debug spawns, and a
 reached on this route. The existing original-spawn handoff, FireBreath,
 animated tile and integrated double-loop tests also pass locally.
 No native code was changed and no original game assets were committed.
+
+
+## Original-spawn route to first FireBreath hit
+
+Five additional Act 2 upward yellow springs have a serialized velOverride
+of 11 (slots 11, 48, 49, 50 and 51). The preview treats that value as
+upward speed in pixels/frame. The native spring fixture accepts an optional
+sixth column, retaining compatibility with older five-column fixtures.
+The exact Origins velocity conversion has not been independently recovered.
+Other special spring configurations remain unsupported. The supported
+Act 2 spring count increases to 28.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --boss
+```
+
+This scripted run starts at the original Act 1 spawn, uses the existing
+experimental scene handoff, steers a normal jump onto spring 11 at
+(3408,1356), and reaches FireBreath slot 625 on the lower Act 2 route.
+The first normal-input hit occurs at Act 2 frame 1499 with 32 rings,
+3 lives, 200 points and boss HP 5/6. No debug position overrides are
+used in this run. Full boss victory with regular inputs remains untested.
+The original spring, Act 2 object, FireBreath, double-loop and fire
+handoff regression scripts also passed locally. No original assets
+are committed.

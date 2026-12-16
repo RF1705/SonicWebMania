@@ -9,7 +9,7 @@ from viewer import Native, Scene, advance
 from cylinders import write_cylinders
 
 
-def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False):
+def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False, boss=False):
     scene=Scene(pack)
     with tempfile.TemporaryDirectory() as tmp:
         f,s,p,t,c,w,r,z,l=(Path(tmp)/name for name in ('geo','springs','platforms','switches','collapse','walls','ropes','zips','logs'))
@@ -92,6 +92,10 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=Fals
                 assert len(transition.scene.entities['FlameMobile'])==2
                 assert not transition.scene.game.broken and not transition.scene.game.defeated and not transition.native.checkpoint_saved
                 assert (transition.scene.game.rings,transition.scene.game.lives,transition.scene.game.score)==before
+                if boss:
+                    from boss_route import reach_firebreath
+                    reach_firebreath(transition.scene,transition.native,screenshot)
+                    return
                 for _ in range(20):transition.tick(0)
                 assert transition.native.state[2],transition.native.state
                 start=transition.native.state[0]
@@ -122,4 +126,5 @@ if __name__=='__main__':
     p.add_argument('--extended',action='store_true',help='Test a second spindash and steep wall traversal')
     p.add_argument('--cylinder',action='store_true',help='Continue through the AIZ cylinder (implies --extended)')
     p.add_argument('--fire',action='store_true',help='Test Act 2 geometry handoff (implies --cylinder)')
-    a=p.parse_args();main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire,a.cylinder or a.fire,a.fire)
+    p.add_argument('--boss',action='store_true',help='Continue from Act 1 original spawn to first FireBreath hit (implies --fire)')
+    a=p.parse_args();main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire or a.boss,a.cylinder or a.fire or a.boss,a.fire or a.boss,a.boss)
