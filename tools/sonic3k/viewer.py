@@ -178,6 +178,12 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def launch(self,vx,vy):
+        self.proc.stdin.write(f'0 131072 {vx:.17g} {vy:.17g}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+        return self.state
+
     def schedule_platform_y(self,index,offset):
         self.proc.stdin.write(f'0 65536 {index} {offset:.17g}\n')
         self.proc.stdin.flush()
