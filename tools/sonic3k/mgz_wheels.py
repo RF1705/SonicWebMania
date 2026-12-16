@@ -5,14 +5,14 @@ import struct
 from export_aiz import Reader, md5, words
 
 
-def scene_rows(pack, act):
+def scene_rows(pack, act, extra_names=()):
     if act not in ('1','2'):raise ValueError('Unsupported MGZ act')
     r=Reader(pack.read('Data/Stages/3K_MGZ/Scene'+act+'.bin'),b'SCN\0')
     r.take(16);r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8();r.string();r.take(10);r.take(r.u16()*6);r.compressed();r.compressed()
     sizes={0:1,1:2,2:4,3:1,4:2,5:4,6:4,7:4,9:8,10:4,11:4}
-    names={k:n for n in ('Koma','DashWheel','PlatformControl','PlatformNode','Platform') for k in (md5(n),words(md5(n)))}
+    names={k:n for n in ('Koma','DashWheel','PlatformControl','PlatformNode','Platform',*extra_names) for k in (md5(n),words(md5(n)))}
     rows={}
     for _ in range(r.u8()):
         key,n=r.take(16),r.u8()
