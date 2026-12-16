@@ -80,7 +80,28 @@ class DashWheels:
         if {p.tag for p in self.paths}!=tags:raise ValueError('Unlinked wheel')
         self.reset()
 
-    def reset(self):self.started={};self.clock=0;self.koma_spin={}
+    def reset(self):self.started={};self.clock=0;self.koma_spin={};self.koma_rider=None;self.koma_positions={};self.koma_release=0
+
+    def update_koma_ride(self,x,y,grounded,clock,jump=False):
+        """Experimental mount on ground contact; no position snapping."""
+        self.clock=clock
+        if self.koma_rider is not None:
+            slot=self.koma_rider
+            self.koma_positions[slot]=(x,y)
+            if jump or not grounded:
+                self.koma_rider=None
+                self.koma_release=clock+20
+            return
+        if not grounded or jump or clock<self.koma_release:return
+        candidates=[]
+        for slot,kx,ky,kind,direction in self.koma:
+            kx,ky=self.koma_positions.get(slot,(kx,ky))
+            if abs(x-kx)<12 and abs(y-ky)<24:
+                candidates.append((abs(x-kx)+abs(y-ky),slot))
+        if candidates:
+            self.koma_rider=min(candidates)[1]
+            self.koma_positions[self.koma_rider]=(x,y)
+            self.koma_spin[self.koma_rider]=clock
 
     def observe_koma(self,x,y,rolling,clock):
         """Approximate spin preview when a rolling player contacts a top.
@@ -91,7 +112,7 @@ class DashWheels:
         for slot,kx,ky,kind,direction in self.koma:
             if rolling and abs(x-kx)<24 and ky-24<y<ky+16:
                 self.koma_spin.setdefault(slot,clock)
-        self.koma_spin={slot:start for slot,start in self.koma_spin.items() if clock-start<60}
+        self.koma_spin={slot:start for slot,start in self.koma_spin.items() if clock-start<60 or slot==self.koma_rider}
 
     def koma_frame(self,slot):
         frames=self.tops.animations['Top'].frames
@@ -125,7 +146,7 @@ class DashWheels:
             for i in range(3):
                 a=angle+i*math.tau/3
                 draw(self.sprites,'Knob',1,x+20*math.cos(a),y+20*math.sin(a))
-        # Contact-driven spin preview; riding physics is not implemented.
+        # Pedestal remains at its original placement; the top follows its rider.
         for slot,x,y,kind,direction in self.koma:
             draw(self.tops,'Pedestal',0,x,y)
-            draw(self.tops,'Top',self.koma_frame(slot),x,y)
+            draw(self.tops,'Top',self.koma_frame(slot),*self.koma_positions.get(slot,(x,y)))
