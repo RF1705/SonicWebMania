@@ -100,7 +100,7 @@ def main():
         battle.tick(int('Right' in keys)-int('Left' in keys),'Up' in keys,'Down' in keys,jump)
         jump=False
         image=render_battle(battle,sprites)
-        photo=ImageTk.PhotoImage(image.resize((f.W*2,f.H*2),Image.Resampling.NEAREST))
+        photo=ImageTk.PhotoImage(image.resize((image.width*2,image.height*2),Image.Resampling.NEAREST))
         label.configure(image=photo);label.image=photo
         root.after(16,frame)
     frame();root.mainloop()
