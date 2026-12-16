@@ -8,16 +8,18 @@ from objects import GameState
 from mgz_wrap import VerticalSeam
 from mgz_wheels import DashWheels
 from mgz_quake import Quake
+from mgz_events import Events
 
 
 class MarbleGarden(HydroStage):
-    def __init__(self,pack,scene_id='1'):
+    def __init__(self,pack,scene_id='1',events=None):
         super().__init__(pack,'3K_MGZ',scene_id)
         self.game=GameState()
         self.seam=VerticalSeam.load(pack,self.layers) if scene_id=='1' else None
         if self.seam:self.layers=self.seam.apply(self.layers)
         self.wheels=DashWheels(pack,scene_id)
         self.quake=Quake()
+        self.events=events if events is not None else Events()
         self.clock=0
 
     def start_native(self,probe,directory,plane=0):
@@ -28,7 +30,7 @@ class MarbleGarden(HydroStage):
         platforms=directory/('mgz'+self.scene_id+'-platforms')
         springs.write_text('');self.wheels.write_fixture(platforms)
         self.wheels.reset()
-        self.quake.reset();self.clock=0
+        self.quake.reset();self.events.reset();self.clock=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:
             if self.seam:native.configure_vertical_wrap(self.seam.buffer)
@@ -44,8 +46,9 @@ class MarbleGarden(HydroStage):
         else:native.tick(direction,jump,down)
         self.clock=native.clock
         if native.fallen:
-            self.game.die();self.game.pending=0;self.wheels.reset();self.quake.reset()
+            self.game.die();self.game.pending=0;self.wheels.reset();self.quake.reset();self.events.reset()
             return
+        self.events.tick(*native.state[:2],self.clock,self.quake)
         self.wheels.update_koma_ride(*native.state,native.clock,jump)
         self.wheels.observe_koma(*native.state[:2],native.rolling,native.clock)
         for index in self.wheels.observe(*native.state[:2],native.rolling,native.clock):
@@ -70,9 +73,10 @@ class MarbleGarden(HydroStage):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
+    p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
     p.add_argument('--fixture',type=Path);p.add_argument('--screenshot',type=Path)
-    a=p.parse_args();s=MarbleGarden(Pack(a.pack),a.act)
+    a=p.parse_args();s=MarbleGarden(Pack(a.pack),a.act,Events.load(a.events,a.act) if a.events else None)
     if a.quake_preview:s.trigger_quake()
     if a.fixture:s.fixture(a.fixture)
     if a.screenshot:s.render(*(v/65536 for v in s.spawn)).resize((848,480),Image.Resampling.NEAREST).save(a.screenshot)
