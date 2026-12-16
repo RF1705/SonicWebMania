@@ -544,8 +544,18 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==131072) {
+                    double vx,vy;
+                    if(!(std::cin>>vx>>vy) || !std::isfinite(vx) || !std::isfinite(vy) ||
+                       std::abs(vx)>32 || std::abs(vy)>32)
+                        throw std::runtime_error("invalid launch velocity");
+                    p.leaveSurface();p.leaveCylinder();
+                    p.hanging=-1;p.zip=-1;p.zipSpeed=0;p.grabDelay=30;
+                    current::prepare(p,vx,vy);
+                    report();continue;
+                }
                 if(jump==65536) {
                     unsigned index;double offset;
                     if(!(std::cin>>index>>offset) || index>=p.platforms.size())
