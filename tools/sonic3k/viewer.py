@@ -193,6 +193,12 @@ class Native:
         self.proc.stdin.flush()
         self.state=self.read()
 
+    def set_moving_offset_y(self,offset):
+        self.proc.stdin.write(f'0 32768 {offset}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+        return self.state
+
     def set_moving_offset(self,offset):
         self.proc.stdin.write(f'0 2048 {offset}\n')
         self.proc.stdin.flush()
