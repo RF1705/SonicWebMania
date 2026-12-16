@@ -98,16 +98,17 @@ class WaterState:
         self.splashes=[s for s in self.splashes if self.clock-s[2]<40]
         if wet and self.elapsed>=self.AIR:game.die()
 
-    def draw(self,image,cx,cy,px,py):
-        # Preview tint, not the original indexed water palette.
-        mask=Image.new('L',image.size);d=ImageDraw.Draw(mask)
-        def region(l,t,r,b):
-            l,t=max(0,round(l-cx)),max(0,round(t-cy))
-            r,b=min(image.width,round(r-cx)),min(image.height,round(b-cy))
-            if l<r and t<b:d.rectangle((l,t,r-1,b-1),fill=84)
-        region(cx,self.level,cx+image.width,cy+image.height)
-        for _,l,t,r,b in self.pools:region(l,t,r,b)
-        tint=Image.new('RGBA',image.size,(24,91,173));tint.putalpha(mask);image.alpha_composite(tint)
+    def draw(self,image,cx,cy,px,py,tint_enabled=True):
+        if tint_enabled:
+            # Preview tint, not the original indexed water palette.
+            mask=Image.new('L',image.size);d=ImageDraw.Draw(mask)
+            def region(l,t,r,b):
+                l,t=max(0,round(l-cx)),max(0,round(t-cy))
+                r,b=min(image.width,round(r-cx)),min(image.height,round(b-cy))
+                if l<r and t<b:d.rectangle((l,t,r-1,b-1),fill=84)
+            region(cx,self.level,cx+image.width,cy+image.height)
+            for _,l,t,r,b in self.pools:region(l,t,r,b)
+            tint=Image.new('RGBA',image.size,(24,91,173));tint.putalpha(mask);image.alpha_composite(tint)
         def sprite(name,index,x,y):
             a=self.sprites.animations[name];f=a.frames[index%len(a.frames)];img=self.sprites.image(f,1)
             if img.width and img.height:image.alpha_composite(img,(round(x)-cx+f.pivot[0],round(y)-cy+f.pivot[1]))

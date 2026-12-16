@@ -10,6 +10,7 @@ from plane_switches import write_switches
 from sprite_animation import SpriteFile, SonicAnimator
 from objects import GameState
 from water import WaterState
+from stage_palette import TerrainPalette
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -75,6 +76,7 @@ class Hydrocity:
         self.rings_count=0
         self.game=GameState()
         self.water=WaterState(pack,self.entities["Water"])
+        self.terrain_palette=TerrainPalette(pack,self.FOLDER)
 
     def fixture(self,path):
         a,b=self.layers['FG Low'],self.layers['FG High']
@@ -128,6 +130,7 @@ class Hydrocity:
         cx=max(0,min(self.width-self.W,round(x)-self.W//2))
         cy=max(0,min(self.height-self.H,round(y)-self.H//2))
         image=Image.new('RGBA',(self.W,self.H),(32,64,96,255))
+        mask=self.terrain_palette.mask(image.size,cx,cy,self.water.level,self.water.pools)
         def layer(name):
             w,h,factor,raw=self.layers[name]
             bg=name=='Background';ox=int(cx*factor) if bg else cx;oy=int(cy*factor) if bg else cy
@@ -135,11 +138,14 @@ class Hydrocity:
                 for col in range(ox//16,(ox+self.W+15)//16):
                     if not bg and not 0<=col<w:continue
                     t,=struct.unpack_from('<H',raw,2*(row*w+col%w))
-                    if t!=65535:image.alpha_composite(self.tile(t),(col*16-ox,row*16-oy))
+                    if t!=65535:
+                        dx,dy=col*16-ox,row*16-oy
+                        tile=self.terrain_palette.compose(self.tile(t),t,mask,dx,dy)
+                        image.alpha_composite(tile,(dx,dy))
         for name in ('Background','FG Low','Platform'):layer(name)
         self.rings.draw(image,cx,cy);self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
-        self.water.draw(image,cx,cy,x,y)
+        self.water.draw(image,cx,cy,x,y,tint_enabled=False)
         d=ImageDraw.Draw(image);d.rectangle((0,0,self.W,26),fill=(12,18,30))
         d.text((5,2),'HYDROCITY 1 | water state preview',fill='white')
         d.text((5,14),f'RINGS {self.rings_count:03d} | LIVES {self.game.lives} | AIR {self.water.air/60:.1f}s',fill='white')

@@ -1082,3 +1082,34 @@ probe and Python/native integration remain unbuilt and untested
 because the full local checkout is unavailable and direct GitHub
 DNS resolution fails. No gameplay replay or new route distance is
 claimed. No original assets are committed.
+
+
+## Original Hydrocity terrain palette
+
+Read eight sparse palette banks directly from the original local
+StageConfig.bin. HCZ1 has 160 explicit colors in bank 1 (rows
+0,1,4,5,8,9,10,11,13,14), and 64 in bank 2. Bank 1 selection is based
+on the pinned Mania HCZSetup reference, not independently verified
+against the Origins setup callback. Use indexed atlas pixels, retaining
+index-zero transparency and both tile flips. Undefined bank entries
+retain the dry atlas color as a preview fallback. The renderer selects
+the wet tile pixels at the current global water level and rectangular
+pool boundaries, including partial tiles. The old tint is disabled for
+this scene; water effect sprites and player/rings retain their previous
+sprite palettes. Exact runtime palette initialization, sprite palette
+switching, palette animation and water surface distortion remain open.
+
+```sh
+python3 test_stage_palette.py /path/to/Sonic3ku.rsdk
+```
+
+Local test with the original pack and research archive reader passed
+for every one of the 262144 atlas pixels, including 91349 changed
+opaque pixels, as well as transparency, flips and mask clipping.
+A separate terrain-only comparison was rendered from the actual
+scene layers using the new composition helper. The Hydrocity render
+and WaterState.draw integration edits are committed but have not
+been executed with the full preview checkout, which is still
+unavailable locally due to GitHub DNS restrictions. No new native
+movement or full regression result is claimed. No original assets
+are committed.
