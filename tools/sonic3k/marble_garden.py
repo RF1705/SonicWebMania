@@ -35,10 +35,13 @@ class MarbleGarden(HydroStage):
 
     def tick_native(self,native,direction=0,jump=False,down=False):
         if self.game.lives<=0:return
-        native.tick(direction,jump,down)
+        mounted=self.wheels.koma_rider is not None
+        if mounted:native.tick_koma(direction,jump)
+        else:native.tick(direction,jump,down)
         if native.fallen:
             self.game.die();self.game.pending=0;self.wheels.reset()
             return
+        self.wheels.update_koma_ride(*native.state,native.clock,jump)
         self.wheels.observe_koma(*native.state[:2],native.rolling,native.clock)
         for index in self.wheels.observe(*native.state[:2],native.rolling,native.clock):
             p=self.wheels.paths[index]
