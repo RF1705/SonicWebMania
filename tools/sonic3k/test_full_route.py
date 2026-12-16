@@ -9,7 +9,7 @@ from viewer import Native, Scene, advance
 from cylinders import write_cylinders
 
 
-def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False, boss=False, victory=False):
+def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False, boss=False, victory=False, platform_route=False):
     scene=Scene(pack)
     with tempfile.TemporaryDirectory() as tmp:
         f,s,p,t,c,w,r,z,l=(Path(tmp)/name for name in ('geo','springs','platforms','switches','collapse','walls','ropes','zips','logs'))
@@ -93,11 +93,14 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=Fals
                 assert not transition.scene.game.broken and not transition.scene.game.defeated and not transition.native.checkpoint_saved
                 assert (transition.scene.game.rings,transition.scene.game.lives,transition.scene.game.score)==before
                 if boss:
-                    from boss_route import reach_firebreath, defeat_firebreath, continue_after_firebreath
+                    from boss_route import reach_firebreath, defeat_firebreath, continue_after_firebreath, traverse_platform_passage
                     reach_firebreath(transition.scene,transition.native,None if victory else screenshot)
                     if victory:
                         defeat_firebreath(transition.scene,transition.native,screenshot)
-                        continue_after_firebreath(transition.scene,transition.native,screenshot.with_name("sonic3k-post-firebreath.png") if screenshot else None)
+                        if platform_route:
+                            traverse_platform_passage(transition.scene,transition.native,screenshot.with_name("sonic3k-platform-route.png") if screenshot else None)
+                        else:
+                            continue_after_firebreath(transition.scene,transition.native,screenshot.with_name("sonic3k-post-firebreath.png") if screenshot else None)
                     return
                 for _ in range(20):transition.tick(0)
                 assert transition.native.state[2],transition.native.state
@@ -131,5 +134,6 @@ if __name__=='__main__':
     p.add_argument('--fire',action='store_true',help='Test Act 2 geometry handoff (implies --cylinder)')
     p.add_argument('--boss',action='store_true',help='Continue from Act 1 original spawn to first FireBreath hit (implies --fire)')
     p.add_argument('--victory',action='store_true',help='Defeat FireBreath and continue on the lower route (implies --boss)')
-    a=p.parse_args();boss=a.boss or a.victory
-    main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire or boss,a.cylinder or a.fire or boss,a.fire or boss,boss,a.victory)
+    p.add_argument("--platform-route",action="store_true",help="Traverse the lower-route platform passage after victory")
+    a=p.parse_args();victory=a.victory or a.platform_route;boss=a.boss or victory
+    main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire or boss,a.cylinder or a.fire or boss,a.fire or boss,boss,victory,a.platform_route)

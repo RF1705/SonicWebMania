@@ -760,3 +760,25 @@ lower-route obstruction remains unsolved. The existing FireBreath and
 integrated double-loop tests also passed. Boss AI and scene handoff
 remain preview approximations; no runtime movement or boss mechanics
 were changed in this commit. No original assets are committed.
+
+
+## Lower-route platform passage after FireBreath
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --platform-route
+```
+
+The new original-spawn regression extends the FireBreath victory route.
+At the obstruction near X=6200, platform slot 465 rises to approximately
+Y=1917, but the right ledge starts at Y=1808. Instead of changing the
+jump height, the script waits for the platform to rise, jumps left
+onto the intermediate ledge, then jumps right across the obstruction.
+All commands use normal directional and jump inputs. The test verifies
+the platform launch, intermediate landing, wall crossing, continued
+boss defeat state and unchanged life count. The local rebuilt-probe
+run reaches X=7472.97 after 1311 post-victory frames, with five rings,
+three lives and 1200 points. It stops before the next obstructed
+spring corridor around X=7480. The complete route to FlameMobile is
+not verified; no runtime mechanics were changed in this commit.
+No game assets or screenshots are included.
