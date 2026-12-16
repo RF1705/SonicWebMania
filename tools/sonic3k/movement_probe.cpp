@@ -18,6 +18,14 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double pathDx=0,pathDy=0,pathRate=0;
     unsigned pathStart=0;
     bool pathActive=false;
+    double manualY=0, previousManualY=0;
+    unsigned manualClock=0;
+    double manualAt(unsigned clock) const {return clock<manualClock?previousManualY:manualY;}
+    void scheduleY(double offset,unsigned clock) {
+        if(!std::isfinite(offset)||std::abs(offset)>128||std::abs(offset-manualAt(clock))>6||ax||ay||fallRate||pathActive)
+            throw std::runtime_error("invalid controlled platform offset");
+        previousManualY=manualAt(clock);manualY=offset;manualClock=clock+1;
+    }
     double pathProgress(unsigned clock) const {
         if(!pathActive || clock<=pathStart)return 0;
         return std::min(1.0,double(clock-pathStart)*pathRate/std::max(std::abs(pathDx),std::abs(pathDy)));
@@ -30,7 +38,7 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     }
     double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
     double px(unsigned clock) const {return x+ax*wave(clock)+pathDx*pathProgress(clock);}
-    double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
+    double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+manualAt(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip,velocity=0; };
@@ -198,7 +206,7 @@ struct Player {
     void respawn() {
         g.movingOffset=g.movingOffsetY=0;
         leaveCylinder();
-        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;}
+        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;}
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
@@ -329,7 +337,21 @@ struct Player {
         if(followCylinder(dir,jump)) return;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
-            x+=p.px(clock)-p.px(clock-1); y=p.py(clock);
+            x+=p.px(clock)-p.px(clock-1);
+            const double target=p.py(clock);
+            if(p.manualClock==clock && target!=y) {
+                if(target<y) {
+                    const double old=y;
+                    for(double test=old;test>target;) {
+                        test=std::max(target,test-1);
+                        if(roofBlocked(test)) {respawn();fallen=true;return;}
+                    }
+                } else {
+                    auto floor=g.floorBetween(int(x),int(std::ceil(y)),int(std::floor(target)),plane);
+                    if(floor && *floor<target) {y=*floor;riding=-1;}
+                }
+            }
+            if(riding>=0)y=target;
         }
         startSurface();
         if(followSurface(dir,jump)) return;
@@ -522,8 +544,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==65536) {
+                    unsigned index;double offset;
+                    if(!(std::cin>>index>>offset) || index>=p.platforms.size())
+                        throw std::runtime_error("invalid controlled platform command");
+                    p.platforms[index].scheduleY(offset,p.clock);
+                    report();continue;
+                }
                 if(jump==32768) {
                     int offset;
                     if(!(std::cin>>offset))throw std::runtime_error("invalid vertical moving offset command");
