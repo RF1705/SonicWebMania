@@ -15,6 +15,7 @@ class CarnivalNight(HydroStage):
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         self.angle=0;self.boss=None
         self.barrels=Barrels.from_stage(self)
+        self.bounces=BounceObjects.from_stage(self)
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -22,16 +23,18 @@ class CarnivalNight(HydroStage):
         self.fixture(fixture)
         springs=Path(directory)/'cnz-springs';springs.write_text('')
         platforms=Path(directory)/'cnz-barrels';self.barrels.write(platforms)
-        self.barrels.reset()
+        self.barrels.reset();self.bounces.reset()
         return Native(probe,fixture,plane,springs,platforms)
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
         self.game.tick()
+        before=native.state[:2]
         self.barrels.tick(native,up,down)
         native.tick(direction,jump,down and native.riding<0)
         if native.fallen:
-            self.game.die();self.game.pending=0;self.barrels.reset()
+            self.game.die();self.game.pending=0;self.barrels.reset();self.bounces.reset()
+        else:self.bounces.tick(native,before)
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
 
@@ -40,6 +43,7 @@ class CarnivalNight(HydroStage):
         image=Image.new('RGBA',(self.W,self.H),(32,24,64,255))
         for name in self.behind:self.draw_layer(image,name,cx,cy,None)
         self.barrels.draw(image,cx,cy)
+        self.bounces.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         d=ImageDraw.Draw(image)
