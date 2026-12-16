@@ -1330,3 +1330,40 @@ The previous HCZ1 enemy and current tests also passed with the
 parameterized loaders. Full Hydrocity and native movement integration
 remain untested due to unavailable complete checkout. No original
 assets or executable code are committed.
+
+
+## HCZ2 Jawzun and moving-wall preview
+
+Load all 19 Jawzun placements and both original frames. The original
+serialized triggerDir field is verified in the local executable:
+Nearest Player, Left Only, Right Only. All 19 HCZ2 placements select
+Nearest Player. The horizontal activation threshold (384px, RVA
+0x128611) and horizontal speed (+/-2px/frame, 0x128633 and 0x128678)
+are recovered constants. Preview contact bounds, vertical culling,
+offscreen reset and common damage/reward behavior remain approximate.
+
+HCZ2WallEvent slot 621 is at (2048,1824). The local EXE initializes
+the trigger rectangle at 0x149084, tests player center Y >=1664 at
+0x149147 and selects fixed-point movement of 0xe000 or 0x14000
+(0.875/1.25px per frame) at player X=2696 (0x149219..0x149283).
+The layer displacement stops at 1536px. The Move layer contains
+1024 nonempty tiles in a 32x32 region. The preview renders the
+original layer at its updated offset and exposes wall/roof mask
+queries for both collision planes using the original tile flags,
+flips and masks. These queries are not connected to native player
+collision yet. Pushing/crushing, camera restrictions, associated
+object motion, exact activation frame and sound are open.
+
+```sh
+python3 test_hcz2_hazards.py /path/to/Sonic3ku.rsdk
+```
+
+Local tests passed against the original pack using the research
+archive reader and reconstructed SpriteFile/GameState definitions:
+all 19 sharks in both directions, trigger boundary, motion, contact,
+reward, shields, ring/life loss, invincibility, rendering; wall trigger,
+speeds, final displacement, reset, shifted wall masks on both planes
+and rendering. Existing HCZ enemy, current and stage tests also passed.
+The Hydrocity observe/render/reset hooks have been committed but the
+complete checkout and native replay remain untested. No native wall
+collision, complete level run or original assets are included.

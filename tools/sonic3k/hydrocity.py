@@ -13,6 +13,8 @@ from hcz_current import Currents, IntroFlood
 from hcz_enemies import HydroEnemies
 from hcz_extra_enemies import HydroExtraEnemies
 from bigshaker import BigShaker
+from jawzun import Jawzun
+from hcz_wall import MovingWall
 
 
 class Hydrocity(HydroStage):
@@ -30,6 +32,8 @@ class Hydrocity(HydroStage):
         self.enemies=HydroEnemies(pack,folder)
         self.extra_enemies=HydroExtraEnemies(pack,folder)
         self.boss=BigShaker(pack) if folder=='3K_HCZ1' else None
+        self.jawzun=Jawzun(pack,folder)
+        self.wall=MovingWall(self) if folder=='3K_HCZ2' else None
         self.jump_attack=False
 
     def next_act(self):
@@ -50,6 +54,8 @@ class Hydrocity(HydroStage):
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
         self.enemies.reset();self.extra_enemies.reset();self.jump_attack=False
+        self.jawzun.reset()
+        if self.wall:self.wall.reset()
         if self.boss:
             if not self.boss.defeated:self.boss.reset()
             self.boss.bounce=0
@@ -99,6 +105,8 @@ class Hydrocity(HydroStage):
         if self.game.pending!=4:
             self.enemies.tick(x,y,attacking,self.water.underwater,direction,self.game)
             if self.game.pending!=4:self.extra_enemies.tick(x,y,attacking,self.game)
+            if self.game.pending!=4:self.jawzun.tick(x,y,attacking,self.game)
+            if self.wall and self.game.pending!=4:self.wall.tick(x,y)
             if self.boss and not self.game.pending:self.boss.tick(x,y,attacking,self.game)
         self.rings_count=self.game.rings
         if self.game.pending!=4:
@@ -111,10 +119,14 @@ class Hydrocity(HydroStage):
         image=Image.new('RGBA',(self.W,self.H),(32,64,96,255))
         mask=self.terrain_palette.mask(image.size,cx,cy,self.water.level,self.water.pools)
         for name in self.behind:
+            if name=='Move' and self.wall:
+                self.wall.draw(image,cx,cy,mask)
+                continue
             transform=self.intro_flood.tile if name=='FG Low' and self.FOLDER=='3K_HCZ1' else None
             self.draw_layer(image,name,cx,cy,mask,transform)
         self.rings.draw(image,cx,cy);self.enemies.draw(image,cx,cy,self.game)
         self.extra_enemies.draw(image,cx,cy,self.game)
+        self.jawzun.draw(image,cx,cy,self.game)
         if self.boss:self.boss.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,mask)
