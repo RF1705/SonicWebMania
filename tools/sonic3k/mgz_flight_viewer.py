@@ -26,7 +26,7 @@ class Battle:
         self.boss.tick(self.flight,g)
 
 
-def render_battle(battle,sprites):
+def render_battle(battle,sprites,show_boss=True):
     from PIL import Image,ImageDraw
     f,b,g=battle.flight,battle.boss,battle.game
     image=Image.new('RGBA',(f.W,f.H),(108,176,224,255))
@@ -46,7 +46,7 @@ def render_battle(battle,sprites):
     if not g.immunity or g.immunity//4%2==0:
         if not sprite('sonic',('HangGimmick','Jump') if f.carried else ('Jump',),f.sx,f.sy-10,f.facing,f.age):
             d.ellipse((f.sx-9,f.sy-19,f.sx+9,f.sy-1),fill='#2258ce',outline='#fff')
-    if not b.complete and (not b.cooldown or b.cooldown%2==0):
+    if show_boss and not b.complete and (not b.cooldown or b.cooldown%2==0):
         if not sprite('boss',('Main','Body'),b.x,b.y,b.dx or 1,b.age):
             d.rounded_rectangle((b.x-24,b.y-14,b.x+24,b.y+14),6,fill='#77818b',outline='#343a42')
         if not b.defeated and b.phase!='turn':
@@ -55,7 +55,7 @@ def render_battle(battle,sprites):
     d.rectangle((0,0,f.W,25),fill='#142233')
     d.text((5,2),f'EGG DRILLSTER | HP {b.hp} | RINGS {g.rings} | LIVES {g.lives}',fill='white')
     d.text((5,14),f'SCORE {g.score} | '+('CARRY' if f.carried else 'ATTACK' if f.attacking else 'RECOVER'),fill='white')
-    if b.complete:d.text((150,100),'BOSS DEFEATED',fill='white')
+    if show_boss and b.complete:d.text((150,100),'BOSS DEFEATED',fill='white')
     if not g.lives:d.text((160,100),'GAME OVER',fill='white')
     return image.convert('RGB')
 
