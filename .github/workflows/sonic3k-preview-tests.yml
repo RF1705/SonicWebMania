@@ -1,0 +1,25 @@
+name: Sonic 3K preview regressions
+on:
+  push:
+    branches:
+      - feature/sonic3k-origins
+    paths:
+      - 'tools/sonic3k/**'
+      - '.github/workflows/sonic3k-preview-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonic3k-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test asset-free movement probes
+        run: python3 tools/sonic3k/run_regressions.py --suite synthetic
