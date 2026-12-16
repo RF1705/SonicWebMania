@@ -3,7 +3,7 @@
 #include <cassert>
 #include <sstream>
 
-struct Player {Geometry &g;unsigned plane;double x,y;};
+struct Player {Geometry &g;unsigned plane;double x,y;bool grounded=false;int riding=-1;};
 static Geometry fixture() {
     std::string bytes("S3KGEO1\0",8);
     auto le=[&](unsigned v,int n){for(int i=0;i<n;++i)bytes+=char((v>>(8*i))&255);};
@@ -37,6 +37,22 @@ int main(int argc,char **argv) {
         // No displacement when the player is outside the layer's vertical extent.
         p.y=80;assert(moving_wall::advance(p,2) && p.x==136);
         std::cout<<"Plane "<<plane<<": wall and floor queries, one/two-pixel pushing, static obstruction/crush, reset OK\n";
+    }
+    for(unsigned plane=0;plane<2;++plane) {
+        auto g=fixture();std::istringstream data("6 6 61441");
+        g.configureMoving(data,1);
+        Player p{g,plane,104,96,true,-1};
+        assert(moving_wall::descend(p,1) && p.y==97);
+        assert(g.floorBetween(104,96,115,plane)==97);
+        assert(!g.movingWallSolid(104,96,plane) && g.movingWallSolid(104,97,plane));
+        assert(g.floorAngleAt(104,97,plane)==0);
+        assert(moving_wall::descend(p,3) && p.y==99);
+        assert(g.floorBetween(104,98,115,plane)==99);
+        bool invalid=false;try{moving_wall::descend(p,6);}catch(const std::runtime_error &){invalid=true;}
+        assert(invalid && g.movingOffsetY==3);
+        p.x=80;p.y=96;p.grounded=false;
+        assert(moving_wall::descend(p,4) && p.y==96);
+        std::cout<<"Plane "<<plane<<": vertical mask translation and floor rider transport OK\n";
     }
     if(argc==3) {
         std::ifstream in(argv[1],std::ios::binary);Geometry g(in);
