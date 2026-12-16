@@ -4,6 +4,7 @@
 #include "bridge_platform.hpp"
 #include "water_physics.hpp"
 #include "current_transport.hpp"
+#include "moving_wall.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -175,6 +176,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        g.movingOffset=0;
         leaveCylinder();
         for(auto &p:platforms) p.fallStart=0;
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
@@ -500,8 +502,20 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==1024) {
+                    unsigned count;
+                    if(!(std::cin>>count)) throw std::runtime_error("invalid moving layer command");
+                    g.configureMoving(std::cin,count);
+                    report();continue;
+                }
+                if(jump==2048) {
+                    int offset;
+                    if(!(std::cin>>offset)) throw std::runtime_error("invalid moving offset command");
+                    if(!moving_wall::advance(p,offset)) {p.respawn();p.fallen=true;}
+                    report();continue;
+                }
                 if(jump==512) {
                     double vx,vy;
                     if(!(std::cin>>vx>>vy)) throw std::runtime_error("invalid current command");

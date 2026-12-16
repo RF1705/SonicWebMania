@@ -1367,3 +1367,38 @@ and rendering. Existing HCZ enemy, current and stage tests also passed.
 The Hydrocity observe/render/reset hooks have been committed but the
 complete checkout and native replay remain untested. No native wall
 collision, complete level run or original assets are included.
+
+
+## Native moving-wall collision (experimental)
+
+Geometry supports an optional translated tile layer in addition
+to its original static layers. The HCZ2 renderer and collision
+queries use the same integer raster offset. Interactive command
+0 1024 COUNT loads original col/row/value triples once; command
+0 2048 OFFSET advances the layer by up to two pixels without
+advancing the movement clock. The ordinary wall, roof, floor
+and floor-angle queries include the new layer. A body overlap
+after a wall advance attempts a rightward push within the swept
+distance; an obstructed or unresolved overlap triggers the
+existing respawn/fallen path. Respawn restores the offset to zero.
+Hydrocity configures the layer and synchronizes its offset after
+each observed wall update. The body rectangle, push/crush rule and
+rasterization are preview approximations, not recovered original
+player collision behavior. Carrying on top of the wall and special
+surface/rope interactions are not implemented.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 test_moving_wall.cpp -o /tmp/test_moving_wall
+python3 test_moving_wall_geometry.py /tmp/test_moving_wall /path/to/Sonic3ku.rsdk
+python3 test_moving_wall_native.py /tmp/movement_probe
+```
+
+The standalone C++ test passed both synthetic planes for side/floor
+queries, displacement, static obstruction/crush, offset validation
+and reset. The original 1024-tile Move layer passed 233928 shifted
+wall-mask comparisons across both planes and four offsets. The
+existing HCZ2 hazard test also passed. The native protocol test is
+syntax checked only. The full movement probe and Hydrocity
+integration have not been built or executed together locally
+because direct GitHub DNS resolution still fails. No original
+assets are committed.

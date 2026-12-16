@@ -53,6 +53,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_water_physics')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
+        run(build / 'test_moving_wall')
         test('geometry_probe', build / 'geometry_probe')
         test('surface_probe', build / 'surface_probe')
         if suite == 'synthetic':
@@ -63,6 +65,8 @@ def main(pack, suite, compiler, route):
         test('movement_probe', probe, fixture)
         test('bridge_native', probe)
         test('current_native', probe)
+        test('moving_wall_native', probe)
+        test('moving_wall_geometry', build / 'test_moving_wall', pack)
         test('current_geometry', build / 'test_current_transport', pack)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
         test('hydrocity', pack, '--geometry-probe', build / 'geometry_probe')

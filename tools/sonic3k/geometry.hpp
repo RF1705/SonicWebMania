@@ -14,6 +14,25 @@ struct Geometry {
     int32_t spawnX, spawnY;
     std::array<uint8_t, 2*1024*38> masks{};
     std::array<std::vector<uint16_t>, 3> layers;
+    std::vector<uint16_t> moving;
+    int movingOffset=0;
+
+    uint16_t movingTile(int x,int y) const {
+        x-=movingOffset;
+        if(moving.empty() || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return 0xffff;
+        return moving[size_t(y/16)*w+unsigned(x)/16];
+    }
+    void configureMoving(std::istream &in,unsigned count) {
+        if(!moving.empty() || !count || count>4096) throw std::runtime_error("invalid moving layer count");
+        std::vector<uint16_t> tiles(size_t(w)*h,0xffff);
+        for(unsigned i=0;i<count;++i) {
+            unsigned col,row,tile;
+            if(!(in>>col>>row>>tile) || col>=w || row>=h || tile>=65535 || tiles[size_t(row)*w+col]!=0xffff)
+                throw std::runtime_error("invalid moving layer tile");
+            tiles[size_t(row)*w+col]=static_cast<uint16_t>(tile);
+        }
+        moving=std::move(tiles);movingOffset=0;
+    }
 
     static unsigned read(std::istream &in, unsigned bytes) {
         uint32_t v = 0;
@@ -58,25 +77,33 @@ struct Geometry {
     }
     // Wall/roof flag is distinct from floor solidity. Sample occupied pixels
     // in the original collision mask, including both tile flips.
-    bool wallSolid(int x, int y, unsigned plane) const {
-        if (plane>1 || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return false;
-        for (const auto &layer: layers) {
-            uint16_t tile=layer[size_t(y/16)*w+unsigned(x)/16];
-            if (tile==0xffff || !(tile & (1u<<(13+2*plane)))) continue;
-            const auto *m=&masks[(plane*1024+(tile&1023))*38];
-            unsigned col=unsigned(x)%16, row=unsigned(y)%16;
-            if (tile&0x400) col=15-col;
-            if (tile&0x800) row=15-row;
-            if (m[16+col] && m[col]<=15 && (m[32]?row<=m[col]:row>=m[col])) return true;
-        }
+    bool tileWallSolid(uint16_t tile,unsigned col,unsigned row,unsigned plane) const {
+        if(tile==0xffff || !(tile & (1u<<(13+2*plane)))) return false;
+        const auto *m=&masks[(plane*1024+(tile&1023))*38];
+        if(tile&0x400) col=15-col;
+        if(tile&0x800) row=15-row;
+        return m[16+col] && m[col]<=15 && (m[32]?row<=m[col]:row>=m[col]);
+    }
+    bool staticWallSolid(int x,int y,unsigned plane) const {
+        if(plane>1 || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return false;
+        for(const auto &layer:layers)
+            if(tileWallSolid(layer[size_t(y/16)*w+unsigned(x)/16],unsigned(x)%16,unsigned(y)%16,plane)) return true;
         return false;
+    }
+    bool movingWallSolid(int x,int y,unsigned plane) const {
+        if(plane>1 || x<movingOffset || y<0) return false;
+        return tileWallSolid(movingTile(x,y),unsigned(x-movingOffset)%16,unsigned(y)%16,plane);
+    }
+    bool wallSolid(int x,int y,unsigned plane) const {
+        return staticWallSolid(x,y,plane) || movingWallSolid(x,y,plane);
     }
     // RSDK floor angle, signed in units of 1/256 turn (positive downhill right).
     int floorAngleAt(int x, int y, unsigned plane) const {
         if (plane>1 || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return 0;
-        for (const auto &layer: layers) {
-            uint16_t tile=layer[size_t(y/16)*w+unsigned(x)/16];
-            auto f=surface(tile,plane,unsigned(x)%16);
+        for (unsigned i=0;i<=layers.size();++i) {
+            uint16_t tile=i<layers.size()?layers[i][size_t(y/16)*w+unsigned(x)/16]:movingTile(x,y);
+            unsigned col=i<layers.size()?unsigned(x)%16:unsigned(x-movingOffset)%16;
+            auto f=surface(tile,plane,col);
             if (!f || *f!=y%16) continue;
             const auto *m=&masks[(plane*1024+(tile&1023))*38];
             int a=(tile&0x800)?128-int(m[36]):int(m[33]);
@@ -102,6 +129,11 @@ struct Geometry {
                     int candidate=row*16+*f;
                     if (candidate>=y && candidate<=end && (!best || candidate<*best)) best=candidate;
                 }
+            }
+            auto movingFloor=surface(movingTile(x,row*16),plane,unsigned(x-movingOffset)%16);
+            if(movingFloor) {
+                int candidate=row*16+*movingFloor;
+                if(candidate>=y && candidate<=end && (!best || candidate<*best)) best=candidate;
             }
             if (best) return best;
         }

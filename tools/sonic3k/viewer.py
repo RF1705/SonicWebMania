@@ -172,6 +172,17 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def configure_moving_layer(self,tiles):
+        self.proc.stdin.write(f'0 1024 {len(tiles)}\n'+''.join(f'{x} {y} {value}\n' for (x,y),value in tiles.items()))
+        self.proc.stdin.flush()
+        self.state=self.read()
+
+    def set_moving_offset(self,offset):
+        self.proc.stdin.write(f'0 2048 {offset}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+        return self.state
+
     def tick_current(self,vx,vy):
         self.proc.stdin.write(f'0 512 {vx:.17g} {vy:.17g}\n')
         self.proc.stdin.flush()

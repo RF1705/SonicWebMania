@@ -49,7 +49,13 @@ class Hydrocity(HydroStage):
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
         geometry,springs,platforms,switches=self.native_fixtures(directory)
-        return Native(probe,geometry,plane,springs,platforms,switches)
+        native=Native(probe,geometry,plane,springs,platforms,switches)
+        if self.wall:
+            try:native.configure_moving_layer(self.wall.tiles)
+            except Exception:
+                native.close()
+                raise
+        return native
 
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
@@ -94,6 +100,12 @@ class Hydrocity(HydroStage):
         x,y,grounded=native.state
         if grounded:self.jump_attack=False
         self.observe(x,y,native.vx,grounded,direction,attacking=self.jump_attack or native.rolling)
+        if self.wall and self.game.pending!=4:
+            native.set_moving_offset(int(self.wall.pixels))
+            if native.fallen:
+                self.game.die();self.game.pending=0;self.water.reset();self.reset_currents()
+                self.rings_count=self.game.rings
+                return
         if self.water.transition is not None:
             native.set_underwater(self.water.underwater)
 
