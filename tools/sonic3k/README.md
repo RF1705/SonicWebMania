@@ -869,3 +869,32 @@ and archive download were unavailable in this session; the full native
 checkout and the remaining runner modes have not yet been executed.
 The previous original-spawn route with Meramora enabled is still
 unverified. No gameplay changes or original assets are included.
+
+
+## Directional and retractable spikes
+
+The remaining two AIZ1 and 39 AIZ2 spike placements are now loaded by
+the preview. Keep the existing upward-static collision path unchanged;
+load the additional orientations and moving variants from their
+serialized fields, including count, stagger and timer. The original
+vertical/horizontal sprites supply all four orientations using flips.
+The approximate moving cycle uses four 8px extension/retraction steps
+and a 128-frame period, inspired by the related Mania Spikes state
+machine. The exposed tip contact uses a preview player rectangle;
+solid-body collision and exact Origins timing are not implemented.
+
+The combined inventory covers all nine AIZ1 and 78 AIZ2 placements.
+Targeted tests exercise all 41 additional placements, damage, shields,
+death, invincibility, backside exclusion, rendering and the three moving
+traps' extension/retraction. The actual Objects.tick path is also tested
+against the ceiling hazard near (7968,1616). The unified objects suite
+passes, including Meramora and the earlier object integration test.
+
+```sh
+python3 run_regressions.py --suite objects /path/to/Sonic3ku.rsdk
+```
+
+The complete native source checkout is still unavailable locally due to
+network restrictions. The original-spawn traversal has not been rerun
+with the added hazards; no new traversal distance is claimed. No original
+game assets are committed.

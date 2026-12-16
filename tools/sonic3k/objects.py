@@ -4,6 +4,7 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 from enemies import Enemies
 from meramora import Meramora
+from extra_spikes import ExtraSpikes
 
 
 def load_objects(pack, folder='3K_AIZ1'):
@@ -90,6 +91,7 @@ class Objects:
         self.enemies={slot:[x,y,-1 if direction else 1,0] for slot,x,y,direction in self.data['Cyclone']}
         self.sprites={name:SpriteFile(pack,path) for name,path in (
             ('ItemBox','3K_Global/ItemBox.bin'),('Spikes','3K_Global/Spikes.bin'),('Cyclone','3K_AIZ/Cyclone.bin'))}
+        self.extra_spikes=ExtraSpikes(pack,folder,self.sprites['Spikes'])
 
     def tick(self,x,y,attacking,ring_total):
         g=self.game; g.tick(); g.collect(ring_total)
@@ -118,6 +120,7 @@ class Objects:
             if abs(x-ox)<=21 and y>=oy-16 and y-24<=oy+12:
                 g.hurt(-1 if x<ox else 1)
 
+        self.extra_spikes.tick(x,y,g)
         self.extra.tick(x,y,attacking,g)
         self.meramora.tick(x,y,attacking,g)
 
@@ -137,5 +140,6 @@ class Objects:
             if slot not in self.game.defeated:
                 ox,oy,facing,turn=self.enemies[slot]
                 frame('Cyclone','Turning' if turn else 'Main',min(2,(16-turn)//6) if turn else 0,ox,oy,facing)
+        self.extra_spikes.draw(image,cx,cy)
         self.extra.draw(image,cx,cy,self.game)
         self.meramora.draw(image,cx,cy,self.game)
