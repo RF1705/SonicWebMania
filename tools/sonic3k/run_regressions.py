@@ -43,10 +43,11 @@ def main(pack, suite, compiler, route):
         test('hcz2_hazards', pack)
         test('screw_mobile', pack)
         test('hcz_clear', pack)
+        test('mgz_wrap', pack)
         return
     with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
         build = Path(tmp)
-        names = ('geometry_probe', 'surface_probe') if suite == 'synthetic' else ('geometry_probe', 'surface_probe', 'movement_probe')
+        names = ('geometry_probe', 'surface_probe', 'movement_probe')
         for name in names:
             run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / (name + '.cpp'), '-o', build / name)
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_bridge_platform.cpp', '-o', build / 'test_bridge_platform')
@@ -57,22 +58,26 @@ def main(pack, suite, compiler, route):
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
         run(build / 'test_moving_wall')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_vertical_wrap.cpp', '-o', build / 'test_vertical_wrap')
+        run(build / 'test_vertical_wrap')
         test('geometry_probe', build / 'geometry_probe')
         test('surface_probe', build / 'surface_probe')
-        if suite == 'synthetic':
-            return
         probe = build / 'movement_probe'
-        fixture = build / 'aiz1.geo'
-        run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
-        test('movement_probe', probe, fixture)
         test('bridge_native', probe)
         test('current_native', probe)
         test('moving_wall_native', probe)
+        test('vertical_wrap_native', probe)
+        if suite == 'synthetic':
+            return
+        fixture = build / 'aiz1.geo'
+        run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
+        test('movement_probe', probe, fixture)
+        test('vertical_wrap_native', probe, pack)
         test('moving_wall_geometry', build / 'test_moving_wall', pack)
         test('current_geometry', build / 'test_current_transport', pack)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
         test('hydrocity', pack, '--geometry-probe', build / 'geometry_probe')
-        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'stage_palette', 'hcz_current', 'hcz_enemies', 'hcz_extra_enemies', 'bigshaker', 'hcz_stage', 'hcz2_hazards', 'screw_mobile', 'hcz_clear', 'animated_tiles'):
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'stage_palette', 'hcz_current', 'hcz_enemies', 'hcz_extra_enemies', 'bigshaker', 'hcz_stage', 'hcz2_hazards', 'screw_mobile', 'hcz_clear', 'mgz_wrap', 'animated_tiles'):
             test(name, pack)
         for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
             test(name, probe, pack)

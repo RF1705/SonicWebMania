@@ -5,6 +5,7 @@
 #include "water_physics.hpp"
 #include "current_transport.hpp"
 #include "moving_wall.hpp"
+#include "vertical_wrap.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -65,6 +66,12 @@ struct Player {
     bool crouch=false, rolling=false, boosted=false, surfaceEnabled=false;
     std::optional<surface::Rider> surfaceRide;
     bool underwater=false;
+    vertical_wrap::Seam seam;
+    void applyVerticalWrap() {
+        double shift=seam.displacement(y);
+        y+=shift;
+        if(surfaceRide)surfaceRide->y+=shift;
+    }
     Player(Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
     // Approximate body sensors. The original Origins player uses more
     // detailed angle-aware collision; this preview intentionally does not.
@@ -502,8 +509,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==4096) {
+                    int buffer;
+                    if(!(std::cin>>buffer)) throw std::runtime_error("invalid vertical seam command");
+                    p.seam.configure(g.h,buffer);
+                    report();continue;
+                }
                 if(jump==1024) {
                     unsigned count;
                     if(!(std::cin>>count)) throw std::runtime_error("invalid moving layer command");
@@ -520,6 +533,7 @@ int main(int argc,char **argv) {
                     double vx,vy;
                     if(!(std::cin>>vx>>vy)) throw std::runtime_error("invalid current command");
                     p.tickCurrent(vx,vy);
+                    p.applyVerticalWrap();
                     if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
                     report();continue;
                 }
@@ -547,6 +561,7 @@ int main(int argc,char **argv) {
                 if(jump&4) p.respawn();
                 else if(jump&8) {p.hanging=-1;p.zip=-1;p.leaveCylinder();p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
+                if(!(jump&4))p.applyVerticalWrap();
                 if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
                 report();
             }

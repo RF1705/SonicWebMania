@@ -1487,3 +1487,46 @@ A standalone C++ geometry query also checked the original MGZ
 spawn floors. Full Hydrocity and native scene integration remain
 untested because the complete checkout is unavailable locally.
 No original assets or executable code are committed.
+
+
+## MGZ1 vertical seam and initial fall
+
+The earlier no-floor observation was incomplete: MGZ1 has a
+ScreenWrap (slot 739) with type=0, buffer=(0,512), and an enabled
+FXTileModifier (slot 1114 at 0,4096). The local executable
+ScreenWrap creation callback (RVA 0x1b1199..0x1b11c0) derives the
+vertical period from FG High height minus buffer; its state
+callback at 0x1b1e4e..0x1b1e73 subtracts the period after
+crossing period+buffer/2. The serialized field names buffer,
+src1/dst1, src2/dst2, copyOrigin, copyRange, updateRange,
+activationTime, activationCount, activationAddOffset, parameter
+and activated are verified from the original serialization
+callbacks. The initial tile modifier copies 768x32 tiles per
+foreground layer from tile origin (0,0) to (0,256). The preview
+uses that tile copy, the 4096px period and the 512px overlap;
+22627 of 49152 copied tile values differ from the raw archive.
+The archive is never modified. The optional native protocol
+command 0 4096 BUFFER configures this seam; subsequent movement
+shifts the player's Y while preserving velocity. It is not
+enabled for other levels. The foot/center offset and lower
+boundary tie-breaking are preview approximations. The original
+camera state machine, duplicate objects across the seam,
+entry trigger, platform state and wrapped object interactions
+are still open.
+
+Local original-pack Python tests verified the copy bounds,
+idempotence and collision masks, and an isolated gravity/floor
+simulation landed at Y=416 after 78 frames from (192,3840)
+on both planes. The standalone C++ seam helper compiled with
+warnings as errors and passed boundary and validation tests.
+The native protocol test is prepared and syntax-checked, not
+yet executed against the full movement probe. The synthetic
+regression suite now also builds that probe and exercises the
+bridge, water/current, moving-wall and vertical-wrap commands
+without any original assets. Full gameplay tests remain open.
+
+```sh
+python3 test_mgz_wrap.py /path/to/Sonic3ku.rsdk
+python3 run_regressions.py --suite synthetic
+python3 test_vertical_wrap_native.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+```

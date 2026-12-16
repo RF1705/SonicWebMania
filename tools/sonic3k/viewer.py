@@ -172,6 +172,11 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def configure_vertical_wrap(self,buffer):
+        self.proc.stdin.write(f'0 4096 {buffer}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def configure_moving_layer(self,tiles):
         self.proc.stdin.write(f'0 1024 {len(tiles)}\n'+''.join(f'{x} {y} {value}\n' for (x,y),value in tiles.items()))
         self.proc.stdin.flush()
