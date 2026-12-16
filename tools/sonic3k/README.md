@@ -1220,3 +1220,37 @@ scene integration and native replay remain untested because the
 complete checkout is unavailable locally (GitHub DNS failure).
 No full regression or route extension is claimed. No original assets
 are committed.
+
+
+## Experimental Hydrocity Bunbun and YadorinJet encounters
+
+Load eight Bunbun placements (slots 616..623) and seven YadorinJet
+placements (795..801), with their 8 and 17 original sprite frames,
+respectively. Bunbun uses a preview flying family with two delayed
+followers: attacking the parent defeats the family, while contact
+with the followers alone remains hazardous. YadorinJet has a
+protected rear shell and an attackable body; the preview launches
+one shell after the serialized timer (64 or 96 nearby update frames),
+with a type-specific approximate velocity. Released shells remain
+hazardous even during attacks. The actual Origins AI, movement,
+hitboxes, timer interpretation and projectile collision with terrain
+are not independently recovered. Some sprite animations are loaded
+but not used yet.
+
+Hydrocity observes and draws the additional enemy manager and resets
+its temporary states on death. All 53 regular HCZ1 enemy placements
+now have preview mechanics; this does not count dynamically spawned
+followers as separate scene placements.
+
+```sh
+python3 test_hcz_extra_enemies.py /path/to/Sonic3ku.rsdk
+python3 test_hcz_enemies.py /path/to/Sonic3ku.rsdk
+```
+
+Both targeted tests passed locally on the original pack using the
+research archive reader and reconstructed SpriteFile/GameState
+definitions. The new tests cover all 15 placements, family contact,
+shell protection, launch timing, projectile contact, attackable body,
+invincibility, one-time reward and rendering. The complete checkout
+is still unavailable locally; the Hydrocity integration and full
+native replay have not been tested. No original assets are committed.

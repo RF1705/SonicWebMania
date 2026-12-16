@@ -13,6 +13,7 @@ from water import WaterState
 from stage_palette import TerrainPalette
 from hcz_current import Currents, IntroFlood
 from hcz_enemies import HydroEnemies
+from hcz_extra_enemies import HydroExtraEnemies
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -82,6 +83,7 @@ class Hydrocity:
         self.currents=Currents(pack)
         self.intro_flood=IntroFlood()
         self.enemies=HydroEnemies(pack)
+        self.extra_enemies=HydroExtraEnemies(pack)
         self.jump_attack=False
 
     def fixture(self,path):
@@ -101,7 +103,7 @@ class Hydrocity:
 
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
-        self.enemies.reset();self.jump_attack=False
+        self.enemies.reset();self.extra_enemies.reset();self.jump_attack=False
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
@@ -148,6 +150,7 @@ class Hydrocity:
         self.water.tick(x,y,self.game)
         if self.game.pending!=4:
             self.enemies.tick(x,y,attacking,self.water.underwater,direction,self.game)
+            if self.game.pending!=4:self.extra_enemies.tick(x,y,attacking,self.game)
         self.rings_count=self.game.rings
         if self.game.pending!=4:
             self.currents.observe_button(x,y)
@@ -173,6 +176,7 @@ class Hydrocity:
                         image.alpha_composite(tile,(dx,dy))
         for name in ('Background','FG Low','Platform'):layer(name)
         self.rings.draw(image,cx,cy);self.enemies.draw(image,cx,cy,self.game)
+        self.extra_enemies.draw(image,cx,cy,self.game)
         self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
         self.water.draw(image,cx,cy,x,y,tint_enabled=False)
