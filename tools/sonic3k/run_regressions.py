@@ -32,6 +32,7 @@ def main(pack, suite, compiler, route):
     test('mgz_tunnelbot')
     test('mgz_transition')
     test('mgz_flight')
+    test('mgz_rescue')
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
