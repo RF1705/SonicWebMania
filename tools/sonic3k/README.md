@@ -1059,3 +1059,26 @@ respawn, shield-specific behavior, original palette effects and
 audio are not implemented. Hydrocity is not yet a playable native
 scene and the Angel Island handoff remains pending. No original
 assets are committed.
+
+
+## Native water physics (experimental integration)
+
+Use the pinned Mania Player.h Sonic underwater table as a reference:
+3px/frame top speed, 0x600 ground acceleration, 0xC00 air
+acceleration, 0x38000 jump strength and 0x300 rolling friction.
+Use 0x1000 gravity underwater, preserving the existing dry probe
+parameters. The interactive protocol adds 0 256 WET (0 or 1).
+Entry halves vx and quarters vy; exit doubles vy when vy >= -4.
+Repeated state commands do not change velocity or advance time.
+The ordinary step uses the selected parameters; special surface,
+rope, spring and cylinder states are not water-aware. Hydrocity
+now exposes start_native and tick_native helpers using its scene
+fixtures and WaterState transitions, with basic death/reset handling.
+No automatic AIZ-to-HCZ transition is included.
+
+The standalone water_physics.hpp test compiled with C++17 and
+-Wall -Wextra -Werror and passed locally. The complete movement
+probe and Python/native integration remain unbuilt and untested
+because the full local checkout is unavailable and direct GitHub
+DNS resolution fails. No gameplay replay or new route distance is
+claimed. No original assets are committed.

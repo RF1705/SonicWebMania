@@ -2,6 +2,7 @@
 #include "surface.hpp"
 #include "swing_rope.hpp"
 #include "bridge_platform.hpp"
+#include "water_physics.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -61,8 +62,7 @@ struct Player {
     int facing=1, charge=0, fired=-1, cooldown=0;
     bool crouch=false, rolling=false, boosted=false, surfaceEnabled=false;
     std::optional<surface::Rider> surfaceRide;
-    static constexpr double gravity=0.21875, acceleration=0.046875, airAccel=0.09375;
-    static constexpr double maxSpeed=6.0, jumpSpeed=6.5;
+    bool underwater=false;
     Player(Geometry &geo,unsigned p):g(geo),plane(p),initialPlane(p),x(g.spawnX/65536.0),y(g.spawnY/65536.0) {}
     // Approximate body sensors. The original Origins player uses more
     // detailed angle-aware collision; this preview intentionally does not.
@@ -180,7 +180,7 @@ struct Player {
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
         facing=checkpointSaved?checkpointFacing:1;vx=vy=0;grounded=false;riding=-1;slopeAngle=0;
-        charge=0;crouch=rolling=false;cooldown=0;fired=-1;boosted=false;
+        charge=0;crouch=rolling=false;cooldown=0;fired=-1;boosted=false;underwater=false;
     }
     void updateCollapses() {
         for(auto &c:collapses) {
@@ -319,6 +319,7 @@ struct Player {
         if(!grounded) {riding=-1;slopeAngle=0;}
     }
     void step(int dir, bool jump, bool down) {
+        const auto phys=water::physics(underwater);
         fired=-1;
         if(cooldown) --cooldown;
         if(dir) facing=dir;
@@ -329,26 +330,26 @@ struct Player {
         }
         if(crouch) {
             crouch=false;
-            if(charge) {vx=facing*(7.0+charge*0.5);rolling=true;}
+            if(charge) {vx=facing*(7.0+charge*0.5)*(underwater?0.5:1.0);rolling=true;}
             charge=0;
         }
         if(rolling) {
-            if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-0.03125),vx);
+            if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-phys.friction),vx);
             if(std::abs(vx)<1.0) rolling=false;
         } else
-        if (dir) vx=std::clamp(vx+dir*(grounded?acceleration:airAccel)*(boosted?2:1),-maxSpeed*(boosted?2:1),maxSpeed*(boosted?2:1));
-        else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-acceleration),vx);
+        if (dir) vx=std::clamp(vx+dir*(grounded?phys.acceleration:phys.airAccel)*(boosted?2:1),-phys.maxSpeed*(boosted?2:1),phys.maxSpeed*(boosted?2:1));
+        else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-phys.acceleration),vx);
         // Ground acceleration from the signed surface angle. Restrict this
         // preview to floor-like slopes; walls/ceilings need another mode.
         if(grounded && riding<0) {
             slopeAngle=g.floorAngleAt(int(x),int(std::lround(y)),plane);
             if(std::abs(slopeAngle)<48) {
-                const double factor=rolling?0.1875:0.125;
-                const double limit=std::max(std::abs(vx),boosted?12.0:6.0);
+                const double factor=(rolling?0.1875:0.125)*(underwater?0.5:1.0);
+                const double limit=std::max(std::abs(vx),phys.maxSpeed*(boosted?2:1));
                 vx=std::clamp(vx+factor*std::sin(slopeAngle*6.283185307179586/256),-limit,limit);
             }
         } else slopeAngle=0;
-        if (jump && grounded) {vy=-jumpSpeed; grounded=false; riding=-1; ++jumps;}
+        if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;}
         const int steps=std::max(1,int(std::ceil(std::abs(vx))));
         const double dx=vx/steps;
         for(int i=0;i<steps;++i) {
@@ -368,7 +369,7 @@ struct Player {
             }
         }
         if(grounded) return;
-        vy+=gravity;
+        vy+=phys.gravity;
         double next=y+vy;
         if(vy>=0) {
             auto f=g.floorBetween(int(x),int(std::ceil(y)),int(std::floor(next)),plane);
@@ -529,8 +530,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==256) {
+                    int wet;
+                    if(!(std::cin>>wet)) throw std::runtime_error("invalid water state command");
+                    water::setUnderwater(p,wet);
+                    report();continue;
+                }
                 if(jump==128) {
                     int index,enabled;
                     if(!(std::cin>>index>>enabled)) throw std::runtime_error("invalid platform enable command");

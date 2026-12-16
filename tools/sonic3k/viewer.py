@@ -172,6 +172,11 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def set_underwater(self,enabled):
+        self.proc.stdin.write(f'0 256 {int(enabled)}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def set_platform_enabled(self,index,enabled):
         self.proc.stdin.write(f'0 128 {index} {int(enabled)}\n')
         self.proc.stdin.flush()

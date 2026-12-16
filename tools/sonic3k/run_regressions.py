@@ -42,6 +42,8 @@ def main(pack, suite, compiler, route):
             run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / (name + '.cpp'), '-o', build / name)
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_bridge_platform.cpp', '-o', build / 'test_bridge_platform')
         run(build / 'test_bridge_platform')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_water_physics.cpp', '-o', build / 'test_water_physics')
+        run(build / 'test_water_physics')
         test('geometry_probe', build / 'geometry_probe')
         test('surface_probe', build / 'surface_probe')
         if suite == 'synthetic':

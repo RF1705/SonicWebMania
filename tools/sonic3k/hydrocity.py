@@ -86,6 +86,28 @@ class Hydrocity:
         write_switches(self.pack,switches,self.FOLDER)
         return geometry,springs,platforms,switches
 
+    def start_native(self,probe,directory,plane=0):
+        from viewer import Native
+        geometry,springs,platforms,switches=self.native_fixtures(directory)
+        return Native(probe,geometry,plane,springs,platforms,switches)
+
+    def tick_native(self,native,direction=0,jump=False,down=False):
+        if self.game.lives<=0:return
+        if self.game.pending==4:
+            native.tick(0,action=4)
+            self.game.pending=0;self.water.reset()
+            self.rings_count=self.game.rings
+            return
+        native.tick(direction,jump,down,boosted=bool(self.game.speed))
+        if native.fallen:
+            self.game.die();self.game.pending=0;self.water.reset()
+            self.rings_count=self.game.rings
+            return
+        x,y,grounded=native.state
+        self.observe(x,y,native.vx,grounded,direction)
+        if self.water.transition is not None:
+            native.set_underwater(self.water.underwater)
+
     def tile(self,value):
         key=value&4095
         if key not in self.cache:
