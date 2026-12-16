@@ -31,12 +31,15 @@ def main(pack, suite, compiler, route):
         test('object_integration', pack)
         test('extra_spikes', pack)
         test('flamemobile', pack)
+        test('boss_bridge', pack)
         return
     with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
         build = Path(tmp)
         names = ('geometry_probe', 'surface_probe') if suite == 'synthetic' else ('geometry_probe', 'surface_probe', 'movement_probe')
         for name in names:
             run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / (name + '.cpp'), '-o', build / name)
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_bridge_platform.cpp', '-o', build / 'test_bridge_platform')
+        run(build / 'test_bridge_platform')
         test('geometry_probe', build / 'geometry_probe')
         test('surface_probe', build / 'surface_probe')
         if suite == 'synthetic':
@@ -45,8 +48,9 @@ def main(pack, suite, compiler, route):
         fixture = build / 'aiz1.geo'
         run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
         test('movement_probe', probe, fixture)
+        test('bridge_native', probe)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
-        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'animated_tiles'):
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'animated_tiles'):
             test(name, pack)
         for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
             test(name, probe, pack)

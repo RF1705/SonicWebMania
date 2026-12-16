@@ -16,6 +16,7 @@ from collapses import Collapses
 from plane_switches import write_switches
 from firebreath import FireBreath
 from flamemobile import FlameMobile
+from boss_bridge import BossBridge
 from animated_tiles import AnimatedTiles
 
 # The local Origins fire callback calls its entity-transfer helper with
@@ -74,6 +75,7 @@ class Act2Geometry:
         self.pack=pack
         self.boss=FireBreath(pack,self.entities["FireBreath"])
         self.flame=FlameMobile(pack)
+        self.bridge=BossBridge(pack,self.flame)
         self.bounce=0
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         r=Reader(pack.read('Data/Stages/3K_AIZ2/TileConfig.bin'),b'TIL\0')
@@ -89,15 +91,21 @@ class Act2Geometry:
         f,s,p,t=(Path(directory)/name for name in ("aiz2.geo","aiz2-springs","aiz2-platforms","aiz2-switches"))
         self.fixture(f,x,y)
         self.springs.write(s);self.platforms.write(p);write_switches(self.pack,t,"3K_AIZ2")
+        self.bridge.write(p)
         c=Path(directory)/"aiz2-collapses"
         self.collapses.write(c)
         return Native(probe,f,plane,s,p,t,surface=True,collapses=c)
+
+    def reset_bridge(self,native):
+        for i in self.bridge.reset():
+            native.set_platform_enabled(len(self.platforms.rows)+i,True)
 
     def tick(self,native,direction,jump=False,down=False):
         if self.game.lives<=0:return
         g=self.game
         action=g.pending;g.pending=0
         if action==4:
+            self.reset_bridge(native)
             if not self.boss.defeated:self.boss.reset()
             if not self.flame.defeated:self.flame.reset()
             self.bounce=0
@@ -113,6 +121,7 @@ class Act2Geometry:
         self.springs.tick(native.fired)
         if native.fallen:
             g.die();g.pending=0
+            self.reset_bridge(native)
             if not self.boss.defeated:self.boss.reset()
             if not self.flame.defeated:self.flame.reset()
             return
@@ -129,6 +138,8 @@ class Act2Geometry:
         if g.pending!=4:
             flame_bounce=self.flame.tick(x,y,attacking,g,enabled=self.boss.defeated)
             if flame_bounce:self.bounce=flame_bounce
+        for i in self.bridge.tick(self.flame.active,self.flame.shots):
+            native.set_platform_enabled(len(self.platforms.rows)+i,False)
 
     def render(self,x,y,grounded):
         cx,cy=self.camera(x,y)
@@ -145,6 +156,7 @@ class Act2Geometry:
                     if t!=65535:image.alpha_composite(self.tile(t),(col*16-ox,row*16-oy))
         for name in ('Background','FG Low','Platform'):layer(name)
         self.platforms.draw(image,cx,cy)
+        self.bridge.draw(image,cx,cy)
         self.collapses.draw_debris(image,cx,cy,self.tile)
         self.checkpoints.draw(image,cx,cy)
         self.rings.draw(image,cx,cy)

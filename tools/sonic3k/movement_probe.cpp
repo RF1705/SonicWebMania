@@ -1,6 +1,7 @@
 // Headless experimental movement, not an implementation of Origins physics.
 #include "surface.hpp"
 #include "swing_rope.hpp"
+#include "bridge_platform.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -9,6 +10,7 @@
 struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double fallRate=0, fallDistance=0;
     unsigned fallStart=0;
+    bool enabled=true;
     double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
     double px(unsigned clock) const {return x+ax*wave(clock);}
     double py(unsigned clock) const {return y+ay*wave(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
@@ -374,6 +376,7 @@ struct Player {
             int platform=-1;
             for(size_t i=0;i<platforms.size();++i) {
                 const auto &p=platforms[i];
+                if(!p.enabled) continue;
                 double px=p.px(clock), top=p.py(clock);
                 if(x>=px+p.left && x<=px+p.right && y<=p.py(clock-1)+0.01 && next>=top && top<best) {
                     best=top; platform=int(i);
@@ -526,8 +529,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || jump>64)) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==128) {
+                    int index,enabled;
+                    if(!(std::cin>>index>>enabled)) throw std::runtime_error("invalid platform enable command");
+                    bridge::setEnabled(p,index,enabled);
+                    report();continue;
+                }
                 if(jump==64) {
                     int x,y,pl,pr,face;
                     if(!(std::cin>>x>>y>>pl>>pr>>face)) throw std::runtime_error("invalid checkpoint command");

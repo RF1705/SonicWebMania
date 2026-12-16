@@ -936,3 +936,45 @@ the complete native checkout is still unavailable in the local
 environment. The original-spawn route to FlameMobile and a normal-input
 victory are unverified. No original assets or executable code are
 committed.
+
+
+## Experimental FlameMobile boss bridge
+
+Read all 12 original BossBridge placements (six per arena) and the nine
+original sprite frames. The original executable collision callback
+(RVA 0x26ec50) establishes a [-16,-8,16,8] rectangle. The FlameMobile
+projectile callback (0x2726f1, 0x272850..0x2728aa) initializes the first
+bridge timer to -12. The bridge fall callback (0x26ea80..0x26eb9b) adds
+0x3800 to vertical velocity and activates the next slot at timer 8.
+The preview schedules the six segments at 12+8*n frames, starts on a
+downward projectile reaching the bridge, and renders falling pieces
+and original BridgeBurn frames. Ignition conditions, exact animation
+state, offscreen cleanup and reset policy are preview approximations.
+
+The scene appends 12 stationary platforms to the existing platform
+fixture without changing ordinary platform indices. The native
+interactive protocol adds command 0 128 INDEX ENABLED, which can
+disable a platform and release a player riding it without advancing
+the clock or changing coordinates. Disabled platforms are skipped
+when landing. Python restores the disabled platforms on a death/reset
+in the Act 2 viewer. Both arenas' states remain independent.
+
+```sh
+python3 test_boss_bridge.py /path/to/Sonic3ku.rsdk
+c++ -std=c++17 -Wall -Wextra -Werror -O2 test_bridge_platform.cpp -o /tmp/test_bridge_platform
+/tmp/test_bridge_platform
+python3 test_bridge_native.py /tmp/movement_probe
+```
+
+Local tests passed for both actual bridge groups, timing, fixture rows,
+gravity, repeat ignition protection, rendering, reset and arena
+isolation. The standalone C++ platform-enable helper compiles with
+warnings as errors and passes rider release, unchanged position/time,
+restoration and invalid-input tests. The earlier object suite (including
+FlameMobile) also passed. The full movement-probe source checkout is
+still unavailable locally. The integration edits in movement_probe.cpp,
+viewer.py and act_transition.py have not been built or executed together;
+test_bridge_native.py is syntax checked but awaits a full probe build.
+No normal-input boss victory, original-spawn route extension, exact
+arena water behavior or stage transition is claimed. No original
+game assets are committed.

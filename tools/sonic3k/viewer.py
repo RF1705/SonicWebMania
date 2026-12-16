@@ -172,6 +172,11 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def set_platform_enabled(self,index,enabled):
+        self.proc.stdin.write(f'0 128 {index} {int(enabled)}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def save_checkpoint(self,x,y,plane,priority,direction):
         self.proc.stdin.write(f'0 64 {x} {y} {plane} {priority} {direction}\n')
         self.proc.stdin.flush()
