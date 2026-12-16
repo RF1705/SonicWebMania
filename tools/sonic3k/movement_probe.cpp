@@ -522,8 +522,21 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==16384) {
+                    int dismount;
+                    if(!(std::cin>>dismount) || (dismount!=0 && dismount!=1))
+                        throw std::runtime_error("invalid Koma ride command");
+                    // Prototype: retain normal collision and slope handling.
+                    p.crouch=p.rolling=false;p.charge=0;
+                    p.boosted=true;
+                    p.tick(dir,dismount!=0,false);
+                    p.boosted=false;
+                    p.applyVerticalWrap();
+                    if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
+                    report();continue;
+                }
                 if(jump==8192) {
                     unsigned index;double dx,dy,rate;
                     if(!(std::cin>>index>>dx>>dy>>rate) || index>=p.platforms.size())
