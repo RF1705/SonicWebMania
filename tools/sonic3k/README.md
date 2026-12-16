@@ -1254,3 +1254,39 @@ shell protection, launch timing, projectile contact, attackable body,
 invincibility, one-time reward and rendering. The complete checkout
 is still unavailable locally; the Hydrocity integration and full
 native replay have not been tested. No original assets are committed.
+
+
+## Experimental Hydrocity BigShaker encounter
+
+Load the original BigShaker placement (slot 806 at 14112,1736)
+and its 50 sprite frames. Read-only inspection of the local Origins
+EXE identifies the initial six HP at RVA 0x1420eb, HP decrement at
+0x14296e, 32-frame hit cooldown at 0x1429b7, 1000-point reward at
+0x142acb and the initial -328 pixel vertical offset at
+0x1420c1..0x1420d1.
+
+The preview uses those constants with an approximate descent,
+sinusoidal hover, spin phase, contact boxes, local water-only vortex
+and body-part breakup. The vortex returns a bounded two-axis
+velocity for the existing native current command. The Hydrocity
+scene gives stage currents priority, allows jump input to bypass
+the vortex, applies the existing knockback command after a boss hit,
+and retains a defeated boss on death. Exact original movement,
+agitator collision, attack schedule, water-level/camera control,
+vortex capture, sprite rotation and Act Clear progression are open.
+
+```sh
+python3 test_bigshaker.py /path/to/Sonic3ku.rsdk
+```
+
+The isolated test passed locally against the original pack with
+the research archive reader and reconstructed SpriteFile/GameState
+definitions. It checks entry, vortex directions/range, agitator
+damage, six separated hits with invincibility enabled, cooldown,
+one-time reward, shield damage and reset. The two existing HCZ1
+enemy scripts also passed (53 regular placements). A separate
+arena preview was rendered using original terrain and a sample
+water level; it is not a native gameplay screenshot. The new
+Hydrocity hooks and complete movement replay remain untested
+because the full local checkout is unavailable. No original
+assets or executable code are committed.

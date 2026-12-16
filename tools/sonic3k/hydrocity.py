@@ -14,6 +14,7 @@ from stage_palette import TerrainPalette
 from hcz_current import Currents, IntroFlood
 from hcz_enemies import HydroEnemies
 from hcz_extra_enemies import HydroExtraEnemies
+from bigshaker import BigShaker
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -84,6 +85,7 @@ class Hydrocity:
         self.intro_flood=IntroFlood()
         self.enemies=HydroEnemies(pack)
         self.extra_enemies=HydroExtraEnemies(pack)
+        self.boss=BigShaker(pack)
         self.jump_attack=False
 
     def fixture(self,path):
@@ -104,6 +106,8 @@ class Hydrocity:
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
         self.enemies.reset();self.extra_enemies.reset();self.jump_attack=False
+        if not self.boss.defeated:self.boss.reset()
+        self.boss.bounce=0
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
@@ -114,10 +118,17 @@ class Hydrocity:
             return
         if self.game.pending==8:
             native.tick(self.game.knock,action=8)
-            self.game.pending=0;self.jump_attack=False
+            self.game.pending=0;self.jump_attack=False;self.boss.bounce=0
+            return
+        if self.boss.bounce:
+            native.tick(self.boss.bounce,action=8)
+            self.boss.bounce=0;self.jump_attack=False
             return
         x,y,was_grounded=native.state
         flow=self.currents.select(x,y,native.plane,self.water.underwater,horizontal=direction,vertical=int(down)-int(up))
+        if flow is None and not jump and not self.jump_attack:
+            vortex=self.boss.vortex(x,y,self.water.underwater)
+            if vortex is not None:flow=(self.boss.slot,*vortex)
         if flow is None:
             if was_grounded:self.jump_attack=bool(jump and not down)
             native.tick(direction,jump,down,boosted=bool(self.game.speed))
@@ -151,6 +162,7 @@ class Hydrocity:
         if self.game.pending!=4:
             self.enemies.tick(x,y,attacking,self.water.underwater,direction,self.game)
             if self.game.pending!=4:self.extra_enemies.tick(x,y,attacking,self.game)
+            if not self.game.pending:self.boss.tick(x,y,attacking,self.game)
         self.rings_count=self.game.rings
         if self.game.pending!=4:
             self.currents.observe_button(x,y)
@@ -177,12 +189,15 @@ class Hydrocity:
         for name in ('Background','FG Low','Platform'):layer(name)
         self.rings.draw(image,cx,cy);self.enemies.draw(image,cx,cy,self.game)
         self.extra_enemies.draw(image,cx,cy,self.game)
+        self.boss.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
         self.water.draw(image,cx,cy,x,y,tint_enabled=False)
         d=ImageDraw.Draw(image);d.rectangle((0,0,self.W,26),fill=(12,18,30))
         d.text((5,2),'HYDROCITY 1 | water state preview',fill='white')
         d.text((5,14),f'RINGS {self.rings_count:03d} | LIVES {self.game.lives} | AIR {self.water.air/60:.1f}s',fill='white')
+        if self.boss.active:
+            d.text((self.W-130,14),'BIGSHAKER '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
         return image.convert('RGB')
 
 
