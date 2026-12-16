@@ -14,6 +14,7 @@ from hcz_enemies import HydroEnemies
 from hcz_extra_enemies import HydroExtraEnemies
 from bigshaker import BigShaker
 from screw_mobile import ScrewMobile
+from hcz_clear import CapsuleClear, next_marble_garden
 from jawzun import Jawzun
 from hcz_wall import MovingWall
 
@@ -33,12 +34,17 @@ class Hydrocity(HydroStage):
         self.enemies=HydroEnemies(pack,folder)
         self.extra_enemies=HydroExtraEnemies(pack,folder)
         self.boss=BigShaker(pack) if folder=='3K_HCZ1' else ScrewMobile(pack,self)
+        self.clear=CapsuleClear(pack,self) if folder=='3K_HCZ2' else None
         self.jawzun=Jawzun(pack,folder)
         self.wall=MovingWall(self) if folder=='3K_HCZ2' else None
         self.jump_attack=False
 
     def next_act(self):
         return next_hydro_act(self,Hydrocity)
+
+    def next_zone(self):
+        from marble_garden import MarbleGarden
+        return next_marble_garden(self,MarbleGarden)
 
     def native_fixtures(self,directory):
         prefix=self.FOLDER.lower()
@@ -62,6 +68,7 @@ class Hydrocity(HydroStage):
         self.currents.reset();self.intro_flood.reset()
         self.enemies.reset();self.extra_enemies.reset();self.jump_attack=False
         self.jawzun.reset()
+        if self.clear:self.clear.reset()
         if self.wall:self.wall.reset()
         if self.boss:
             if not self.boss.defeated:self.boss.reset()
@@ -69,6 +76,9 @@ class Hydrocity(HydroStage):
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
+        if self.clear and self.clear.opened:
+            self.clear.tick(*native.state[:2],self.boss,self.game)
+            return
         if self.game.pending==4:
             native.tick(0,action=4)
             self.game.pending=0;self.water.reset();self.reset_currents()
@@ -87,7 +97,7 @@ class Hydrocity(HydroStage):
         flow=self.currents.select(x,y,native.plane,self.water.underwater,horizontal=direction,vertical=int(down)-int(up))
         if self.boss and flow is None and not jump and not self.jump_attack:
             vortex=self.boss.vortex(x,y,self.water.underwater)
-            if vortex is not None:flow=(self.boss.slot,*vortex)
+            if vortex is not None:flow=(-1,*vortex)
         if flow is None:
             if was_grounded:self.jump_attack=bool(jump and not down)
             native.tick(direction,jump,down,boosted=bool(self.game.speed))
@@ -112,6 +122,9 @@ class Hydrocity(HydroStage):
 
     def observe(self,x,y,vx=0,grounded=False,direction=0,attacking=False):
         if self.game.lives<=0 or self.game.pending==4:return
+        if self.clear and self.clear.opened:
+            self.clear.tick(x,y,self.boss,self.game)
+            return
         self.game.tick()
         self.rings.tick(x,y);self.game.collect(len(self.rings.collected))
         self.water.tick(x,y,self.game)
@@ -121,6 +134,7 @@ class Hydrocity(HydroStage):
             if self.game.pending!=4:self.jawzun.tick(x,y,attacking,self.game)
             if self.wall and self.game.pending!=4:self.wall.tick(x,y)
             if self.boss and not self.game.pending:self.boss.tick(x,y,attacking,self.game)
+            if self.clear:self.clear.tick(x,y,self.boss,self.game)
         self.rings_count=self.game.rings
         if self.game.pending!=4:
             self.currents.observe_button(x,y)
@@ -141,6 +155,7 @@ class Hydrocity(HydroStage):
         self.extra_enemies.draw(image,cx,cy,self.game)
         self.jawzun.draw(image,cx,cy,self.game)
         if self.boss:self.boss.draw(image,cx,cy)
+        if self.clear:self.clear.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,mask)
         self.water.draw(image,cx,cy,x,y,tint_enabled=False)
@@ -149,6 +164,9 @@ class Hydrocity(HydroStage):
         d.text((5,14),f'RINGS {self.rings_count:03d} | LIVES {self.game.lives} | AIR {self.water.air/60:.1f}s',fill='white')
         if self.boss and self.boss.active:
             d.text((self.W-130,14),('BIGSHAKER' if self.FOLDER=='3K_HCZ1' else self.boss.NAME)+' '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
+        if self.clear and self.clear.opened:
+            d.text((self.W//2-80,80),'ZONE CLEAR' if self.clear.complete else 'CAPSULE OPEN',fill='white',stroke_width=1,stroke_fill='black')
+            d.text((self.W//2-80,96),f'RING BONUS {self.clear.bonus} | SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 

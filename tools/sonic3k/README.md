@@ -1438,3 +1438,52 @@ integration, actual gameplay victory, correct scripted water and
 camera, capsule release, original act-clear calculation and Marble
 Garden handoff remain open. No original assets or executable code
 are committed.
+
+
+## HCZ2 capsule completion and Marble Garden geometry preview
+
+Use the two original Capsule placements (777 at 17104,2016;
+778 at 18318,864), 12-frame Capsule.bin and 41-frame Animals.bin.
+Only the capsule corresponding to the defeated ScrewMobile arena
+is enabled after its explosion finishes. A downward crossing of
+the button's approximate top at y-48 opens the capsule. The
+preview freezes ordinary movement and advances a 120-frame
+release animation before paying a one-time ring bonus of 100
+per ring, based on the related Mania ActClear rule. Original
+Origins button collision, animal spawning, time/other bonuses,
+score/life thresholds, capsule platform collision and the
+transition animation are not recovered. Hydrocity.next_zone()
+explicitly constructs a fresh Marble Garden Act 1 preview,
+preserving score and lives. No automatic native scene switch.
+Also remove the incorrect boss.slot lookup for vortex transport:
+ScrewMobile has a runtime arena instead of a placed boss slot.
+
+The shared stage loader now accepts 3K_MGZ/Scene1.bin and
+Scene2.bin. MGZ1: 768x288 tiles (12288x4608), four layers,
+1137 entity placements, spawn (192,3840). MGZ2: 1048x256 tiles
+(16768x4096), seven layers, 954 placements, spawn (352,2238).
+Use the original indexed tile atlas, foreground geometry, and
+two-plane collision masks without the Hydrocity water palette.
+The Move/Move Low layers are drawn statically; the Copy layer is
+not drawn and no dynamic MGZ object mechanics are implemented.
+The original MGZ1 spawn has no floor below it on either plane
+in the two-layer fixture; an entry sequence or other setup is
+required before a normal playable spawn. MGZ2 has a first floor
+at Y=2258 on both planes.
+
+```sh
+python3 test_hcz_clear.py /path/to/Sonic3ku.rsdk
+python3 marble_garden.py /path/to/Sonic3ku.rsdk --act 1 --fixture /tmp/mgz1.geo
+python3 marble_garden.py /path/to/Sonic3ku.rsdk --act 2 --screenshot /tmp/mgz2.png
+```
+
+Local tests passed against the original pack with the research
+archive reader and reconstructed SpriteFile/GameState definitions:
+both capsule gates (boss defeat set in isolated test), downward
+contact, wrong arena rejection, original sprite rendering, bonus
+idempotence, handoff state and both MGZ layouts, fixture bytes
+and rendering. Existing HCZ stage and ScrewMobile tests passed.
+A standalone C++ geometry query also checked the original MGZ
+spawn floors. Full Hydrocity and native scene integration remain
+untested because the complete checkout is unavailable locally.
+No original assets or executable code are committed.

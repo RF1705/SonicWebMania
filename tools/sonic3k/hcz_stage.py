@@ -1,4 +1,4 @@
-"""Shared local Hydrocity stage geometry and preview act handoff."""
+"""Shared local stage geometry for Hydrocity and Marble Garden previews."""
 import io
 import struct
 from PIL import Image
@@ -29,12 +29,13 @@ def next_regular_scene(pack, folder, scene_id='1'):
 class HydroStage:
     W,H=424,240
 
-    def __init__(self,pack,folder='3K_HCZ1'):
-        if folder not in ('3K_HCZ1','3K_HCZ2'):raise ValueError('Unsupported Hydrocity act')
-        self.pack=pack;self.FOLDER=folder
+    def __init__(self,pack,folder='3K_HCZ1',scene_id='1'):
+        if (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
+            raise ValueError('Unsupported stage preview')
+        self.pack=pack;self.FOLDER=folder;self.scene_id=scene_id
         self.layers={};self.entities={}
         root='Data/Stages/'+folder+'/'
-        r=Reader(pack.read(root+'Scene1.bin'),b'SCN\0');r.take(16);r.take(r.u8()+1)
+        r=Reader(pack.read(root+'Scene'+scene_id+'.bin'),b'SCN\0');r.take(16);r.take(r.u8()+1)
         for _ in range(r.u8()):
             r.u8();name=r.string();r.take(2)
             w,h,factor,scroll=r.u16(),r.u16(),r.u16()/256,r.u16()
@@ -63,7 +64,15 @@ class HydroStage:
         with Image.open(io.BytesIO(pack.read(root+'16x16Tiles.gif'))) as atlas:
             if atlas.mode!='P' or atlas.size!=(16,16384):raise ValueError('Invalid indexed atlas')
             self.atlas=atlas.convert('RGBA');self.atlas.putalpha(atlas.point([0]+[255]*255,mode='L'))
-        self.cache={};self.terrain_palette=TerrainPalette(pack,folder)
+        self.cache={}
+        if folder=='3K_MGZ':
+            self.terrain_palette=None
+            self.backgrounds=('BG Front',)
+            self.behind=self.backgrounds+('FG Low','Platform')
+            if scene_id=='2':self.behind+=('Move Low','Move')
+            self.front=('FG High',)
+            return
+        self.terrain_palette=TerrainPalette(pack,folder)
         self.backgrounds=('Background',) if folder=='3K_HCZ1' else ('BG Low','BG High')
         self.behind=self.backgrounds+('FG Low', 'Platform' if folder=='3K_HCZ1' else 'Move')
         self.front=('FG High',) if folder=='3K_HCZ1' else ('FG High','FG Supa High')
@@ -94,7 +103,9 @@ class HydroStage:
                 if transform is not None:t=transform(t,col,row)
                 if t!=65535:
                     dx,dy=col*16-ox,row*16-oy
-                    tile=self.terrain_palette.compose(self.tile(t),t,mask,dx,dy)
+                    tile=self.tile(t)
+                    if self.terrain_palette is not None and mask is not None:
+                        tile=self.terrain_palette.compose(tile,t,mask,dx,dy)
                     image.alpha_composite(tile,(dx,dy))
 
 
