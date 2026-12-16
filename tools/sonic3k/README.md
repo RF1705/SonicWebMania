@@ -1186,3 +1186,37 @@ is still unavailable. These tests are not a full tunnel replay.
 Original current capture/release behavior, special object interactions
 while in a current, tags 10/20, flood collision changes and the actual
 stage intro remain pending. No original assets are committed.
+
+
+## Experimental Hydrocity Puff and Kapukapu encounters
+
+Load the original 29 Puff (slots 575..603) and nine Kapukapu
+(slots 607..615) placements and their four sprite frames each.
+Puff's original Main sequence has durations 128,5,64,5. The preview
+uses those durations to select an attackable deflated state and
+hazardous inflated/transition states. Kapukapu can latch underwater,
+drain one ring every 60 frames and release after six alternating
+direction reversals, surfacing or invincibility. The patrol, contact
+boxes, drain/escape thresholds and release cooldown are preview
+approximations, not recovered Origins constants. A defeated enemy
+awards 100 points once.
+
+The Hydrocity preview hooks the enemies into observe/render, resets
+their temporary state on death and handles pending enemy knockback
+in tick_native. Jump attack tracking is deliberately approximate.
+Other HCZ1 enemy classes (eight Bunbun and seven YadorinJet placements)
+are not included. Jawzun has no placed entities in HCZ1.
+
+```sh
+python3 test_hcz_enemies.py /path/to/Sonic3ku.rsdk
+```
+
+The targeted test passed locally for all 38 placements using the
+original pack, the research archive reader, and locally reconstructed
+SpriteFile and GameState definitions from the branch. It checks
+Puff's animation and vulnerability, Kapukapu's latch/drain/escape,
+death, surfacing, one-time reward and drawing. The full Hydrocity
+scene integration and native replay remain untested because the
+complete checkout is unavailable locally (GitHub DNS failure).
+No full regression or route extension is claimed. No original assets
+are committed.

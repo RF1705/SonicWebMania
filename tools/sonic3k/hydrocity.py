@@ -12,6 +12,7 @@ from objects import GameState
 from water import WaterState
 from stage_palette import TerrainPalette
 from hcz_current import Currents, IntroFlood
+from hcz_enemies import HydroEnemies
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -80,6 +81,8 @@ class Hydrocity:
         self.terrain_palette=TerrainPalette(pack,self.FOLDER)
         self.currents=Currents(pack)
         self.intro_flood=IntroFlood()
+        self.enemies=HydroEnemies(pack)
+        self.jump_attack=False
 
     def fixture(self,path):
         a,b=self.layers['FG Low'],self.layers['FG High']
@@ -98,6 +101,7 @@ class Hydrocity:
 
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
+        self.enemies.reset();self.jump_attack=False
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
@@ -106,18 +110,25 @@ class Hydrocity:
             self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings
             return
-        x,y,_=native.state
+        if self.game.pending==8:
+            native.tick(self.game.knock,action=8)
+            self.game.pending=0;self.jump_attack=False
+            return
+        x,y,was_grounded=native.state
         flow=self.currents.select(x,y,native.plane,self.water.underwater,horizontal=direction,vertical=int(down)-int(up))
         if flow is None:
+            if was_grounded:self.jump_attack=bool(jump and not down)
             native.tick(direction,jump,down,boosted=bool(self.game.speed))
         else:
+            self.jump_attack=False
             native.tick_current(flow[1],flow[2])
         if native.fallen:
             self.game.die();self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings
             return
         x,y,grounded=native.state
-        self.observe(x,y,native.vx,grounded,direction)
+        if grounded:self.jump_attack=False
+        self.observe(x,y,native.vx,grounded,direction,attacking=self.jump_attack or native.rolling)
         if self.water.transition is not None:
             native.set_underwater(self.water.underwater)
 
@@ -130,11 +141,14 @@ class Hydrocity:
             self.cache[key]=tile
         return self.cache[key]
 
-    def observe(self,x,y,vx=0,grounded=False,direction=0):
+    def observe(self,x,y,vx=0,grounded=False,direction=0,attacking=False):
         if self.game.lives<=0 or self.game.pending==4:return
         self.game.tick()
         self.rings.tick(x,y);self.game.collect(len(self.rings.collected))
-        self.water.tick(x,y,self.game);self.rings_count=self.game.rings
+        self.water.tick(x,y,self.game)
+        if self.game.pending!=4:
+            self.enemies.tick(x,y,attacking,self.water.underwater,direction,self.game)
+        self.rings_count=self.game.rings
         if self.game.pending!=4:
             self.currents.observe_button(x,y)
             self.intro_flood.tick(1 in self.currents.active_tags)
@@ -158,7 +172,8 @@ class Hydrocity:
                         tile=self.terrain_palette.compose(self.tile(t),t,mask,dx,dy)
                         image.alpha_composite(tile,(dx,dy))
         for name in ('Background','FG Low','Platform'):layer(name)
-        self.rings.draw(image,cx,cy);self.sonic.draw(image,round(x)-cx,round(y)-cy)
+        self.rings.draw(image,cx,cy);self.enemies.draw(image,cx,cy,self.game)
+        self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
         self.water.draw(image,cx,cy,x,y,tint_enabled=False)
         d=ImageDraw.Draw(image);d.rectangle((0,0,self.W,26),fill=(12,18,30))
