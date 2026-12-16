@@ -14,6 +14,7 @@ class Region:
     duration: int = 60
     amplitude: int = 4
     descend_to: int = 0
+    flight: bool = False
 
     def __post_init__(self):
         if not self.name or not all(math.isfinite(v) for v in (self.left,self.top,self.right,self.bottom)):
@@ -24,6 +25,7 @@ class Region:
             raise ValueError('Invalid quake parameters')
         if type(self.descend_to) is not int or not 0 <= self.descend_to <= 1536:
             raise ValueError('Invalid terrain descent target')
+        if type(self.flight) is not bool:raise ValueError('Invalid flight event flag')
 
     def contains(self,x,y):
         return self.left <= x < self.right and self.top <= y < self.bottom
