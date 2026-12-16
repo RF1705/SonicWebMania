@@ -1530,3 +1530,38 @@ python3 test_mgz_wrap.py /path/to/Sonic3ku.rsdk
 python3 run_regressions.py --suite synthetic
 python3 test_vertical_wrap_native.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
 ```
+
+
+## MGZ wheel-linked platform preview
+
+Decode seven DashWheel placements in Act 1 and ten in Act 2.
+Match each wheel tag to its PlatformControl buttonTag and resolve
+the next two PlatformNode slots and the following Platform slot.
+All 37 linked paths (17/20) have original start/end positions and
+original solid sprite hitboxes. The speed/4 interpretation follows
+the related Mania PlatformControl_ManagePlatformVelocity; it has
+not been independently verified in the Origins executable.
+The preview activates each matching path once when a rolling
+player touches the wheel and clamps motion to its endpoint.
+Native command 0 8192 INDEX DX DY RATE starts the platform path
+without advancing the clock. The existing top-support and rider
+carry mechanics use the translated platform position; respawn
+clears path activation. Side and crush collisions for these solid
+platforms, actual wheel charge/spin behavior, offscreen reset and
+object duplication across the vertical seam remain approximate
+or unimplemented.
+
+Load and draw all 16 Koma placements (6/10) with their original
+sprite resources; no Koma riding or earthquake logic yet.
+Local targeted tests passed for all wheel tags, 37 endpoints,
+reset, activation isolation and drawing on the owned archive,
+using the research archive reader and reconstructed SpriteFile.
+The new native protocol test is syntax checked locally; the
+full native compilation and synthetic rider test are delegated
+to the existing branch CI. No complete MGZ gameplay replay is
+claimed. No original assets are committed.
+
+```sh
+python3 test_mgz_wheels.py /path/to/Sonic3ku.rsdk
+python3 run_regressions.py --suite synthetic
+```

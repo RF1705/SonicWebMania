@@ -172,6 +172,11 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def start_platform_path(self,index,dx,dy,speed):
+        self.proc.stdin.write(f'0 8192 {index} {dx:.17g} {dy:.17g} {speed:.17g}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def configure_vertical_wrap(self,buffer):
         self.proc.stdin.write(f'0 4096 {buffer}\n')
         self.proc.stdin.flush()

@@ -44,6 +44,7 @@ def main(pack, suite, compiler, route):
         test('screw_mobile', pack)
         test('hcz_clear', pack)
         test('mgz_wrap', pack)
+        test('mgz_wheels', pack)
         return
     with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
         build = Path(tmp)
@@ -67,6 +68,7 @@ def main(pack, suite, compiler, route):
         test('current_native', probe)
         test('moving_wall_native', probe)
         test('vertical_wrap_native', probe)
+        test('wheel_native', probe)
         if suite == 'synthetic':
             return
         fixture = build / 'aiz1.geo'
@@ -77,7 +79,7 @@ def main(pack, suite, compiler, route):
         test('current_geometry', build / 'test_current_transport', pack)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
         test('hydrocity', pack, '--geometry-probe', build / 'geometry_probe')
-        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'stage_palette', 'hcz_current', 'hcz_enemies', 'hcz_extra_enemies', 'bigshaker', 'hcz_stage', 'hcz2_hazards', 'screw_mobile', 'hcz_clear', 'mgz_wrap', 'animated_tiles'):
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'stage_palette', 'hcz_current', 'hcz_enemies', 'hcz_extra_enemies', 'bigshaker', 'hcz_stage', 'hcz2_hazards', 'screw_mobile', 'hcz_clear', 'mgz_wrap', 'mgz_wheels', 'animated_tiles'):
             test(name, pack)
         for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
             test(name, probe, pack)

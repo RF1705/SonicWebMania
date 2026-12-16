@@ -15,9 +15,22 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double fallRate=0, fallDistance=0;
     unsigned fallStart=0;
     bool enabled=true;
+    double pathDx=0,pathDy=0,pathRate=0;
+    unsigned pathStart=0;
+    bool pathActive=false;
+    double pathProgress(unsigned clock) const {
+        if(!pathActive || clock<=pathStart)return 0;
+        return std::min(1.0,double(clock-pathStart)*pathRate/std::max(std::abs(pathDx),std::abs(pathDy)));
+    }
+    void startPath(double dx,double dy,double rate,unsigned clock) {
+        const double distance=std::max(std::abs(dx),std::abs(dy));
+        if(!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(rate)||distance<=0||distance>1024||rate<=0||rate>8||ax||ay||fallRate||pathActive)
+            throw std::runtime_error("invalid platform path");
+        pathDx=dx;pathDy=dy;pathRate=rate;pathStart=clock;pathActive=true;
+    }
     double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
-    double px(unsigned clock) const {return x+ax*wave(clock);}
-    double py(unsigned clock) const {return y+ay*wave(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
+    double px(unsigned clock) const {return x+ax*wave(clock)+pathDx*pathProgress(clock);}
+    double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip,velocity=0; };
@@ -185,7 +198,7 @@ struct Player {
     void respawn() {
         g.movingOffset=0;
         leaveCylinder();
-        for(auto &p:platforms) p.fallStart=0;
+        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;}
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
@@ -509,8 +522,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==8192) {
+                    unsigned index;double dx,dy,rate;
+                    if(!(std::cin>>index>>dx>>dy>>rate) || index>=p.platforms.size())
+                        throw std::runtime_error("invalid platform path command");
+                    p.platforms[index].startPath(dx,dy,rate,p.clock);
+                    report();continue;
+                }
                 if(jump==4096) {
                     int buffer;
                     if(!(std::cin>>buffer)) throw std::runtime_error("invalid vertical seam command");
