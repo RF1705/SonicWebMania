@@ -10,6 +10,7 @@ from mgz_wrap import VerticalSeam
 from mgz_wheels import DashWheels
 from mgz_quake import Quake
 from mgz_events import Events
+from mgz_enemies import Enemies
 
 
 class MarbleGarden(HydroStage):
@@ -19,6 +20,7 @@ class MarbleGarden(HydroStage):
         self.seam=VerticalSeam.load(pack,self.layers) if scene_id=='1' else None
         if self.seam:self.layers=self.seam.apply(self.layers)
         self.wheels=DashWheels(pack,scene_id)
+        self.enemies=Enemies.from_pack(pack,scene_id)
         self.quake=Quake()
         self.events=events if events is not None else Events()
         self.clock=0
@@ -45,7 +47,7 @@ class MarbleGarden(HydroStage):
         springs=directory/('mgz'+self.scene_id+'-springs')
         platforms=directory/('mgz'+self.scene_id+'-platforms')
         springs.write_text('');self.wheels.write_fixture(platforms)
-        self.wheels.reset()
+        self.wheels.reset();self.enemies.reset()
         self.quake.reset();self.events.reset();self.clock=0
         self.descent=self.descent_target=0
         native=Native(probe,fixture,plane,springs,platforms)
@@ -59,8 +61,17 @@ class MarbleGarden(HydroStage):
 
     def tick_native(self,native,direction=0,jump=False,down=False):
         if self.game.lives<=0:return
+        self.game.tick()
+        action=self.game.pending;self.game.pending=0
+        if action==4:
+            native.tick(0,action=4)
+            self.reset_after_death(count_life=False)
+            return
         mounted=self.wheels.koma_rider is not None
-        if mounted:native.tick_koma(direction,jump)
+        if action==8:
+            self.wheels.koma_rider=None;self.wheels.koma_release=self.clock+20
+            native.tick(self.game.knock,action=8)
+        elif mounted:native.tick_koma(direction,jump)
         else:native.tick(direction,jump,down)
         self.clock=native.clock
         if native.fallen:
@@ -81,9 +92,12 @@ class MarbleGarden(HydroStage):
             p=self.wheels.paths[index]
             native.start_platform_path(index,p.end[0]-p.start[0],p.end[1]-p.start[1],p.speed)
 
-    def reset_after_death(self):
-        self.game.die();self.game.pending=0
-        self.wheels.reset();self.quake.reset();self.events.reset()
+        self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],native.rolling,self.game)
+
+    def reset_after_death(self,count_life=True):
+        if count_life:self.game.die()
+        self.game.pending=0
+        self.wheels.reset();self.enemies.reset();self.quake.reset();self.events.reset()
         self.descent=self.descent_target=0
 
     def trigger_quake(self,duration=60,amplitude=4):
@@ -97,9 +111,10 @@ class MarbleGarden(HydroStage):
         for name in self.behind:
             self.draw_layer(image,name,cx,cy-self.descent if name in ('Move Low','Move') else cy,None)
         self.wheels.draw(image,cx,cy)
+        self.enemies.draw(image,cx,cy,self.game)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         d=ImageDraw.Draw(image)
-        d.text((5,5),f'MARBLE GARDEN {self.scene_id} | terrain preview',fill='white',stroke_width=1,stroke_fill='black')
+        d.text((5,5),f'MARBLE GARDEN {self.scene_id} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
