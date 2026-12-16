@@ -4,6 +4,7 @@ from PIL import Image,ImageDraw
 from hcz_stage import HydroStage
 from objects import GameState
 from cnz_barrels import Barrels
+from cnz_bounce import BounceObjects
 from sprite_animation import SpriteFile,SonicAnimator
 
 
