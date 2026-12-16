@@ -11,6 +11,7 @@ from sprite_animation import SpriteFile, SonicAnimator
 from objects import GameState
 from water import WaterState
 from stage_palette import TerrainPalette
+from hcz_current import Currents, IntroFlood
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -77,6 +78,8 @@ class Hydrocity:
         self.game=GameState()
         self.water=WaterState(pack,self.entities["Water"])
         self.terrain_palette=TerrainPalette(pack,self.FOLDER)
+        self.currents=Currents(pack)
+        self.intro_flood=IntroFlood()
 
     def fixture(self,path):
         a,b=self.layers['FG Low'],self.layers['FG High']
@@ -93,16 +96,19 @@ class Hydrocity:
         geometry,springs,platforms,switches=self.native_fixtures(directory)
         return Native(probe,geometry,plane,springs,platforms,switches)
 
+    def reset_currents(self):
+        self.currents.reset();self.intro_flood.reset()
+
     def tick_native(self,native,direction=0,jump=False,down=False):
         if self.game.lives<=0:return
         if self.game.pending==4:
             native.tick(0,action=4)
-            self.game.pending=0;self.water.reset()
+            self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings
             return
         native.tick(direction,jump,down,boosted=bool(self.game.speed))
         if native.fallen:
-            self.game.die();self.game.pending=0;self.water.reset()
+            self.game.die();self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings
             return
         x,y,grounded=native.state
@@ -124,6 +130,9 @@ class Hydrocity:
         self.game.tick()
         self.rings.tick(x,y);self.game.collect(len(self.rings.collected))
         self.water.tick(x,y,self.game);self.rings_count=self.game.rings
+        if self.game.pending!=4:
+            self.currents.observe_button(x,y)
+            self.intro_flood.tick(1 in self.currents.active_tags)
         self.sonic.tick(vx,grounded,direction)
 
     def render(self,x,y):
@@ -138,6 +147,7 @@ class Hydrocity:
                 for col in range(ox//16,(ox+self.W+15)//16):
                     if not bg and not 0<=col<w:continue
                     t,=struct.unpack_from('<H',raw,2*(row*w+col%w))
+                    if name=='FG Low':t=self.intro_flood.tile(t,col,row)
                     if t!=65535:
                         dx,dy=col*16-ox,row*16-oy
                         tile=self.terrain_palette.compose(self.tile(t),t,mask,dx,dy)

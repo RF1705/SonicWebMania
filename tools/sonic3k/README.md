@@ -1113,3 +1113,38 @@ been executed with the full preview checkout, which is still
 unavailable locally due to GitHub DNS restrictions. No new native
 movement or full regression result is claimed. No original assets
 are committed.
+
+
+## Hydrocity current data and experimental entrance flood sweep
+
+Read 16 Current placements and both Button placements from the
+original HCZ1 scene, plus HCZIntroTunnel slot 638 at (-32,220).
+Origins serializes an explicit two-component fixed-point strengthEX
+vector. Preserve these values, rectangular regions, tags and filter
+fields. The preview selector supports both planes, tag gating and
+simplified perpendicular steering. Three currents use tag 1, eight
+tag 10 and five tag 20. The entrance button at (992,1464) activates
+tag 1 through an approximate contact box. Tags 10/20 are not yet
+linked to their original events.
+
+The experimental IntroFlood sweep runs from X=1048 at eight pixels
+per frame through X=2432, processing 87 tile columns over 174 ticks.
+Its tile transform is based on the investigated intro callback, with
+FG Low chosen as a preview layer. The local test confirms 403
+foreground substitutions, preserving flags, and reset. Most replaced
+tiles are visually identical under the current bank-1 palette, so a
+visible original flood effect is not established.
+
+```sh
+python3 test_hcz_current.py /path/to/Sonic3ku.rsdk
+```
+
+The targeted test passed locally against the original pack for all
+16 vectors, tags, both planes, steering, the entrance button and
+all 403 tile changes. The Hydrocity observe/render hooks and reset
+hooks have been added to the branch, but the complete preview
+checkout remains unavailable locally. Native current transport,
+the correct runtime layer/collision updates, scripted camera and
+entrance sequence, and the later trigger linkage remain pending.
+No full native replay or new route distance is claimed. No original
+assets are committed.
