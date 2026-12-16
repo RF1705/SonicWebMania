@@ -985,3 +985,41 @@ Both arenas release their six segments at frames 155, 163, 171, 179,
 187 and 195 with isolated test player coordinates. All assertions
 passed locally. This is a boss/bridge state integration test, not a
 native gameplay replay.
+
+
+## Hydrocity Act 1 geometry and regular scene progression
+
+Read the regular-stage order directly from the local GameConfig:
+AIZ1 -> AIZ2 -> HCZ1 -> HCZ2. Boss Attack scenes are not accepted
+as regular progression. Hydrocity's original scene has 896x192
+foreground tiles (14336x3072 pixels), four layers, 845 entity
+placements and a player at (642,23). Reuse the fixed-ring and
+plane-switch readers for all 440 ordinary rings and 54 switches.
+Render the original indexed tile atlas, foreground, background,
+Platform layer and player/ring sprites. Export the two foreground
+layers and collision masks unchanged for the existing C++ geometry
+probe. Spring/platform fixtures are empty pending their HCZ-specific
+behavior. Special tile substitutions and water palettes are not
+implemented.
+
+```sh
+python3 hydrocity.py /path/to/Sonic3ku.rsdk --fixture /tmp/hcz1.geo
+c++ -std=c++17 -Wall -Wextra -Werror -O2 geometry_probe.cpp -o /tmp/geometry_probe
+python3 test_hydrocity.py /path/to/Sonic3ku.rsdk --geometry-probe /tmp/geometry_probe
+```
+
+The original geometry.hpp and geometry_probe.cpp were restored and
+their Git blob hashes verified. The native floor query finds the first
+floor at Y=1568 on both planes, 1545 pixels below the original spawn.
+Scene order, fixture bytes, original placement counts, tile flips,
+targeted ring collection, stage isolation and rendering passed.
+The prior Meramora, shared object, extra spikes, FlameMobile and boss
+bridge tests, and standalone C++ platform enable test also passed.
+
+This is a standalone geometry/ring preview with a switch fixture,
+not a playable full Hydrocity scene. The full movement probe remains
+unavailable locally; the new regression-runner entries have not been
+run as a complete suite. The original Angel Island exit, Knuckles
+sequence, actual scene handoff, water physics, intro tunnel, special
+tiles, other HCZ objects and BigShaker are not implemented. No original
+game assets or screenshots are committed.
