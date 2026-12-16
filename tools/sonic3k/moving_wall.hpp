@@ -34,4 +34,42 @@ bool advance(Player &p,int offset) {
     }
     return false;
 }
+
+// Experimental descending terrain. Use the same integer displacement for
+// floor and wall masks; advance no more than two pixels per game tick.
+template<class Player>
+bool descend(Player &p,int offset) {
+    auto &g=p.g;
+    if(g.moving.empty() || g.movingOffset!=0 || offset<g.movingOffsetY ||
+       offset>1536 || offset-g.movingOffsetY>2)
+        throw std::runtime_error("invalid vertical moving layer offset");
+    const int delta=offset-g.movingOffsetY;
+    if(!delta)return true;
+    const int x=int(std::floor(p.x)), y=int(std::lround(p.y));
+    auto floor=g.surface(g.movingTile(x,y),p.plane,unsigned(x)%16);
+    const bool carry=p.grounded && p.riding<0 && floor &&
+        *floor==(y-g.movingOffsetY)%16;
+    auto overlaps=[&](int py,bool moving) {
+        for(int dx=-7;dx<=7;++dx) for(int dy=1;dy<=23;++dy)
+            if(moving?g.movingWallSolid(x+dx,py-dy,p.plane):
+                      g.staticWallSolid(x+dx,py-dy,p.plane))return true;
+        return false;
+    };
+    const bool wasInside=overlaps(y,true);
+    g.movingOffsetY=offset;
+    if(carry) {
+        auto support=g.floorBetween(x,y,y+delta,p.plane);
+        if(support && !overlaps(*support,false) && !overlaps(*support,true)) {
+            p.y=*support;
+            return true;
+        }
+    }
+    if(!overlaps(y,true))return true;
+    if(wasInside)return false;
+    for(int step=1;step<=delta;++step) {
+        if(g.floorBetween(x,y,y+step-1,p.plane) || overlaps(y+step,false))return false;
+        if(!overlaps(y+step,true)) {p.y+=step;return true;}
+    }
+    return false;
+}
 }
