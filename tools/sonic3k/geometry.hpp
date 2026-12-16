@@ -15,10 +15,10 @@ struct Geometry {
     std::array<uint8_t, 2*1024*38> masks{};
     std::array<std::vector<uint16_t>, 3> layers;
     std::vector<uint16_t> moving;
-    int movingOffset=0;
+    int movingOffset=0, movingOffsetY=0;
 
     uint16_t movingTile(int x,int y) const {
-        x-=movingOffset;
+        x-=movingOffset;y-=movingOffsetY;
         if(moving.empty() || x<0 || y<0 || x>=int(w*16) || y>=int(h*16)) return 0xffff;
         return moving[size_t(y/16)*w+unsigned(x)/16];
     }
@@ -31,7 +31,7 @@ struct Geometry {
                 throw std::runtime_error("invalid moving layer tile");
             tiles[size_t(row)*w+col]=static_cast<uint16_t>(tile);
         }
-        moving=std::move(tiles);movingOffset=0;
+        moving=std::move(tiles);movingOffset=movingOffsetY=0;
     }
 
     static unsigned read(std::istream &in, unsigned bytes) {
@@ -91,8 +91,8 @@ struct Geometry {
         return false;
     }
     bool movingWallSolid(int x,int y,unsigned plane) const {
-        if(plane>1 || x<movingOffset || y<0) return false;
-        return tileWallSolid(movingTile(x,y),unsigned(x-movingOffset)%16,unsigned(y)%16,plane);
+        if(plane>1 || x<movingOffset || y<movingOffsetY) return false;
+        return tileWallSolid(movingTile(x,y),unsigned(x-movingOffset)%16,unsigned(y-movingOffsetY)%16,plane);
     }
     bool wallSolid(int x,int y,unsigned plane) const {
         return staticWallSolid(x,y,plane) || movingWallSolid(x,y,plane);
@@ -104,7 +104,7 @@ struct Geometry {
             uint16_t tile=i<layers.size()?layers[i][size_t(y/16)*w+unsigned(x)/16]:movingTile(x,y);
             unsigned col=i<layers.size()?unsigned(x)%16:unsigned(x-movingOffset)%16;
             auto f=surface(tile,plane,col);
-            if (!f || *f!=y%16) continue;
+            if (!f || *f!=(i<layers.size()?y%16:(y-movingOffsetY)%16)) continue;
             const auto *m=&masks[(plane*1024+(tile&1023))*38];
             int a=(tile&0x800)?128-int(m[36]):int(m[33]);
             if(tile&0x400) a=-a;
@@ -121,6 +121,19 @@ struct Geometry {
             return std::nullopt;
         y=std::max(y,0);
         end=std::min(end,int(h*16)-1);
+        if(y>end)return std::nullopt;
+        std::optional<int> movingBest;
+        if(!moving.empty() && end>=movingOffsetY && y<movingOffsetY+int(h*16)) {
+            int first=std::max(0,y-movingOffsetY)/16;
+            int last=std::min(int(h*16)-1,end-movingOffsetY)/16;
+            for(int row=first;row<=last;++row) {
+                auto f=surface(movingTile(x,row*16+movingOffsetY),plane,unsigned(x-movingOffset)%16);
+                if(f) {
+                    int candidate=row*16+movingOffsetY+*f;
+                    if(candidate>=y && candidate<=end) {movingBest=candidate;break;}
+                }
+            }
+        }
         for (int row=y/16; row<=end/16; ++row) {
             std::optional<int> best;
             for (auto &layer: layers) {
@@ -130,14 +143,9 @@ struct Geometry {
                     if (candidate>=y && candidate<=end && (!best || candidate<*best)) best=candidate;
                 }
             }
-            auto movingFloor=surface(movingTile(x,row*16),plane,unsigned(x-movingOffset)%16);
-            if(movingFloor) {
-                int candidate=row*16+*movingFloor;
-                if(candidate>=y && candidate<=end && (!best || candidate<*best)) best=candidate;
-            }
-            if (best) return best;
+            if (best) return movingBest?std::min(*best,*movingBest):*best;
         }
-        return std::nullopt;
+        return movingBest;
     }
 };
 
