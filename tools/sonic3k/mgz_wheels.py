@@ -80,7 +80,23 @@ class DashWheels:
         if {p.tag for p in self.paths}!=tags:raise ValueError('Unlinked wheel')
         self.reset()
 
-    def reset(self):self.started={};self.clock=0
+    def reset(self):self.started={};self.clock=0;self.koma_spin={}
+
+    def observe_koma(self,x,y,rolling,clock):
+        """Approximate spin preview when a rolling player contacts a top.
+
+        This is visual state only; it does not attach or move the player.
+        """
+        self.clock=clock
+        for slot,kx,ky,kind,direction in self.koma:
+            if rolling and abs(x-kx)<24 and ky-24<y<ky+16:
+                self.koma_spin.setdefault(slot,clock)
+        self.koma_spin={slot:start for slot,start in self.koma_spin.items() if clock-start<60}
+
+    def koma_frame(self,slot):
+        frames=self.tops.animations['Top'].frames
+        if slot not in self.koma_spin:return 0
+        return ((self.clock-self.koma_spin[slot])//3)%len(frames)
 
     def observe(self,x,y,rolling,clock):
         self.clock=clock;activated=[]
@@ -109,7 +125,7 @@ class DashWheels:
             for i in range(3):
                 a=angle+i*math.tau/3
                 draw(self.sprites,'Knob',1,x+20*math.cos(a),y+20*math.sin(a))
-        # Static Koma resource preview only; riding physics is not implemented.
+        # Contact-driven spin preview; riding physics is not implemented.
         for slot,x,y,kind,direction in self.koma:
             draw(self.tops,'Pedestal',0,x,y)
-            draw(self.tops,'Top',0,x,y)
+            draw(self.tops,'Top',self.koma_frame(slot),x,y)
