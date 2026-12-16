@@ -27,7 +27,14 @@ def main(pack):
             assert all(w.position(p)==(p.end if i in expected else p.start) for i,p in enumerate(w.paths))
             w.reset();assert all(w.position(p)==p.start for p in w.paths)
             im=Image.new('RGBA',(320,240));w.draw(im,int(x)-160,int(y)-120);assert im.getbbox()
-        for _,x,y,kind,direction in w.koma:
+        for slot,x,y,kind,direction in w.koma:
+            w.reset();w.observe_koma(x,y,False,10);assert slot not in w.koma_spin
+            w.observe_koma(x,y,True,11);assert w.koma_spin[slot]==11
+            w.observe_koma(x,y,False,14)
+            assert w.koma_frame(slot)==1%len(w.tops.animations['Top'].frames)
+            w.observe_koma(x,y,False,71);assert slot not in w.koma_spin
+            assert w.koma_frame(slot)==0
+            w.observe_koma(x,y,True,72);w.reset();assert not w.koma_spin
             im=Image.new('RGBA',(96,96));w.draw(im,int(x)-48,int(y)-48);assert im.getbbox()
         print(f'MGZ{act}: {counts[0]} wheels, {counts[1]} linked paths, {counts[2]} Koma resources; activation isolation, endpoints, reset, rendering OK')
 
