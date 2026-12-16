@@ -41,6 +41,16 @@ def main(probe):
                         state=cmd('0 0')
                         if state[4]:break
                     assert state[1]==120 and state[10]==0
+                    for offset in (-4,-8,-12,-8,-4,0,4,8):
+                        before=state
+                        assert cmd(f'0 65536 0 {offset}')==before
+                        state=cmd('0 0')
+                        assert state[1]==120+offset and state[4] and state[10]==0
+                    reset=cmd('0 4');assert reset[:5]==[96,70,0,0,0]
+                    for _ in range(60):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[1]==120 and state[10]==0
                     print(f'Plane {plane}: path activation, rider carry, endpoint and reset OK')
                 finally:proc.stdin.close()
 
