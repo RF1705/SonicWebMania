@@ -1,0 +1,39 @@
+"""Initial Carnival Night terrain preview, using only local game resources."""
+from pathlib import Path
+from PIL import Image,ImageDraw
+from hcz_stage import HydroStage
+from objects import GameState
+from sprite_animation import SpriteFile,SonicAnimator
+
+
+class CarnivalNight(HydroStage):
+    def __init__(self,pack,folder,scene_id):
+        super().__init__(pack,folder,scene_id)
+        self.game=GameState()
+        self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
+        self.angle=0;self.boss=None
+
+    def start_native(self,probe,directory,plane=0):
+        from viewer import Native
+        fixture=Path(directory)/'cnz.geo'
+        self.fixture(fixture)
+        return Native(probe,fixture,plane)
+
+    def tick_native(self,native,direction=0,jump=False,down=False):
+        if self.game.lives<=0:return
+        self.game.tick()
+        native.tick(direction,jump,down)
+        if native.fallen:
+            self.game.die();self.game.pending=0
+        self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+        self.angle=native.angle if native.state[2] else 0
+
+    def render(self,x,y):
+        cx,cy=self.camera(x,y)
+        image=Image.new('RGBA',(self.W,self.H),(32,24,64,255))
+        for name in self.behind:self.draw_layer(image,name,cx,cy,None)
+        self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
+        for name in self.front:self.draw_layer(image,name,cx,cy,None)
+        d=ImageDraw.Draw(image)
+        d.text((5,5),f'CARNIVAL NIGHT | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        return image.convert('RGB')
