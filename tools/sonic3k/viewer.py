@@ -178,6 +178,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def schedule_platform_y(self,index,offset):
+        self.proc.stdin.write(f'0 65536 {index} {offset:.17g}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def start_platform_path(self,index,dx,dy,speed):
         self.proc.stdin.write(f'0 8192 {index} {dx:.17g} {dy:.17g} {speed:.17g}\n')
         self.proc.stdin.flush()
