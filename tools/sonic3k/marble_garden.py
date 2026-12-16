@@ -12,12 +12,15 @@ from mgz_quake import Quake
 from mgz_events import Events
 from mgz_enemies import Enemies
 from mgz_tunnelbot import Tunnelbot
+from sprite_animation import SpriteFile,SonicAnimator
 
 
 class MarbleGarden(HydroStage):
     def __init__(self,pack,scene_id='1',events=None):
         super().__init__(pack,'3K_MGZ',scene_id)
         self.game=GameState()
+        self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
+        self.player_angle=0
         self.seam=VerticalSeam.load(pack,self.layers) if scene_id=='1' else None
         if self.seam:self.layers=self.seam.apply(self.layers)
         self.wheels=DashWheels(pack,scene_id)
@@ -95,6 +98,8 @@ class MarbleGarden(HydroStage):
             p=self.wheels.paths[index]
             native.start_platform_path(index,p.end[0]-p.start[0],p.end[1]-p.start[1],p.speed)
 
+        self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+        self.player_angle=native.angle if native.state[2] else 0
         attacking=native.rolling or not native.state[2]
         self.enemies.tick(*native.state[:2],attacking,native.rolling,self.game)
         if self.boss:
@@ -121,6 +126,8 @@ class MarbleGarden(HydroStage):
         self.wheels.draw(image,cx,cy)
         self.enemies.draw(image,cx,cy,self.game)
         if self.boss:self.boss.draw(image,cx,cy)
+        if not self.game.immunity or self.game.immunity//4%2==0:
+            self.sonic.draw(image,round(x)-cx,round(y)-cy,self.player_angle)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         d=ImageDraw.Draw(image)
         d.text((5,5),f'MARBLE GARDEN {self.scene_id} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
@@ -133,9 +140,21 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--probe',type=Path,help='Run the interactive native preview')
     p.add_argument('--fixture',type=Path);p.add_argument('--screenshot',type=Path)
     a=p.parse_args();s=MarbleGarden(Pack(a.pack),a.act,Events.load(a.events,a.act) if a.events else None)
     if a.quake_preview:s.trigger_quake()
     if a.fixture:s.fixture(a.fixture)
     if a.screenshot:s.render(*(v/65536 for v in s.spawn)).resize((848,480),Image.Resampling.NEAREST).save(a.screenshot)
+    if a.probe:
+        import tempfile
+        from viewer import interactive
+        from mgz_transition import Transition
+        from hcz_stage import next_regular_scene
+        with tempfile.TemporaryDirectory() as tmp:
+            native=s.start_native(a.probe,Path(tmp))
+            target_events=Events.load(a.events,'2') if a.events else None
+            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events)
+            try:interactive(s,native,transition)
+            finally:transition.close()
     print(f'{s.width}x{s.height}; {s.entity_count} placements; spawn {tuple(v/65536 for v in s.spawn)}')
