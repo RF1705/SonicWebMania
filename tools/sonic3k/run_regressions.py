@@ -26,6 +26,7 @@ def main(pack, suite, compiler, route):
         if pack is None or not pack.is_file():
             raise ValueError('Provide the path to your local Sonic3ku.rsdk')
         pack = pack.resolve()
+    test('mgz_quake')
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
