@@ -1,5 +1,6 @@
 """Shared local stage geometry for Hydrocity and Marble Garden previews."""
 import io
+import re
 import struct
 from PIL import Image
 from export_aiz import Reader, md5, words
@@ -30,7 +31,8 @@ class HydroStage:
     W,H=424,240
 
     def __init__(self,pack,folder='3K_HCZ1',scene_id='1'):
-        if (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
+        carnival=bool(re.fullmatch(r'3K_CNZ(?:[12])?',folder)) and scene_id in ('1','2')
+        if not carnival and (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
             raise ValueError('Unsupported stage preview')
         self.pack=pack;self.FOLDER=folder;self.scene_id=scene_id
         self.layers={};self.entities={}
@@ -65,6 +67,12 @@ class HydroStage:
             if atlas.mode!='P' or atlas.size!=(16,16384):raise ValueError('Invalid indexed atlas')
             self.atlas=atlas.convert('RGBA');self.atlas.putalpha(atlas.point([0]+[255]*255,mode='L'))
         self.cache={}
+        if carnival:
+            self.terrain_palette=None
+            self.backgrounds=tuple(name for name in self.layers if name.startswith('BG') or name=='Background')
+            self.behind=self.backgrounds+('FG Low',)+tuple(name for name in ('Platform','Move Low','Move') if name in self.layers)
+            self.front=tuple(name for name in ('FG High','FG Supa High') if name in self.layers)
+            return
         if folder=='3K_MGZ':
             self.terrain_palette=None
             self.backgrounds=('BG Front',)
