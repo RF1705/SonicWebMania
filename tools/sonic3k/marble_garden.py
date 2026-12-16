@@ -11,6 +11,7 @@ from mgz_wheels import DashWheels
 from mgz_quake import Quake
 from mgz_events import Events
 from mgz_enemies import Enemies
+from mgz_tunnelbot import Tunnelbot
 
 
 class MarbleGarden(HydroStage):
@@ -21,6 +22,7 @@ class MarbleGarden(HydroStage):
         if self.seam:self.layers=self.seam.apply(self.layers)
         self.wheels=DashWheels(pack,scene_id)
         self.enemies=Enemies.from_pack(pack,scene_id)
+        self.boss=Tunnelbot.from_pack(pack,scene_id)
         self.quake=Quake()
         self.events=events if events is not None else Events()
         self.clock=0
@@ -48,6 +50,7 @@ class MarbleGarden(HydroStage):
         platforms=directory/('mgz'+self.scene_id+'-platforms')
         springs.write_text('');self.wheels.write_fixture(platforms)
         self.wheels.reset();self.enemies.reset()
+        if self.boss:self.boss.reset()
         self.quake.reset();self.events.reset();self.clock=0
         self.descent=self.descent_target=0
         native=Native(probe,fixture,plane,springs,platforms)
@@ -92,13 +95,18 @@ class MarbleGarden(HydroStage):
             p=self.wheels.paths[index]
             native.start_platform_path(index,p.end[0]-p.start[0],p.end[1]-p.start[1],p.speed)
 
-        self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],native.rolling,self.game)
+        attacking=native.rolling or not native.state[2]
+        self.enemies.tick(*native.state[:2],attacking,native.rolling,self.game)
+        if self.boss:
+            self.boss.tick(*native.state[:2],attacking,self.game)
+            if self.boss.quake:self.trigger_quake(40,5)
 
     def reset_after_death(self,count_life=True):
         if count_life:self.game.die()
         self.game.pending=0
         self.wheels.reset();self.enemies.reset();self.quake.reset();self.events.reset()
         self.descent=self.descent_target=0
+        if self.boss and not self.boss.defeated:self.boss.reset()
 
     def trigger_quake(self,duration=60,amplitude=4):
         """Explicit preview event hook; original scene triggers are not decoded yet."""
@@ -112,9 +120,12 @@ class MarbleGarden(HydroStage):
             self.draw_layer(image,name,cx,cy-self.descent if name in ('Move Low','Move') else cy,None)
         self.wheels.draw(image,cx,cy)
         self.enemies.draw(image,cx,cy,self.game)
+        if self.boss:self.boss.draw(image,cx,cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         d=ImageDraw.Draw(image)
         d.text((5,5),f'MARBLE GARDEN {self.scene_id} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.boss and self.boss.active and not self.boss.defeated:
+            d.text((5,18),f'TUNNELBOT | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
