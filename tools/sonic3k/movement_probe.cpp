@@ -196,7 +196,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
-        g.movingOffset=0;
+        g.movingOffset=g.movingOffsetY=0;
         leaveCylinder();
         for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;}
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
@@ -522,8 +522,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==32768) {
+                    int offset;
+                    if(!(std::cin>>offset))throw std::runtime_error("invalid vertical moving offset command");
+                    if(!moving_wall::descend(p,offset)) {p.respawn();p.fallen=true;}
+                    report();continue;
+                }
                 if(jump==16384) {
                     int dismount;
                     if(!(std::cin>>dismount) || (dismount!=0 && dismount!=1))
