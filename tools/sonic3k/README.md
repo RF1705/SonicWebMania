@@ -739,3 +739,24 @@ used in this run. Full boss victory with regular inputs remains untested.
 The original spring, Act 2 object, FireBreath, double-loop and fire
 handoff regression scripts also passed locally. No original assets
 are committed.
+
+
+## Original-spawn FireBreath victory regression
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 movement_probe.cpp -o /tmp/movement_probe
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --victory
+```
+
+The new scripted-input test extends the existing original-spawn route
+through all six hits of the experimental FireBreath encounter. It uses
+ordinary direction and jump commands, retreats during the hit cooldown,
+then approaches again. The test asserts that no rings or lives are lost
+during the remaining five hits, the reward is awarded exactly once and
+projectiles are cleared. Victory occurs 555 frames after the first hit,
+with 32 rings, three lives and 1200 points. A further 1600-frame traversal
+reaches X=6199.98, ending with three rings and three lives. The next
+lower-route obstruction remains unsolved. The existing FireBreath and
+integrated double-loop tests also passed. Boss AI and scene handoff
+remain preview approximations; no runtime movement or boss mechanics
+were changed in this commit. No original assets are committed.
