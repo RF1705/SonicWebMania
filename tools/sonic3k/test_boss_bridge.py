@@ -7,6 +7,7 @@ from PIL import Image
 from export_aiz import Pack
 from flamemobile import FlameMobile
 from boss_bridge import BossBridge
+from objects import GameState
 
 
 def main(pack):
@@ -40,6 +41,19 @@ def main(pack):
         assert b.reset()==list(group) and not b.disabled and not b.starts
         image=Image.new('RGBA',(320,240));b.draw(image,int(x)-50,int(y)-40);assert image.getbbox()
         print(f'Arena {slot}: six original segments, 12-frame delay, 8-frame propagation, falling sprites, arena isolation and reset OK')
+        # Exercise the actual preview projectile scheduler without injecting
+        # shots or igniting the bridge directly. Player positions are test
+        # coordinates, not native movement inputs.
+        flame.reset();b.reset();g=GameState();g.rings=32
+        events=[]
+        for frame in range(1,241):
+            g.tick();flame.tick(x+(160 if frame==1 else 500),y+70,False,g)
+            events.extend((frame,i) for i in b.tick(flame.active,flame.shots))
+            if len(b.disabled)==6:break
+        assert events==[(155+8*j,i) for j,i in enumerate(group)],events
+        assert g.rings==32 and g.lives==3 and flame.hp==8
+        assert not b.disabled&other
+        print(f'Arena {slot}: actual preview fireball scheduler ignites all six segments by frame {frame}')
 
 
 if __name__=='__main__':

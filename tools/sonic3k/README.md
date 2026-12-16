@@ -978,3 +978,10 @@ test_bridge_native.py is syntax checked but awaits a full probe build.
 No normal-input boss victory, original-spawn route extension, exact
 arena water behavior or stage transition is claimed. No original
 game assets are committed.
+
+The bridge test additionally runs the actual FlameMobile preview
+projectile scheduler without manually injecting shots or ignition.
+Both arenas release their six segments at frames 155, 163, 171, 179,
+187 and 195 with isolated test player coordinates. All assertions
+passed locally. This is a boss/bridge state integration test, not a
+native gameplay replay.
