@@ -44,7 +44,7 @@ class HydroStage:
             r.take(r.u16()*6);r.compressed();raw=r.compressed()
             if not w or not h or len(raw)!=w*h*2 or name in self.layers:raise ValueError('Invalid scene layer')
             self.layers[name]=(w,h,factor,raw)
-        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper') for k in (md5(n),words(md5(n)))}
+        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper','Cannon','CNZCannon') for k in (md5(n),words(md5(n)))}
         sizes={0:1,1:2,2:4,3:1,4:2,5:4,6:4,7:4,9:8,10:4,11:4}
         self.entity_count=0
         for _ in range(r.u8()):
