@@ -16,7 +16,7 @@ class Scene:
         self.game=SimpleNamespace(lives=2,rings=12,score=300,pending=0)
         self.ticks=0;self.boss=None
     def start_native(self,*args):return Native()
-    def tick_native(self,*args):self.ticks+=1
+    def tick_native(self,*args,**kwargs):self.ticks+=1
 
 
 class ResultsTests(unittest.TestCase):
