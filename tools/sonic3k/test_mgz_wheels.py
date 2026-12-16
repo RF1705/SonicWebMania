@@ -35,6 +35,12 @@ def main(pack):
             w.observe_koma(x,y,False,71);assert slot not in w.koma_spin
             assert w.koma_frame(slot)==0
             w.observe_koma(x,y,True,72);w.reset();assert not w.koma_spin
+            w.reset();w.update_koma_ride(x,y,False,100);assert w.koma_rider is None
+            w.update_koma_ride(x,y,True,101);assert w.koma_rider==slot
+            w.update_koma_ride(x+5,y,True,102);assert w.koma_positions[slot]==(x+5,y)
+            w.update_koma_ride(x+6,y-2,False,103,True);assert w.koma_rider is None
+            w.update_koma_ride(x+6,y-2,True,104);assert w.koma_rider is None
+            w.reset();assert not w.koma_positions and w.koma_rider is None
             im=Image.new('RGBA',(96,96));w.draw(im,int(x)-48,int(y)-48);assert im.getbbox()
         print(f'MGZ{act}: {counts[0]} wheels, {counts[1]} linked paths, {counts[2]} Koma resources; activation isolation, endpoints, reset, rendering OK')
 
