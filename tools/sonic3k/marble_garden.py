@@ -1,5 +1,6 @@
 """Original Marble Garden geometry preview, not a playable zone yet."""
 import argparse
+import struct
 from pathlib import Path
 from PIL import Image, ImageDraw
 from export_aiz import Pack
@@ -21,6 +22,21 @@ class MarbleGarden(HydroStage):
         self.quake=Quake()
         self.events=events if events is not None else Events()
         self.clock=0
+        self.descent=self.descent_target=0
+        self.moving_tiles={}
+        if any(e.descend_to for e in self.events.regions):
+            if scene_id!='2':raise ValueError('Descent preview is only supported in MGZ2')
+            for name in ('Move Low','Move'):
+                w,h,_,raw=self.layers[name]
+                for i,(tile,) in enumerate(struct.iter_unpack('<H',raw)):
+                    if tile==65535 or not tile&0xf000:continue
+                    key=(i%w,i//w)
+                    if key in self.moving_tiles and self.moving_tiles[key]!=tile:
+                        raise ValueError('Overlapping moving collision tiles require separate masks')
+                    if key[0]*16>=self.width or key[1]*16>=self.height:
+                        raise ValueError('Moving collision tile outside native geometry')
+                    self.moving_tiles[key]=tile
+            if not 0<len(self.moving_tiles)<=4096:raise ValueError('Unsupported moving collision tile count')
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -31,9 +47,11 @@ class MarbleGarden(HydroStage):
         springs.write_text('');self.wheels.write_fixture(platforms)
         self.wheels.reset()
         self.quake.reset();self.events.reset();self.clock=0
+        self.descent=self.descent_target=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:
             if self.seam:native.configure_vertical_wrap(self.seam.buffer)
+            if self.moving_tiles:native.configure_moving_layer(self.moving_tiles)
         except Exception:
             native.close()
             raise
@@ -46,14 +64,27 @@ class MarbleGarden(HydroStage):
         else:native.tick(direction,jump,down)
         self.clock=native.clock
         if native.fallen:
-            self.game.die();self.game.pending=0;self.wheels.reset();self.quake.reset();self.events.reset()
+            self.reset_after_death()
             return
-        self.events.tick(*native.state[:2],self.clock,self.quake)
+        event=self.events.tick(*native.state[:2],self.clock,self.quake)
+        if event is not None:
+            self.descent_target=max(self.descent_target,next(e.descend_to for e in self.events.regions if e.name==event))
+        if self.descent<self.descent_target:
+            self.descent+=1
+            native.set_moving_offset_y(self.descent)
+            if native.fallen:
+                self.reset_after_death()
+                return
         self.wheels.update_koma_ride(*native.state,native.clock,jump)
         self.wheels.observe_koma(*native.state[:2],native.rolling,native.clock)
         for index in self.wheels.observe(*native.state[:2],native.rolling,native.clock):
             p=self.wheels.paths[index]
             native.start_platform_path(index,p.end[0]-p.start[0],p.end[1]-p.start[1],p.speed)
+
+    def reset_after_death(self):
+        self.game.die();self.game.pending=0
+        self.wheels.reset();self.quake.reset();self.events.reset()
+        self.descent=self.descent_target=0
 
     def trigger_quake(self,duration=60,amplitude=4):
         """Explicit preview event hook; original scene triggers are not decoded yet."""
@@ -63,7 +94,8 @@ class MarbleGarden(HydroStage):
         cx,cy=self.camera(x,y)
         cy=max(0,min(max(0,self.height-self.H),cy+self.quake.offset(self.clock)))
         image=Image.new('RGBA',(self.W,self.H),(32,64,96,255))
-        for name in self.behind:self.draw_layer(image,name,cx,cy,None)
+        for name in self.behind:
+            self.draw_layer(image,name,cx,cy-self.descent if name in ('Move Low','Move') else cy,None)
         self.wheels.draw(image,cx,cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         d=ImageDraw.Draw(image)
