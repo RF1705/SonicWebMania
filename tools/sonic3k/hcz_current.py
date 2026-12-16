@@ -3,8 +3,8 @@ import struct
 from export_aiz import Reader, md5, words
 
 
-def scene_rows(pack):
-    r=Reader(pack.read('Data/Stages/3K_HCZ1/Scene1.bin'),b'SCN\0')
+def scene_rows(pack,folder='3K_HCZ1'):
+    r=Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'),b'SCN\0')
     r.take(16);r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8();r.string();r.take(10);r.take(r.u16()*6);r.compressed();r.compressed()
@@ -32,8 +32,8 @@ def field(values,name):return int.from_bytes(raw(values,name),'little')
 
 
 class Currents:
-    def __init__(self,pack):
-        data=scene_rows(pack);self.rows=[];self.buttons=[]
+    def __init__(self,pack,folder='3K_HCZ1'):
+        data=scene_rows(pack,folder);self.rows=[];self.buttons=[]
         self.intro=tuple(row[:3] for row in data['HCZIntroTunnel'])
         for slot,x,y,v in data['Current']:
             if field(v,'filter')!=255:continue

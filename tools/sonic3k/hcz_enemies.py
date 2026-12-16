@@ -5,8 +5,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def load_enemies(pack):
-    r=Reader(pack.read('Data/Stages/3K_HCZ1/Scene1.bin'),b'SCN\0')
+def load_enemies(pack,folder='3K_HCZ1'):
+    r=Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'),b'SCN\0')
     r.take(16);r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8();r.string();r.take(10);r.take(r.u16()*6);r.compressed();r.compressed()
@@ -37,8 +37,8 @@ class HydroEnemies:
     DRAIN_INTERVAL=60
     ESCAPE_REVERSALS=6
 
-    def __init__(self,pack):
-        self.rows=load_enemies(pack)
+    def __init__(self,pack,folder='3K_HCZ1'):
+        self.rows=load_enemies(pack,folder)
         self.sprites={name:SpriteFile(pack,'3K_HCZ/'+name+'.bin') for name in ('Puff','Kapukapu')}
         self.reset()
 

@@ -5,8 +5,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def load_extra(pack):
-    r=Reader(pack.read('Data/Stages/3K_HCZ1/Scene1.bin'),b'SCN\0')
+def load_extra(pack,folder='3K_HCZ1'):
+    r=Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'),b'SCN\0')
     r.take(16);r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8();r.string();r.take(10);r.take(r.u16()*6);r.compressed();r.compressed()
@@ -36,8 +36,8 @@ def load_extra(pack):
 
 
 class HydroExtraEnemies:
-    def __init__(self,pack):
-        self.rows=load_extra(pack)
+    def __init__(self,pack,folder='3K_HCZ1'):
+        self.rows=load_extra(pack,folder)
         self.sprites={n:SpriteFile(pack,'3K_HCZ/'+n+'.bin') for n in ('Bunbun','YadorinJet')}
         self.reset()
 

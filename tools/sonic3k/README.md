@@ -1290,3 +1290,43 @@ water level; it is not a native gameplay screenshot. The new
 Hydrocity hooks and complete movement replay remain untested
 because the full local checkout is unavailable. No original
 assets or executable code are committed.
+
+
+## Shared Hydrocity stage loader and Act 2 preview
+
+HydroStage extracts the common geometry, layer renderer, indexed
+terrain palette and regular scene order from the Act 1 preview.
+HCZ2 has six layers, 1160x192 foreground tiles (18560x3072 pixels),
+814 entities, a spawn at (272,2092), 259 fixed rings, 44 plane switches,
+a global water level of 1696, four water height triggers and one
+bubbler. Both backgrounds, foreground and Move layer are drawn;
+Move is not dynamically transformed or included in the exported
+two-layer collision fixture. The shared enemy/current loaders accept
+a stage folder and decode eleven Puff, eight Kapukapu, sixteen
+YadorinJet and two Current placements in HCZ2. The nineteen Jawzun
+placements and the actual linkage of tag 10 are not implemented.
+
+Hydrocity.next_act() explicitly constructs HCZ2 after BigShaker's
+defeat and explosion finish. This preview policy preserves score
+and lives while resetting rings, powers and stage-local state.
+The original act-clear bonus, camera and scripted movement have
+not been recovered. The caller must explicitly invoke the handoff
+and start a new native probe; no automatic stage switch is claimed.
+The CLI accepts --act 2. Existing water/ring/switch and enemy
+managers are wired for HCZ2; the full scene integration is untested.
+
+```sh
+python3 test_hcz_stage.py /path/to/Sonic3ku.rsdk
+python3 hydrocity.py /path/to/Sonic3ku.rsdk --act 2 --screenshot /tmp/hcz2.png
+```
+
+Local tests using the original pack and reconstructed reader and
+sprite/GameState dependencies verified both layouts, HCZ2 placement
+counts, the new enemy and current loaders, explicit handoff gating
+and state transfer with an isolated factory, the exact geometry
+fixture and underwater terrain rendering. A standalone C++ query
+using geometry.hpp finds the first floor at Y=2112 on both planes.
+The previous HCZ1 enemy and current tests also passed with the
+parameterized loaders. Full Hydrocity and native movement integration
+remain untested due to unavailable complete checkout. No original
+assets or executable code are committed.
