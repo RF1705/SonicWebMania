@@ -9,7 +9,7 @@ from viewer import Native, Scene, advance
 from cylinders import write_cylinders
 
 
-def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False, boss=False, victory=False, platform_route=False):
+def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=False, boss=False, victory=False, platform_route=False, corridor=False):
     scene=Scene(pack)
     with tempfile.TemporaryDirectory() as tmp:
         f,s,p,t,c,w,r,z,l=(Path(tmp)/name for name in ('geo','springs','platforms','switches','collapse','walls','ropes','zips','logs'))
@@ -93,12 +93,14 @@ def main(pack, probe, screenshot=None, extended=False, cylinder=False, fire=Fals
                 assert not transition.scene.game.broken and not transition.scene.game.defeated and not transition.native.checkpoint_saved
                 assert (transition.scene.game.rings,transition.scene.game.lives,transition.scene.game.score)==before
                 if boss:
-                    from boss_route import reach_firebreath, defeat_firebreath, continue_after_firebreath, traverse_platform_passage
+                    from boss_route import reach_firebreath, defeat_firebreath, continue_after_firebreath, traverse_platform_passage, traverse_spring_corridor
                     reach_firebreath(transition.scene,transition.native,None if victory else screenshot)
                     if victory:
                         defeat_firebreath(transition.scene,transition.native,screenshot)
                         if platform_route:
-                            traverse_platform_passage(transition.scene,transition.native,screenshot.with_name("sonic3k-platform-route.png") if screenshot else None)
+                            traverse_platform_passage(transition.scene,transition.native,screenshot.with_name("sonic3k-platform-route.png") if screenshot else None,corridor=corridor)
+                            if corridor:
+                                traverse_spring_corridor(transition.scene,transition.native,screenshot.with_name("sonic3k-spring-corridor.png") if screenshot else None)
                         else:
                             continue_after_firebreath(transition.scene,transition.native,screenshot.with_name("sonic3k-post-firebreath.png") if screenshot else None)
                     return
@@ -135,5 +137,6 @@ if __name__=='__main__':
     p.add_argument('--boss',action='store_true',help='Continue from Act 1 original spawn to first FireBreath hit (implies --fire)')
     p.add_argument('--victory',action='store_true',help='Defeat FireBreath and continue on the lower route (implies --boss)')
     p.add_argument("--platform-route",action="store_true",help="Traverse the lower-route platform passage after victory")
-    a=p.parse_args();victory=a.victory or a.platform_route;boss=a.boss or victory
-    main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire or boss,a.cylinder or a.fire or boss,a.fire or boss,boss,victory,a.platform_route)
+    p.add_argument("--spring-corridor",action="store_true",help="Continue past the horizontal spring and next moving platform")
+    a=p.parse_args();platform_route=a.platform_route or a.spring_corridor;victory=a.victory or platform_route;boss=a.boss or victory
+    main(Pack(a.pack),a.probe.resolve(),a.screenshot,a.extended or a.cylinder or a.fire or boss,a.cylinder or a.fire or boss,a.fire or boss,boss,victory,platform_route,a.spring_corridor)

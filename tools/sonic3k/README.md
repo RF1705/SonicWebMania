@@ -782,3 +782,34 @@ three lives and 1200 points. It stops before the next obstructed
 spring corridor around X=7480. The complete route to FlameMobile is
 not verified; no runtime mechanics were changed in this commit.
 No game assets or screenshots are included.
+
+
+## Act 2 collapsing ledges and spring corridor
+
+Reuse the native collapsing-platform fixture and original Platform-layer
+tiles in AIZ2. Resolve the serialized layer ID against the actual layer
+order (3 in AIZ1, 6 in AIZ2). Support slots 637..660 (24 ledges) with their
+original tile masks and delay/respawn/type fields. Five other AIZ2 ledges
+have an unidentified additional flag and are deliberately excluded.
+Renderer hides removed tiles and draws the existing falling debris.
+Exact Origins behavior remains approximate.
+
+```sh
+python3 test_act2_collapses.py /tmp/movement_probe /path/to/Sonic3ku.rsdk
+python3 test_full_route.py /tmp/movement_probe /path/to/Sonic3ku.rsdk --spring-corridor
+```
+
+The targeted tests verify slots 637, 638 and 653 on plane A, including
+landing, delay, collapse and fall; on plane B the same ledges do not
+trigger, as their original tile flags specify. The earlier AIZ1 collapse
+and synthetic restoration tests, AIZ2 objects, FireBreath and integrated
+double loops also passed.
+
+The original-spawn route still defeats FireBreath without ring/life loss
+during the boss fight. An earlier jump on the lower approach clears
+the horizontal spring corridor. The script reaches X=7604.64 and
+then rides platform 471 to reach X=7950.69, with seven rings, three
+lives and 1200 points. A longer exploratory run lost a life farther
+along the route; FlameMobile has not yet been reached. The route test
+does not assert contact with every added ledge. No native C++ changes
+or original game assets are committed.

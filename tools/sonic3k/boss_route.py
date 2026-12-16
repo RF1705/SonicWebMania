@@ -70,12 +70,14 @@ def continue_after_firebreath(scene, native, screenshot=None):
     print(f'Post-boss traversal: max x={furthest:.2f}, rings={g.rings}, lives={g.lives}, score={g.score}; next obstruction not solved')
 
 
-def traverse_platform_passage(scene, native, screenshot=None):
+def traverse_platform_passage(scene, native, screenshot=None, corridor=False):
     """Climb the original lower-route ledges using platform 465 and two jumps."""
     g,b=scene.game,scene.boss
     assert b.defeated
     before=g.lives;previous=native.state[0];stuck=0;stage=0
     launch=ledge=False
+    jump_start=7220 if corridor else 7400
+    target_x=7600 if corridor else 7470
     for i in range(2200):
         x,y,grounded=native.state
         stuck=stuck+1 if abs(x-previous)<.1 else 0;previous=x
@@ -101,10 +103,27 @@ def traverse_platform_passage(scene, native, screenshot=None):
             elif stage==2:
                 direction=1;jump=grounded
                 if x>6210:stage=3
-        if 7400<x<7460 and grounded:jump=True
+        if jump_start<x<7460 and grounded:jump=True
         scene.tick(native,direction,jump)
         assert g.lives==before and b.defeated and not b.shots
-        if native.state[0]>=7470:break
-    assert launch and ledge and stage==3 and native.state[0]>=7470,(stage,native.state)
+        if native.state[0]>=target_x:break
+    assert launch and ledge and stage==3 and native.state[0]>=target_x,(stage,native.state)
     if screenshot:scene.render(*native.state).resize((848,480)).save(screenshot)
     print(f'Platform 465 -> left ledge -> right wall -> spring corridor: x={native.state[0]:.2f}; frames={i+1}; rings={g.rings}, lives={g.lives}, score={g.score}')
+
+
+def traverse_spring_corridor(scene, native, screenshot=None):
+    """Follow the lower route past the horizontal spring to platform 471."""
+    g,b=scene.game,scene.boss
+    assert b.defeated and native.state[0]>=7600
+    before=g.lives;previous=native.state[0];stuck=0;rode=False
+    for i in range(1000):
+        x,y,grounded=native.state
+        stuck=stuck+1 if abs(x-previous)<.1 else 0;previous=x
+        scene.tick(native,1,grounded and not native.surface_active and (stuck==8 or i%100==50))
+        if native.riding>=0 and scene.platforms.rows[native.riding][0]==471:rode=True
+        assert g.lives==before and b.defeated and not b.shots
+        if native.state[0]>=7950:break
+    assert rode and native.state[0]>=7950,(rode,native.state)
+    if screenshot:scene.render(*native.state).resize((848,480)).save(screenshot)
+    print(f'Spring corridor -> platform 471 -> next ledge: x={native.state[0]:.2f}; frames={i+1}; rings={g.rings}, lives={g.lives}, score={g.score}')

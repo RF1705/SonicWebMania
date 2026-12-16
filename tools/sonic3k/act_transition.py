@@ -12,6 +12,7 @@ from rings import RingState
 from springs import Springs
 from checkpoints import Checkpoints
 from platforms import Platforms
+from collapses import Collapses
 from plane_switches import write_switches
 from firebreath import FireBreath
 from animated_tiles import AnimatedTiles
@@ -65,6 +66,7 @@ class Act2Geometry:
         self.rings=RingState(pack,folder)
         self.springs=Springs(pack,folder)
         self.platforms=Platforms(pack,folder)
+        self.collapses=Collapses(pack,folder)
         self.checkpoints=Checkpoints(pack,folder)
         self.objects=Objects(pack,folder)
         self.objects.game=game
@@ -85,7 +87,9 @@ class Act2Geometry:
         f,s,p,t=(Path(directory)/name for name in ("aiz2.geo","aiz2-springs","aiz2-platforms","aiz2-switches"))
         self.fixture(f,x,y)
         self.springs.write(s);self.platforms.write(p);write_switches(self.pack,t,"3K_AIZ2")
-        return Native(probe,f,plane,s,p,t,surface=True)
+        c=Path(directory)/"aiz2-collapses"
+        self.collapses.write(c)
+        return Native(probe,f,plane,s,p,t,surface=True,collapses=c)
 
     def tick(self,native,direction,jump=False,down=False):
         if self.game.lives<=0:return
@@ -101,6 +105,7 @@ class Act2Geometry:
         self.bounce=0
         native.tick(direction,jump,down,action=action,boosted=bool(g.speed))
         self.animated.clock=native.clock
+        if native.collapse_ages:self.collapses.ages=native.collapse_ages
         self.platforms.clock=native.clock
         self.springs.tick(native.fired)
         if native.fallen:
@@ -129,9 +134,11 @@ class Act2Geometry:
                 for col in range(ox//16,(ox+W+15)//16):
                     if name!='Background' and not 0<=col<w:continue
                     t=tiles[row*w+col%w]
+                    if name=="Platform" and self.collapses.elapsed(col,row)>=0:continue
                     if t!=65535:image.alpha_composite(self.tile(t),(col*16-ox,row*16-oy))
         for name in ('Background','FG Low','Platform'):layer(name)
         self.platforms.draw(image,cx,cy)
+        self.collapses.draw_debris(image,cx,cy,self.tile)
         self.checkpoints.draw(image,cx,cy)
         self.rings.draw(image,cx,cy)
         self.springs.draw(image,cx,cy)
