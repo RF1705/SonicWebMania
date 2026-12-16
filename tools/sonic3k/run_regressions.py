@@ -30,6 +30,7 @@ def main(pack, suite, compiler, route):
         test('meramora', pack)
         test('object_integration', pack)
         test('extra_spikes', pack)
+        test('flamemobile', pack)
         return
     with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
         build = Path(tmp)
@@ -45,7 +46,7 @@ def main(pack, suite, compiler, route):
         run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
         test('movement_probe', probe, fixture)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
-        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'animated_tiles'):
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'animated_tiles'):
             test(name, pack)
         for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
             test(name, probe, pack)

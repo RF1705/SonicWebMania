@@ -898,3 +898,41 @@ The complete native source checkout is still unavailable locally due to
 network restrictions. The original-spawn traversal has not been rerun
 with the added hazards; no new traversal distance is claimed. No original
 game assets are committed.
+
+
+## Experimental FlameMobile encounter
+
+Read the two original FlameMobile placements (slots 1094 at 19072,448
+and 1115 at 16640,1600), the 12 BossBridge placements and their
+serialized variant byte, and the 76 original FlameMobile sprite
+frames. Read-only inspection of the local Origins EXE identifies eight
+HP (RVA 0x272fde), a +/-24px boss hitbox and HP decrement
+(0x271f75..0x271fa9), 1000-point reward (0x271fe7), and 32-frame hit
+cooldown (0x27221c). The cannon drawing callback 0x2717f0 uses offsets
+of +/-20px in X and -4px in Y. The diagonal/downward launch callback
+at 0x2723e0 establishes initial +/-3px and +3px velocities.
+
+The experimental encounter uses those recovered constants but an
+approximate patrol, activation range and attack scheduler, common
+damage rules, and a placeholder defeat explosion. The Act 2 viewer
+hooks the second boss after FireBreath is defeated (preview gate),
+resets an undefeated boss on death, and displays its HP. The actual
+bridge collision, burning/collapse, exact flame shield behavior,
+terrain interaction of fireballs, boss AI, camera locking and stage
+transition are not yet implemented.
+
+```sh
+python3 test_flamemobile.py /path/to/Sonic3ku.rsdk
+python3 run_regressions.py --suite objects /path/to/Sonic3ku.rsdk
+```
+
+The targeted tests pass for both original arena placements, all eight
+hits with invincibility enabled to isolate boss HP, contact separation,
+one-time reward, shield damage, three attack directions, individual
+projectile hits, rendering and reset. The unified objects suite also
+passes, including Meramora, shared integration and extra spikes.
+The new Act2Geometry integration hooks have not been executed because
+the complete native checkout is still unavailable in the local
+environment. The original-spawn route to FlameMobile and a normal-input
+victory are unverified. No original assets or executable code are
+committed.

@@ -15,6 +15,7 @@ from platforms import Platforms
 from collapses import Collapses
 from plane_switches import write_switches
 from firebreath import FireBreath
+from flamemobile import FlameMobile
 from animated_tiles import AnimatedTiles
 
 # The local Origins fire callback calls its entity-transfer helper with
@@ -72,6 +73,7 @@ class Act2Geometry:
         self.objects.game=game
         self.pack=pack
         self.boss=FireBreath(pack,self.entities["FireBreath"])
+        self.flame=FlameMobile(pack)
         self.bounce=0
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         r=Reader(pack.read('Data/Stages/3K_AIZ2/TileConfig.bin'),b'TIL\0')
@@ -97,6 +99,7 @@ class Act2Geometry:
         action=g.pending;g.pending=0
         if action==4:
             if not self.boss.defeated:self.boss.reset()
+            if not self.flame.defeated:self.flame.reset()
             self.bounce=0
         if not action and self.bounce:
             action=8;direction=self.bounce
@@ -111,6 +114,7 @@ class Act2Geometry:
         if native.fallen:
             g.die();g.pending=0
             if not self.boss.defeated:self.boss.reset()
+            if not self.flame.defeated:self.flame.reset()
             return
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         x,y,grounded=native.state
@@ -122,6 +126,9 @@ class Act2Geometry:
         attacking=self.sonic.name=="Jump" and not g.immunity
         self.objects.tick(x,y,attacking,len(self.rings.collected))
         if g.pending!=4:self.bounce=self.boss.tick(x,y,attacking,g)
+        if g.pending!=4:
+            flame_bounce=self.flame.tick(x,y,attacking,g,enabled=self.boss.defeated)
+            if flame_bounce:self.bounce=flame_bounce
 
     def render(self,x,y,grounded):
         cx,cy=self.camera(x,y)
@@ -144,13 +151,16 @@ class Act2Geometry:
         self.springs.draw(image,cx,cy)
         self.objects.draw(image,cx,cy)
         self.boss.draw(image,cx,cy)
+        self.flame.draw(image,cx,cy)
         if not self.game.immunity or self.game.immunity//4%2==0:
             self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
         d=ImageDraw.Draw(image);d.rectangle((0,0,W,26),fill=(12,18,30))
-        d.text((5,2),'AIZ2 | experimental FireBreath encounter',fill='white')
+        d.text((5,2),'AIZ2 | experimental boss encounters',fill='white')
         g=self.game;d.text((5,14),f'RINGS {g.rings:03d} | LIVES {g.lives} | SCORE {g.score}',fill='white')
-        if self.boss.active is not None:
+        if self.flame.active is not None:
+            d.text((W-140,14),'FLAMEMOBILE '+('DEFEATED' if self.flame.defeated else f'{self.flame.hp}/{self.flame.HIT_POINTS}'),fill='white')
+        elif self.boss.active is not None:
             d.text((W-140,14),'FIREBREATH '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
         if g.lives<=0:d.text((W//2-30,H//2),'GAME OVER',fill='white')
         return image.convert('RGB')
