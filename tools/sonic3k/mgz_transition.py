@@ -4,18 +4,27 @@
 class Transition:
     DELAY=90
 
-    def __init__(self,scene,native,probe,directory,factory,resolve_next,events=None):
+    def __init__(self,scene,native,probe,directory,factory,resolve_next,events=None,boss_path=None):
         self.scene=scene;self.native=native
         self.probe=probe;self.directory=directory
         self.factory=factory;self.resolve_next=resolve_next;self.events=events
         self.age=None
+        self.air=None;self.boss_path=boss_path
 
     def ready(self):
         s=self.scene;g=s.game;b=s.boss
         return (s.scene_id=='1' and b is not None and b.defeated and
                 not b.explosion and g.lives>0 and not g.pending)
 
-    def tick(self,direction,jump=False,down=False):
+    def tick(self,direction,jump=False,down=False,up=False):
+        if self.air is not None:
+            self.air.tick(direction,up,down,jump)
+            return
+        if self.scene.scene_id=='2' and getattr(self.scene,'flight_requested',False):
+            from mgz_rescue import Rescue
+            from mgz_flight_viewer import Battle,load_sprites
+            self.air=Rescue(Battle(game=self.scene.game),load_sprites(self.scene.pack,self.boss_path))
+            return
         if not self.ready():
             self.age=None
             self.scene.tick_native(self.native,direction,jump,down)
@@ -37,6 +46,7 @@ class Transition:
         old.close()
 
     def render(self):
+        if self.air is not None:return self.air.render()
         image=self.scene.render(*self.native.state[:2])
         if self.age is not None:
             from PIL import Image,ImageDraw
