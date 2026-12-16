@@ -29,6 +29,17 @@ def impulse(row,position,previous):
     dx=position[0]-row.x;dy=position[1]-12-row.y
     if row.kind=='balloon':
         return max(-4,min(4,dx*.15)),-9
+    # If a fast player crosses the center, reflect at the entry side,
+    # rather than incorrectly launching onward from the far side.
+    ox=previous[0]-row.x;oy=previous[1]-12-row.y
+    mx=dx-ox;my=dy-oy;length=mx*mx+my*my
+    radius=row.radius+8
+    if length and ox*ox+oy*oy>=radius*radius:
+        dot=ox*mx+oy*my
+        disc=dot*dot-length*(ox*ox+oy*oy-radius*radius)
+        if disc>=0:
+            t=max(0,min(1,(-dot-math.sqrt(disc))/length))
+            dx,dy=ox+t*mx,oy+t*my
     d=math.hypot(dx,dy)
     if d<.01:
         dx=previous[0]-row.x;dy=previous[1]-12-row.y
