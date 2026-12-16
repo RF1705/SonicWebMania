@@ -99,14 +99,19 @@ class Hydrocity:
     def reset_currents(self):
         self.currents.reset();self.intro_flood.reset()
 
-    def tick_native(self,native,direction=0,jump=False,down=False):
+    def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         if self.game.lives<=0:return
         if self.game.pending==4:
             native.tick(0,action=4)
             self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings
             return
-        native.tick(direction,jump,down,boosted=bool(self.game.speed))
+        x,y,_=native.state
+        flow=self.currents.select(x,y,native.plane,self.water.underwater,horizontal=direction,vertical=int(down)-int(up))
+        if flow is None:
+            native.tick(direction,jump,down,boosted=bool(self.game.speed))
+        else:
+            native.tick_current(flow[1],flow[2])
         if native.fallen:
             self.game.die();self.game.pending=0;self.water.reset();self.reset_currents()
             self.rings_count=self.game.rings

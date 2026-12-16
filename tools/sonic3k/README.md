@@ -1148,3 +1148,41 @@ the correct runtime layer/collision updates, scripted camera and
 entrance sequence, and the later trigger linkage remain pending.
 No full native replay or new route distance is claimed. No original
 assets are committed.
+
+
+## Native current transport (experimental integration)
+
+Extract the existing ordinary movement collision block into a shared
+C++ helper. Normal movement passes its existing gravity; current
+transport supplies a one-frame velocity override with no additional
+gravity or ordinary acceleration. Both paths use the same wall,
+floor, roof and platform collision code. The interactive protocol
+adds 0 512 VX VY; finite components within +/-64 px/frame are
+accepted. The command advances one frame and does not teleport the
+player or store a persistent current mode. Hydrocity selects the
+original strengthEX vector at the player's previous-frame position,
+respects the existing tag/plane/water gating and steering, and sends
+the current command instead of the ordinary movement command. Up/down
+steering is available through the tick_native helper; no GUI controls
+have been added.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -O2 test_current_transport.cpp -o /tmp/test_current_transport
+python3 test_current_geometry.py /tmp/test_current_transport /path/to/Sonic3ku.rsdk
+python3 test_current_native.py /tmp/movement_probe
+```
+
+The standalone shared collision helper was compiled locally with
+warnings as errors and tested using the hash-matched existing
+geometry.hpp. Both synthetic planes passed wall/roof/floor/platform
+contact, zero additional current gravity, ordinary gravity and
+invalid-input validation. With the original Hydrocity geometry and
+all 16 original vectors, 32 one-frame tests found a traversable
+point within 24 pixels of each current center (both planes).
+The existing current data/intro flood test also passed. The full
+movement probe, native command regression and Hydrocity integration
+have not been built/executed together because the full local checkout
+is still unavailable. These tests are not a full tunnel replay.
+Original current capture/release behavior, special object interactions
+while in a current, tags 10/20, flood collision changes and the actual
+stage intro remain pending. No original assets are committed.

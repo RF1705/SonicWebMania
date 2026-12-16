@@ -172,6 +172,12 @@ class Native:
         self.state = self.read()
         return self.state
 
+    def tick_current(self,vx,vy):
+        self.proc.stdin.write(f'0 512 {vx:.17g} {vy:.17g}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+        return self.state
+
     def set_underwater(self,enabled):
         self.proc.stdin.write(f'0 256 {int(enabled)}\n')
         self.proc.stdin.flush()

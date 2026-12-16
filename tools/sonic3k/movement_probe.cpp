@@ -3,6 +3,7 @@
 #include "swing_rope.hpp"
 #include "bridge_platform.hpp"
 #include "water_physics.hpp"
+#include "current_transport.hpp"
 #include <cmath>
 #include <string>
 #include <iomanip>
@@ -318,6 +319,18 @@ struct Player {
         grabRope();
         if(!grounded) {riding=-1;slopeAngle=0;}
     }
+    void tickCurrent(double dx,double dy) {
+        current::validate(dx,dy);
+        ++clock;
+        for(auto &wall:walls) if(wall.age>=0 && wall.age<45) ++wall.age;
+        updateCollapses();
+        if(cooldown) --cooldown;
+        leaveSurface();leaveCylinder();
+        hanging=-1;zip=-1;zipSpeed=0;
+        current::prepare(*this,dx,dy);
+        updatePlane();
+        current::moveWithCollision(*this,0);
+    }
     void step(int dir, bool jump, bool down) {
         const auto phys=water::physics(underwater);
         fired=-1;
@@ -350,50 +363,7 @@ struct Player {
             }
         } else slopeAngle=0;
         if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;}
-        const int steps=std::max(1,int(std::ceil(std::abs(vx))));
-        const double dx=vx/steps;
-        for(int i=0;i<steps;++i) {
-            double nx=std::clamp(x+dx,0.0,double(g.w*16-1));
-            if(dx && sideBlocked(nx,dx>0?1:-1)) {vx=0;break;}
-            x=nx;
-            if(grounded) {
-                if(riding>=0) {
-                    const auto &p=platforms[size_t(riding)];
-                    if(x>=p.px(clock)+p.left && x<=p.px(clock)+p.right) continue;
-                    riding=-1; grounded=false; continue;
-                }
-                int sy=int(std::lround(y));
-                auto f=g.floorBetween(int(x),sy-2,sy+2,plane);
-                if(f) {y=*f;slopeAngle=g.floorAngleAt(int(x),*f,plane);}
-                else grounded=false;
-            }
-        }
-        if(grounded) return;
-        vy+=phys.gravity;
-        double next=y+vy;
-        if(vy>=0) {
-            auto f=g.floorBetween(int(x),int(std::ceil(y)),int(std::floor(next)),plane);
-            double best=f?double(*f):next+1;
-            int platform=-1;
-            for(size_t i=0;i<platforms.size();++i) {
-                const auto &p=platforms[i];
-                if(!p.enabled) continue;
-                double px=p.px(clock), top=p.py(clock);
-                if(x>=px+p.left && x<=px+p.right && y<=p.py(clock-1)+0.01 && next>=top && top<best) {
-                    best=top; platform=int(i);
-                }
-            }
-            if(platform>=0 || f) { y=best; vy=0; grounded=true; riding=platform; if(platform>=0 && platforms[size_t(platform)].fallRate>0 && !platforms[size_t(platform)].fallStart) platforms[size_t(platform)].fallStart=clock; slopeAngle=platform<0?g.floorAngleAt(int(x),int(y),plane):0; ++landings; return; }
-        } else {
-            const int n=std::max(1,int(std::ceil(-vy)));
-            const double dy=vy/n;
-            for(int i=0;i<n;++i) {
-                if(roofBlocked(y+dy)) {vy=0;return;}
-                y+=dy;
-            }
-            return;
-        }
-        y=next;
+        current::moveWithCollision(*this,phys.gravity);
     }
 
 };
@@ -530,8 +500,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==512) {
+                    double vx,vy;
+                    if(!(std::cin>>vx>>vy)) throw std::runtime_error("invalid current command");
+                    p.tickCurrent(vx,vy);
+                    if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
+                    report();continue;
+                }
                 if(jump==256) {
                     int wet;
                     if(!(std::cin>>wet)) throw std::runtime_error("invalid water state command");

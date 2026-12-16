@@ -46,6 +46,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_bridge_platform')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_water_physics.cpp', '-o', build / 'test_water_physics')
         run(build / 'test_water_physics')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
+        run(build / 'test_current_transport')
         test('geometry_probe', build / 'geometry_probe')
         test('surface_probe', build / 'surface_probe')
         if suite == 'synthetic':
@@ -55,6 +57,8 @@ def main(pack, suite, compiler, route):
         run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
         test('movement_probe', probe, fixture)
         test('bridge_native', probe)
+        test('current_native', probe)
+        test('current_geometry', build / 'test_current_transport', pack)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
         test('hydrocity', pack, '--geometry-probe', build / 'geometry_probe')
         for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'stage_palette', 'hcz_current', 'animated_tiles'):
