@@ -39,6 +39,7 @@ class MarbleGarden(HydroStage):
         if native.fallen:
             self.game.die();self.game.pending=0;self.wheels.reset()
             return
+        self.wheels.observe_koma(*native.state[:2],native.rolling,native.clock)
         for index in self.wheels.observe(*native.state[:2],native.rolling,native.clock):
             p=self.wheels.paths[index]
             native.start_platform_path(index,p.end[0]-p.start[0],p.end[1]-p.start[1],p.speed)
