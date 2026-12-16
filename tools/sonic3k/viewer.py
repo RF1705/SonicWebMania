@@ -270,7 +270,7 @@ def advance(scene, native, direction, jump=False, down=False):
     scene.objects.tick(x,y,scene.sonic.name=='Jump' and not g.immunity,len(scene.rings.collected))
 
 
-def interactive(scene, native, transition=None):
+def interactive(scene, native, transition=None, flight_controls=False):
     import tkinter as tk
     from PIL import ImageTk
     import time
@@ -298,7 +298,8 @@ def interactive(scene, native, transition=None):
         previous = now
         while accumulator >= 1/60:
             direction = int('Right' in keys)-int('Left' in keys)
-            if transition: transition.tick(direction,jump,'Down' in keys)
+            if transition and flight_controls: transition.tick(direction,jump,'Down' in keys,up='Up' in keys)
+            elif transition: transition.tick(direction,jump,'Down' in keys)
             else: advance(scene,native,direction,jump,'Down' in keys)
             jump = False
             accumulator -= 1/60
