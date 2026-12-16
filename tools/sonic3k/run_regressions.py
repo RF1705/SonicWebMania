@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Build and run the local Sonic 3K preview regressions without uploading assets."""
+import argparse
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+
+
+def run(*args):
+    command = [str(x) for x in args]
+    print('+', shlex.join(command), flush=True)
+    subprocess.run(command, cwd=ROOT, check=True)
+
+
+def test(name, *args):
+    run(sys.executable, ROOT / ('test_' + name + '.py'), *args)
+
+
+def main(pack, suite, compiler, route):
+    if suite != 'synthetic':
+        if pack is None or not pack.is_file():
+            raise ValueError('Provide the path to your local Sonic3ku.rsdk')
+        pack = pack.resolve()
+    if suite == 'objects':
+        test('meramora', pack)
+        test('object_integration', pack)
+        return
+    with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
+        build = Path(tmp)
+        names = ('geometry_probe', 'surface_probe') if suite == 'synthetic' else ('geometry_probe', 'surface_probe', 'movement_probe')
+        for name in names:
+            run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / (name + '.cpp'), '-o', build / name)
+        test('geometry_probe', build / 'geometry_probe')
+        test('surface_probe', build / 'surface_probe')
+        if suite == 'synthetic':
+            return
+        probe = build / 'movement_probe'
+        fixture = build / 'aiz1.geo'
+        run(sys.executable, ROOT / 'export_aiz.py', pack, fixture)
+        test('movement_probe', probe, fixture)
+        test('surface_probe', build / 'surface_probe', '--real', fixture)
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'animated_tiles'):
+            test(name, pack)
+        for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
+            test(name, probe, pack)
+        if route:
+            test('full_route', probe, pack, '--spring-corridor')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('pack', nargs='?', type=Path)
+    parser.add_argument('--suite', choices=('synthetic', 'objects', 'full'), default='full')
+    parser.add_argument('--compiler', default=os.environ.get('CXX', 'c++'))
+    parser.add_argument('--route', action='store_true', help='Also run the original-spawn route through FireBreath and the spring corridor')
+    args = parser.parse_args()
+    if args.route and args.suite != 'full':
+        parser.error('--route requires --suite full')
+    if args.suite != 'synthetic' and (args.pack is None or not args.pack.is_file()):
+        parser.error('provide your local Sonic3ku.rsdk path')
+    main(args.pack, args.suite, args.compiler, args.route)
+    print('Selected regression suite passed.')

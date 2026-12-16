@@ -839,3 +839,33 @@ branch, but the complete prior local prototype is unavailable in this
 session, so the native route and complete regression suite have not
 been rerun. In particular the route near slot 497 (7728,1904) remains
 unverified with the new enemy enabled. No original assets are committed.
+
+
+## Shared object integration and unified regression runner
+
+The archive reader, sprite reader, object manager, enemy manager and
+Meramora source were restored locally and verified against the branch
+blob hashes. The new integration test runs the actual Objects.tick
+and Objects.draw methods on the original pack, checks all 14 Meramora
+defeats and one-time rewards, stage-local state, and spike damage at
+slot 401 (7952,1860). The adjacent spike placements are slots 402
+(7984,1860), 403 (8016,1764) and 405 (8112,1764). These are a candidate
+for the next route obstruction, not a verified cause of the earlier
+life loss.
+
+From a complete checkout, with Python 3, Pillow and a C++17 compiler:
+
+```sh
+cd tools/sonic3k
+python3 run_regressions.py --suite synthetic
+python3 run_regressions.py --suite objects /path/to/Sonic3ku.rsdk
+python3 run_regressions.py /path/to/Sonic3ku.rsdk --route
+```
+
+The runner uses temporary binaries and fixtures, stops on a failed
+command, and never uploads game data. The objects suite passes against
+the original pack and hash-matched source. The direct repository clone
+and archive download were unavailable in this session; the full native
+checkout and the remaining runner modes have not yet been executed.
+The previous original-spawn route with Meramora enabled is still
+unverified. No gameplay changes or original assets are included.
