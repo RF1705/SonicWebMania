@@ -160,11 +160,12 @@ if __name__=='__main__':
         import tempfile
         from viewer import interactive
         from mgz_transition import Transition
+        from carnival_night import CarnivalNight
         from hcz_stage import next_regular_scene
         with tempfile.TemporaryDirectory() as tmp:
             native=s.start_native(a.probe,Path(tmp))
             target_events=Events.load(a.events,'2') if a.events else None
-            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite)
+            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=CarnivalNight)
             try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
     print(f'{s.width}x{s.height}; {s.entity_count} placements; spawn {tuple(v/65536 for v in s.spawn)}')
