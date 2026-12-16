@@ -1565,3 +1565,7 @@ claimed. No original assets are committed.
 python3 test_mgz_wheels.py /path/to/Sonic3ku.rsdk
 python3 run_regressions.py --suite synthetic
 ```
+
+### Marble Garden ending and Carnival Night preview
+
+The MGZ2 flight rescue, landing and act-clear tally are experimental. After a configured local event (`flight: true`) completes the requested terrain descent, the interactive preview changes to the aerial battle. Following the landing, the tally awards an approximate classic-style time bonus and 100 points per retained ring, once only. Space skips the remaining tally. Score and lives carry into the next regular scene from GameConfig; rings, temporary powers and local objects reset. The next scene must identify a supported Carnival Night Act 1 folder. The original trigger, landing and bonus timing still require verification against an owned archive. Carnival Night currently loads terrain and player sprites and runs the native movement probe; zone-specific objects, collision layers, palettes and gimmicks are not reconstructed. The synthetic tests do not establish original-asset compatibility.
