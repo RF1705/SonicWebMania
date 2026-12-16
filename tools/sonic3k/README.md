@@ -813,3 +813,29 @@ lives and 1200 points. A longer exploratory run lost a life farther
 along the route; FlameMobile has not yet been reached. The route test
 does not assert contact with every added ledge. No native C++ changes
 or original game assets are committed.
+
+
+## Experimental Meramora encounters
+
+Load all 14 original AIZ2 Meramora placements and eight sprite frames
+from the local pack. The preview uses a sinusoidal hovering patrol,
+delayed body segments, an animated exhaust strip, and distinct head
+and body contact. Only head attacks defeat the enemy; isolated body
+contact damages the player even while attacking. The existing game
+state handles shields, rings, invincibility and death. Each defeat
+awards 100 points once. This is Python preview logic, not the recovered
+Origins AI or native webOS game code.
+
+```sh
+python3 test_meramora.py /path/to/Sonic3ku.rsdk
+```
+
+The targeted tests were run using the original uploaded pack, the
+existing research archive reader, and locally reconstructed SpriteFile
+and GameState definitions. All 14 placements passed head attack, body
+damage, shield, death and invincibility tests; render changes and culling
+were also verified. The integrated Objects hooks have been added to the
+branch, but the complete prior local prototype is unavailable in this
+session, so the native route and complete regression suite have not
+been rerun. In particular the route near slot 497 (7728,1904) remains
+unverified with the new enemy enabled. No original assets are committed.

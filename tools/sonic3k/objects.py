@@ -3,6 +3,7 @@ import struct
 from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 from enemies import Enemies
+from meramora import Meramora
 
 
 def load_objects(pack, folder='3K_AIZ1'):
@@ -85,6 +86,7 @@ class Objects:
         self.data=load_objects(pack,folder)
         self.game=GameState()
         self.extra=Enemies(pack,folder)
+        self.meramora=Meramora(pack,folder)
         self.enemies={slot:[x,y,-1 if direction else 1,0] for slot,x,y,direction in self.data['Cyclone']}
         self.sprites={name:SpriteFile(pack,path) for name,path in (
             ('ItemBox','3K_Global/ItemBox.bin'),('Spikes','3K_Global/Spikes.bin'),('Cyclone','3K_AIZ/Cyclone.bin'))}
@@ -117,6 +119,7 @@ class Objects:
                 g.hurt(-1 if x<ox else 1)
 
         self.extra.tick(x,y,attacking,g)
+        self.meramora.tick(x,y,attacking,g)
 
     def draw(self,image,cx,cy):
         def frame(name,animation,index,x,y,facing=1):
@@ -135,3 +138,4 @@ class Objects:
                 ox,oy,facing,turn=self.enemies[slot]
                 frame('Cyclone','Turning' if turn else 'Main',min(2,(16-turn)//6) if turn else 0,ox,oy,facing)
         self.extra.draw(image,cx,cy,self.game)
+        self.meramora.draw(image,cx,cy,self.game)
