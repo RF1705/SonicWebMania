@@ -1023,3 +1023,39 @@ run as a complete suite. The original Angel Island exit, Knuckles
 sequence, actual scene handoff, water physics, intro tunnel, special
 tiles, other HCZ objects and BigShaker are not implemented. No original
 game assets or screenshots are committed.
+
+
+## Hydrocity water state preview
+
+Decode all 15 original Water placements: the global level at Y=2000,
+a pool bounded by (384,1280)..(2688,1568), nine bubblers and four
+height triggers. Interpret the serialized type, size, height and speed
+fields using the related Mania Common/Water implementation in the
+pinned game submodule. Height triggers select the stored left/right
+target and approach it at speed/2 pixels per frame.
+
+The standalone Hydrocity preview now uses the common GameState for
+rings/lives and ticks WaterState with supplied player coordinates.
+It renders original Water.bin waves, bubbles, splash and countdown
+sprites with an approximate blue tint. A deterministic bubble schedule
+replaces the original random burst logic. Breathing mature large
+bubbles and surfacing restore the air timer. Drowning at 1800 frames
+uses GameState.die() exactly once. Countdown timing (5 at 1080 frames,
+then one number every 120 frames) and entry/exit velocity factors are
+based on the related Mania implementation, not independently
+recovered Origins runtime constants.
+
+```sh
+python3 test_water.py /path/to/Sonic3ku.rsdk
+python3 run_regressions.py --suite objects /path/to/Sonic3ku.rsdk
+```
+
+All four triggers in both directions, nine bubble sources, air reset,
+countdown state, drowning, geometry/ring integration and rendering
+pass locally using the original pack. The full seven-script objects
+suite also passes. The velocity helper is tested but not connected to
+native movement. Underwater jump, acceleration, gravity, automatic
+respawn, shield-specific behavior, original palette effects and
+audio are not implemented. Hydrocity is not yet a playable native
+scene and the Angel Island handoff remains pending. No original
+assets are committed.

@@ -8,6 +8,8 @@ from export_aiz import Pack, Reader, md5, words
 from rings import RingState
 from plane_switches import write_switches
 from sprite_animation import SpriteFile, SonicAnimator
+from objects import GameState
+from water import WaterState
 
 
 def next_regular_scene(pack, folder, scene_id='1'):
@@ -71,6 +73,8 @@ class Hydrocity:
         self.cache={};self.rings=RingState(pack,self.FOLDER)
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         self.rings_count=0
+        self.game=GameState()
+        self.water=WaterState(pack,self.entities["Water"])
 
     def fixture(self,path):
         a,b=self.layers['FG Low'],self.layers['FG High']
@@ -92,7 +96,10 @@ class Hydrocity:
         return self.cache[key]
 
     def observe(self,x,y,vx=0,grounded=False,direction=0):
-        self.rings.tick(x,y);self.rings_count=len(self.rings.collected)
+        if self.game.lives<=0 or self.game.pending==4:return
+        self.game.tick()
+        self.rings.tick(x,y);self.game.collect(len(self.rings.collected))
+        self.water.tick(x,y,self.game);self.rings_count=self.game.rings
         self.sonic.tick(vx,grounded,direction)
 
     def render(self,x,y):
@@ -110,9 +117,10 @@ class Hydrocity:
         for name in ('Background','FG Low','Platform'):layer(name)
         self.rings.draw(image,cx,cy);self.sonic.draw(image,round(x)-cx,round(y)-cy)
         layer('FG High')
+        self.water.draw(image,cx,cy,x,y)
         d=ImageDraw.Draw(image);d.rectangle((0,0,self.W,26),fill=(12,18,30))
-        d.text((5,2),'HYDROCITY 1 | geometry and ring preview',fill='white')
-        d.text((5,14),f'RINGS {self.rings_count:03d} | X {x:.0f} Y {y:.0f}',fill='white')
+        d.text((5,2),'HYDROCITY 1 | water state preview',fill='white')
+        d.text((5,14),f'RINGS {self.rings_count:03d} | LIVES {self.game.lives} | AIR {self.water.air/60:.1f}s',fill='white')
         return image.convert('RGB')
 
 

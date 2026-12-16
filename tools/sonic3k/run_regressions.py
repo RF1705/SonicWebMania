@@ -33,6 +33,7 @@ def main(pack, suite, compiler, route):
         test('flamemobile', pack)
         test('boss_bridge', pack)
         test('hydrocity', pack)
+        test('water', pack)
         return
     with tempfile.TemporaryDirectory(prefix='sonic3k-tests-') as tmp:
         build = Path(tmp)
@@ -52,7 +53,7 @@ def main(pack, suite, compiler, route):
         test('bridge_native', probe)
         test('surface_probe', build / 'surface_probe', '--real', fixture)
         test('hydrocity', pack, '--geometry-probe', build / 'geometry_probe')
-        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'animated_tiles'):
+        for name in ('sprite_animation', 'enemies', 'meramora', 'object_integration', 'extra_spikes', 'flamemobile', 'boss_bridge', 'water', 'animated_tiles'):
             test(name, pack)
         for name in ('interactions', 'objects', 'springs', 'platforms', 'plane_switches', 'slopes', 'real_loops', 'integrated_loops', 'checkpoints', 'collapses', 'walls', 'ropes', 'zip_rope', 'waterfall_log', 'firebreath', 'act2_objects', 'act2_collapses'):
             test(name, probe, pack)
