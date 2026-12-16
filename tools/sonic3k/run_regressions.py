@@ -28,6 +28,7 @@ def main(pack, suite, compiler, route):
         pack = pack.resolve()
     test('mgz_quake')
     test('mgz_events')
+    test('mgz_enemies')
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
