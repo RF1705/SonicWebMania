@@ -1402,3 +1402,39 @@ syntax checked only. The full movement probe and Hydrocity
 integration have not been built or executed together locally
 because direct GitHub DNS resolution still fails. No original
 assets are committed.
+
+
+## Experimental Hydrocity ScrewMobile boss
+
+The regular HCZ2 scene has no placed ScrewMobile entity; it contains
+two GenericTrigger placements with triggerID=1 (slots 760/761) and
+two Capsule placements (777/778). The local Origins binary contains
+the name Trigger_SpawnScrewMobile and static coordinate pairs
+(17104,2016) and (18272,864) at RVAs 0x14bc4c..0x14bc61. The preview
+pairs these anchors with the two scene triggers and capsule heights;
+exact runtime spawn dispatch and camera offsets are not established.
+Eight HP (0x14c209; decrement 0x14c63e), 32-frame hit cooldown
+(0x14c6a0), and 1000-point defeat reward (0x14c7e3) are recovered
+constants. Load the original 151-frame HCZ Boss.bin and the shared
+26-frame EggMobile and 135-frame Eggman resources locally. The
+preview descent, sinusoidal flight, bomb schedule, projectile damage,
+water columns, vortex lift and defeat animation are approximate.
+Hydrocity now selects the appropriate boss for each act, using its
+existing boss tick/render/reset and native current/knockback hooks.
+
+```sh
+python3 test_screw_mobile.py /path/to/Sonic3ku.rsdk
+```
+
+The isolated test passed in both arena configurations, including
+trigger bounds, original sprite resources, entry, timed bombs,
+damage priority, upward water-column velocities, eight separated
+hits with invincibility, cooldown, one-time reward and rendering.
+The five existing HCZ stage/hazard/enemy/current tests also passed.
+Tests used the local owned archive, research reader and reconstructed
+SpriteFile/GameState definitions. The screenshot is a terrain and
+sprite composite, not a native gameplay replay. Native boss
+integration, actual gameplay victory, correct scripted water and
+camera, capsule release, original act-clear calculation and Marble
+Garden handoff remain open. No original assets or executable code
+are committed.

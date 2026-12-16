@@ -13,6 +13,7 @@ from hcz_current import Currents, IntroFlood
 from hcz_enemies import HydroEnemies
 from hcz_extra_enemies import HydroExtraEnemies
 from bigshaker import BigShaker
+from screw_mobile import ScrewMobile
 from jawzun import Jawzun
 from hcz_wall import MovingWall
 
@@ -31,7 +32,7 @@ class Hydrocity(HydroStage):
         self.intro_flood=IntroFlood()
         self.enemies=HydroEnemies(pack,folder)
         self.extra_enemies=HydroExtraEnemies(pack,folder)
-        self.boss=BigShaker(pack) if folder=='3K_HCZ1' else None
+        self.boss=BigShaker(pack) if folder=='3K_HCZ1' else ScrewMobile(pack,self)
         self.jawzun=Jawzun(pack,folder)
         self.wall=MovingWall(self) if folder=='3K_HCZ2' else None
         self.jump_attack=False
@@ -147,7 +148,7 @@ class Hydrocity(HydroStage):
         d.text((5,2),f'HYDROCITY {self.FOLDER[-1]} | water state preview',fill='white')
         d.text((5,14),f'RINGS {self.rings_count:03d} | LIVES {self.game.lives} | AIR {self.water.air/60:.1f}s',fill='white')
         if self.boss and self.boss.active:
-            d.text((self.W-130,14),'BIGSHAKER '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
+            d.text((self.W-130,14),('BIGSHAKER' if self.FOLDER=='3K_HCZ1' else self.boss.NAME)+' '+('DEFEATED' if self.boss.defeated else f'{self.boss.hp}/{self.boss.HIT_POINTS}'),fill='white')
         return image.convert('RGB')
 
 
