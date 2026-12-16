@@ -29,6 +29,8 @@ class MarbleGarden(HydroStage):
         self.quake=Quake()
         self.events=events if events is not None else Events()
         self.clock=0
+        self.flight_pending=self.flight_requested=False
+        if scene_id!='2' and any(e.flight for e in self.events.regions):raise ValueError('Flight event requires MGZ2')
         self.descent=self.descent_target=0
         self.moving_tiles={}
         if any(e.descend_to for e in self.events.regions):
@@ -55,6 +57,7 @@ class MarbleGarden(HydroStage):
         self.wheels.reset();self.enemies.reset()
         if self.boss:self.boss.reset()
         self.quake.reset();self.events.reset();self.clock=0
+        self.flight_pending=self.flight_requested=False
         self.descent=self.descent_target=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:
@@ -85,13 +88,18 @@ class MarbleGarden(HydroStage):
             return
         event=self.events.tick(*native.state[:2],self.clock,self.quake)
         if event is not None:
-            self.descent_target=max(self.descent_target,next(e.descend_to for e in self.events.regions if e.name==event))
+            region=next(e for e in self.events.regions if e.name==event)
+            self.descent_target=max(self.descent_target,region.descend_to)
+            self.flight_pending=self.flight_pending or region.flight
         if self.descent<self.descent_target:
             self.descent+=1
             native.set_moving_offset_y(self.descent)
             if native.fallen:
                 self.reset_after_death()
                 return
+        if self.flight_pending and self.descent==self.descent_target:
+            self.flight_requested=True
+            return
         self.wheels.update_koma_ride(*native.state,native.clock,jump)
         self.wheels.observe_koma(*native.state[:2],native.rolling,native.clock)
         for index in self.wheels.observe(*native.state[:2],native.rolling,native.clock):
@@ -111,6 +119,7 @@ class MarbleGarden(HydroStage):
         self.game.pending=0
         self.wheels.reset();self.enemies.reset();self.quake.reset();self.events.reset()
         self.descent=self.descent_target=0
+        self.flight_pending=self.flight_requested=False
         if self.boss and not self.boss.defeated:self.boss.reset()
 
     def trigger_quake(self,duration=60,amplitude=4):
@@ -140,6 +149,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--boss-sprite',help='Optional local Egg Drillster sprite resource path')
     p.add_argument('--probe',type=Path,help='Run the interactive native preview')
     p.add_argument('--fixture',type=Path);p.add_argument('--screenshot',type=Path)
     a=p.parse_args();s=MarbleGarden(Pack(a.pack),a.act,Events.load(a.events,a.act) if a.events else None)
@@ -154,7 +164,7 @@ if __name__=='__main__':
         with tempfile.TemporaryDirectory() as tmp:
             native=s.start_native(a.probe,Path(tmp))
             target_events=Events.load(a.events,'2') if a.events else None
-            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events)
-            try:interactive(s,native,transition)
+            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite)
+            try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
     print(f'{s.width}x{s.height}; {s.entity_count} placements; spawn {tuple(v/65536 for v in s.spawn)}')
