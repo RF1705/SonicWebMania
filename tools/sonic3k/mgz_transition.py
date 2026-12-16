@@ -19,7 +19,7 @@ class Transition:
 
     def tick(self,direction,jump=False,down=False,up=False):
         if self.zone_complete:
-            self.scene.tick_native(self.native,direction,jump,down)
+            self.scene.tick_native(self.native,direction,jump,down,up=up)
             return
         if self.results is not None:
             self.results.tick(skip=jump)
