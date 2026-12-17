@@ -211,6 +211,7 @@ def main():
     p.add_argument('--icz-blocks',type=Path,help='Local IceCap breakable block configuration')
     p.add_argument('--icz-ice',type=Path,help='Local IceCap ice surface configuration')
     p.add_argument('--icz-snowboard',type=Path,help='Local IceCap snowboard route configuration')
+    p.add_argument('--lbz-security',type=Path,help='Local Launch Base alarm configuration')
     a=p.parse_args()
     def factory(pack,folder,act):
         config=Orbits.load(a.orbits,folder,act) if a.orbits else None
@@ -224,7 +225,9 @@ def main():
         native=scene.start_native(a.probe,Path(tmp))
         from icecap import IceCap
         def ice_factory(pack,folder,act):return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms,a.icz_weather,a.icz_enemies,a.icz_icedus,a.icz_freeze,a.icz_froster)
-        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=ice_factory)
+        from launch_base import LaunchBase
+        def launch_factory(pack,folder,act):return LaunchBase(pack,folder,act,a.lbz_security)
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=ice_factory,launch_factory=launch_factory)
         try:interactive(scene,native,transition,flight_controls=True)
         finally:transition.close()
 
