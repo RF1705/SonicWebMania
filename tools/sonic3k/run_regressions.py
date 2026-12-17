@@ -37,6 +37,7 @@ def main(pack, suite, compiler, route):
     test('cnz_barrels')
     test('cnz_bounce')
     test('cnz_cannon')
+    test('cnz_orbits')
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
