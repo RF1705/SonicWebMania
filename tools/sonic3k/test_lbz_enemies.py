@@ -64,6 +64,43 @@ class EnemyTests(unittest.TestCase):
         e.reset();g=Game();n.plane=1
         e.tick(n,(50,160),g,True);self.assertFalse(g.defeated)
 
+    def test_corkey_rail_warning_and_fire(self):
+        class FloorNative(Native):
+            def __init__(self):self.queries=[]
+            def hazard_floor(self,x,top,bottom,plane):
+                self.queries.append((x,top,bottom,plane))
+                return 224 if top<=224<=bottom else None
+        r=Enemy(1,'corkey',100,64,phase=58)
+        e=Enemies([r]);n=FloorNative();g=Game();n.state=(200,160,False)
+        e.tick(n,n.state[:2],g)
+        self.assertAlmostEqual(e.states[1]['x'],101.25)
+        for _ in range(16):e.tick(n,n.state[:2],g)
+        self.assertEqual(e.states[1]['age'],75)
+        self.assertFalse(n.queries)
+        self.assertEqual(e.states[1]['x'],101.25)
+        e.tick(n,n.state[:2],g)
+        self.assertEqual(e.states[1]['beam'],(76,224))
+        self.assertTrue(all(b-a<=64 and p==0 for _,a,b,p in n.queries))
+        self.assertEqual(n.queries[-1][2],270)
+        n.state=(160,160,False)
+        e.tick(n,(50,160),g);self.assertEqual(len(g.hits),1)
+        e.reset();g=Game();e.states[1]['age']=75
+        n.state=(100,260,False)
+        e.tick(n,n.state[:2],g);self.assertFalse(g.hits)
+        e.states[1]['age']=95
+        e.tick(n,n.state[:2],g);self.assertIsNone(e.states[1]['beam'])
+
+    def test_corkey_plane_and_attack(self):
+        class FloorNative(Native):
+            def hazard_floor(self,*args):return None
+        e=Enemies([Enemy(1,'corkey',100,64,phase=75)])
+        n=FloorNative();g=Game();n.state=(100,160,False);n.plane=1
+        e.tick(n,n.state[:2],g);self.assertFalse(g.hits)
+        n.plane=0;n.state=(90,70,False)
+        self.assertEqual(e.tick(n,n.state[:2],g,True),(4,-5))
+        self.assertEqual(g.defeated,{1})
+        e.reset();self.assertIsNone(e.states[1]['beam'])
+
     def test_invalid(self):
         with self.assertRaises(ValueError):Enemy(1,'other',100,148)
         with self.assertRaises(ValueError):Enemies([Enemy(1,'orb',100,148)]*2)
