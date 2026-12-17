@@ -86,6 +86,7 @@ def main(pack, suite, compiler, route):
     test('mhz_heyhos')
     test('mhz_kekkos')
     test('mhz_jetmobiles')
+    test('mhz_outro')
     if suite != 'synthetic':
         test('cnz_water', pack)
         test('lbz_original', pack)
@@ -107,6 +108,7 @@ def main(pack, suite, compiler, route):
         test('mhz_heyhos', pack)
         test('mhz_kekkos', pack)
         test('mhz_jetmobiles', pack)
+        test('mhz_outro', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
@@ -200,6 +202,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_mhz_jetmobile_scroll')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_jetmobile_scene.cpp', '-o', build / 'test_mhz_jetmobile_scene')
         run(build / 'test_mhz_jetmobile_scene')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_outro_logic.cpp', '-o', build / 'test_mhz_outro_logic')
+        run(build / 'test_mhz_outro_logic')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
