@@ -1,5 +1,6 @@
 """Synthetic tests for Carnival Night enemy behavior and score guards."""
 import unittest
+from types import SimpleNamespace
 from cnz_enemies import Enemy,Enemies
 
 
@@ -64,6 +65,35 @@ class EnemyTests(unittest.TestCase):
         e.tick(100,112,False,g)
         self.assertEqual(g.rings,10)
         self.assertFalse(e.rows)
+
+    def test_visible_clamer_projectile_and_reset(self):
+        row=Enemy(1,'Clamer',100,100)
+        frame=SimpleNamespace(rect=(0,0,8,8))
+        anim=SimpleNamespace(frames=[frame])
+        sprite=SimpleNamespace(animations={'Spikeball':anim})
+        e=Enemies([row],{'Clamer':sprite});g=Game()
+        e.ages[1]=55
+        e.tick(40,112,False,g)
+        self.assertEqual(e.shots,[('Clamer',116,96,3,0,0)])
+        e.tick(119,108,False,g)
+        self.assertEqual((g.rings,g.pending),(0,8))
+        self.assertFalse(e.shots)
+        e.reset();self.assertEqual(e.ages[1],0)
+
+    def test_sparkle_discharge_and_missing_projectile(self):
+        row=Enemy(2,'Sparkle',100,100)
+        e=Enemies([row],{'Sparkle':object()});g=Game()
+        e.ages[2]=47
+        e.tick(40,112,False,g)
+        self.assertFalse(e.shots)
+        self.assertFalse(e.pose(row,48)[2])
+        frame=SimpleNamespace(rect=(0,0,8,8))
+        sprite=SimpleNamespace(animations={'Spark':SimpleNamespace(frames=[frame])})
+        e=Enemies([row],{'Sparkle':sprite});e.ages[2]=47
+        e.tick(40,112,False,g)
+        self.assertEqual(len(e.shots),2)
+        self.assertEqual({shot[3] for shot in e.shots},{-2.5,2.5})
+        e.reset();self.assertFalse(e.shots)
 
     def test_invincible_defeats_protected_enemy(self):
         row,e,g=self.make();g.invincible=10
