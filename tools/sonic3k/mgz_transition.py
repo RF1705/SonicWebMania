@@ -4,14 +4,14 @@
 class Transition:
     DELAY=90
 
-    def __init__(self,scene,native,probe,directory,factory,resolve_next,events=None,boss_path=None,next_factory=None):
+    def __init__(self,scene,native,probe,directory,factory,resolve_next,events=None,boss_path=None,next_factory=None,ice_factory=None):
         self.scene=scene;self.native=native
         self.probe=probe;self.directory=directory
         self.factory=factory;self.resolve_next=resolve_next;self.events=events
         self.age=None
         self.air=None;self.boss_path=boss_path
         self.next_factory=next_factory;self.results=None;self.elapsed=0;self.zone_complete=False
-        self.cnz=None
+        self.cnz=None;self.ice_factory=ice_factory
 
     def ready(self):
         s=self.scene;g=s.game;b=s.boss
@@ -79,7 +79,7 @@ class Transition:
         self.scene=target;self.native=native;self.zone_complete=True
         self.air=None;self.results=None
         from cnz_transition import CarnivalTransition
-        self.cnz=CarnivalTransition(target,native,self.probe,self.directory,self.next_factory,self.resolve_next)
+        self.cnz=CarnivalTransition(target,native,self.probe,self.directory,self.next_factory,self.resolve_next,ice_factory=self.ice_factory)
         old.close()
 
     def render(self):
