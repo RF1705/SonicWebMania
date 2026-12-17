@@ -55,6 +55,7 @@ def main(pack, suite, compiler, route):
     test('icz_freeze')
     test('icz_transition')
     test('icz_froster')
+    test('icz_clear')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
