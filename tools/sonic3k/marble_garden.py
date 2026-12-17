@@ -176,6 +176,7 @@ if __name__=='__main__':
                 lighting=Lighting.load(a.cnz_lighting,folder,act) if a.cnz_lighting else None
                 scene=CarnivalNight(pack,folder,act,config,lighting,a.cnz_tiles_sprite,a.cnz_bowling)
                 if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
+                if scene.water_warning:print('Water unavailable:',scene.water_warning)
                 return scene
             transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory)
             try:interactive(s,native,transition,flight_controls=True)
