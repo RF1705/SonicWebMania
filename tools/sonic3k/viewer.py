@@ -184,6 +184,12 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def configure_ice(self,regions):
+        rows=list(regions)
+        self.proc.stdin.write(f'0 4194304 {len(rows)}\n'+''.join(' '.join(map(str,row))+'\n' for row in rows))
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def set_snowboard(self,enabled):
         self.proc.stdin.write(f'0 2097152 {int(enabled)}\n')
         self.proc.stdin.flush()
