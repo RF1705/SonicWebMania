@@ -7,11 +7,13 @@ from cnz_barrels import Barrels
 from cnz_bounce import BounceObjects
 from cnz_cannon import Cannons
 from cnz_orbits import Orbits
+from cnz_lighting import Lighting
+from animated_tiles import AnimatedTiles
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class CarnivalNight(HydroStage):
-    def __init__(self,pack,folder,scene_id,orbit_config=None):
+    def __init__(self,pack,folder,scene_id,orbit_config=None,lighting=None,tiles_sprite=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
@@ -20,6 +22,24 @@ class CarnivalNight(HydroStage):
         self.bounces=BounceObjects.from_stage(self)
         self.cannons=Cannons.from_stage(self)
         self.orbits=Orbits.from_stage(self,orbit_config)
+        self.lighting=lighting if lighting is not None else Lighting()
+        self.animated=None
+        self.animation_warning=None
+        import io
+        path=tiles_sprite or '3K_CNZ/AniTiles.bin'
+        try:
+            pack.read('Data/Sprites/'+path)
+            with Image.open(io.BytesIO(pack.read('Data/Stages/'+folder+'/16x16Tiles.gif'))) as atlas:
+                self.animated=AnimatedTiles(pack,folder,atlas.getpalette(),scene_id,path)
+        except (KeyError,ValueError) as exc:
+            if tiles_sprite is not None:raise
+            self.animation_warning=str(exc)
+
+    def tile(self,value):
+        if self.animated is not None:
+            tile=self.animated.tile(value)
+            if tile is not None:return tile
+        return super().tile(value)
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -29,6 +49,8 @@ class CarnivalNight(HydroStage):
         platforms=Path(directory)/'cnz-barrels';self.barrels.write(platforms)
         self.orbits.append(platforms)
         self.barrels.reset();self.bounces.reset();self.cannons.reset()
+        self.lighting.reset()
+        if self.animated is not None:self.animated.clock=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:self.orbits.configure(native,len(self.barrels.rows))
         except Exception:
@@ -47,9 +69,12 @@ class CarnivalNight(HydroStage):
             self.game.die();self.game.pending=0
             self.barrels.reset();self.bounces.reset();self.cannons.reset()
             self.orbits.reset(native.clock)
+            self.lighting.reset()
         elif not held and not self.cannons.capture(native,before):
             self.bounces.tick(native,before)
         self.orbits.clock=native.clock
+        if not native.fallen:self.lighting.tick(*native.state[:2],native.clock)
+        if self.animated is not None:self.animated.clock=native.clock
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
 
@@ -63,6 +88,7 @@ class CarnivalNight(HydroStage):
         if self.cannons.active is None:self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         self.cannons.draw(image,cx,cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
+        image=self.lighting.apply(image)
         d=ImageDraw.Draw(image)
         d.text((5,5),f'CARNIVAL NIGHT | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
@@ -79,9 +105,13 @@ def main():
     p.add_argument('--folder',required=True)
     p.add_argument('--act',default='1',choices=('1','2'))
     p.add_argument('--orbits',type=Path,help='Local JSON orbital platform configuration')
+    p.add_argument('--lighting',type=Path,help='Local JSON blackout/restoration regions')
+    p.add_argument('--tiles-sprite',help='Explicit local animated tile sprite resource path')
     a=p.parse_args()
     config=Orbits.load(a.orbits,a.folder,a.act) if a.orbits else None
-    scene=CarnivalNight(Pack(a.pack),a.folder,a.act,config)
+    lighting=Lighting.load(a.lighting,a.folder,a.act) if a.lighting else None
+    scene=CarnivalNight(Pack(a.pack),a.folder,a.act,config,lighting,a.tiles_sprite)
+    if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
