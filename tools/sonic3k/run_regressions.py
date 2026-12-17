@@ -42,6 +42,7 @@ def main(pack, suite, compiler, route):
     test('cnz_enemies')
     test('cnz_bowling')
     test('cnz_transition')
+    test('cnz_gravitron')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
