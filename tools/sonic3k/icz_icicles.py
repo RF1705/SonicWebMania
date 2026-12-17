@@ -86,7 +86,7 @@ class Icicles:
             old=s['y'];s['vy']=min(self.MAX_SPEED,s['vy']+self.GRAVITY)
             target=old+s['vy']
             top=max(0,math.ceil(old+r.tip));bottom=math.floor(target+r.tip)
-            floor=native.hazard_floor(round(r.x),top,bottom,r.plane) if bottom>=top else None
+            floor=native.hazard_floor(math.floor(r.x),top,bottom,r.plane) if bottom>=top else None
             if floor is not None:target=floor-r.tip
             s['y']=target;s['age']+=1
             if native.plane==r.plane and not s['hit'] and abs(x-r.x)<r.half_width+8 and y>=old and y-24<=target+r.tip:
