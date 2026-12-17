@@ -11,6 +11,7 @@ from lbz_elevators import Elevators
 from lbz_spikes import Rotors
 from lbz_enemies import Enemies
 from lbz_twin_hammer import TwinHammer
+from water import WaterState
 from plane_switches import write_switches
 from sprite_animation import SpriteFile,SonicAnimator
 
@@ -28,6 +29,8 @@ class LaunchBase(HydroStage):
         self.elevators=Elevators.load(self,elevators_config) if elevators_config is not None else Elevators()
         self.rotors=Rotors.load(self,spikes_config) if spikes_config is not None else Rotors()
         self.enemies=Enemies.load(self,enemies_config) if enemies_config is not None else Enemies()
+        rows=self.entities.get('Water',[])
+        self.water=WaterState(pack,rows,dry_level=self.height+64) if rows else None
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -37,7 +40,15 @@ class LaunchBase(HydroStage):
         write_switches(self.pack,switches,self.FOLDER,self.scene_id)
         self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
         if self.boss:self.boss.reset()
-        return Native(probe,fixture,plane,springs,platforms,switches)
+        native=Native(probe,fixture,plane,springs,platforms,switches)
+        try:
+            if self.water:
+                self.water.reset()
+                self.water.observe_native(native,self.game)
+        except Exception:
+            native.close()
+            raise
+        return native
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         g=self.game
@@ -59,9 +70,13 @@ class LaunchBase(HydroStage):
             g.defeated.clear();g.collected_count=0;self.springs.age=0;self.springs.active.clear()
             self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
             if self.boss:self.boss.reset()
+            if self.water:
+                self.water.reset()
+                self.water.observe_native(native,g)
         else:
             self.rings.tick(*native.state[:2]);g.collect(len(self.rings.collected))
             self.springs.tick(native.fired)
+            if self.water:self.water.observe_native(native,g)
             self.rotors.tick(native,before,g,before_plane)
             attacking=not transported and (native.rolling or self.jump_attack)
             bounce=self.enemies.tick(native,before,g,attacking,before_plane)
@@ -96,8 +111,11 @@ class LaunchBase(HydroStage):
         self.cylinders.draw(image,cx,cy,front=True)
         self.elevators.draw(image,cx,cy,front=True)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
+        if self.water:self.water.draw(image,cx,cy,x,y)
         act=2 if self.FOLDER=='3K_LBZ2' or self.scene_id=='2' else 1
         ImageDraw.Draw(image).text((5,5),f'LAUNCH BASE {act} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.water and self.water.underwater:
+            ImageDraw.Draw(image).text((self.W-90,18),f'AIR {self.water.air/60:.1f}s',fill='white',stroke_width=1,stroke_fill='black')
         if self.security.active:
             ImageDraw.Draw(image).text((5,18),'ALARM | FLYBOT INTERCEPT',fill='#ffb0a0',stroke_width=1,stroke_fill='black')
         if self.elevators.active:

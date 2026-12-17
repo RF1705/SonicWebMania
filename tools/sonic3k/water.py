@@ -1,9 +1,12 @@
 """Hydrocity water preview, using original placements and related Mania rules."""
 import math
 import struct
-from PIL import Image, ImageDraw
 from export_aiz import md5, words
-from sprite_animation import SpriteFile
+
+
+def load_sprites(pack):
+    from sprite_animation import SpriteFile
+    return SpriteFile(pack,'3K_Global/Water.bin')
 
 
 class WaterState:
@@ -35,7 +38,7 @@ class WaterState:
         if len(levels)>1 or (not levels and dry_level is None):raise ValueError('Expected one global water level')
         if dry_level is not None and not math.isfinite(dry_level):raise ValueError('Invalid dry level')
         self.initial_level=levels[0] if levels else dry_level
-        self.sprites=SpriteFile(pack,'3K_Global/Water.bin')
+        self.sprites=load_sprites(pack)
         self.reset()
 
     def reset(self):
@@ -99,7 +102,13 @@ class WaterState:
         self.splashes=[s for s in self.splashes if self.clock-s[2]<40]
         if wet and self.elapsed>=self.AIR:game.die()
 
+    def observe_native(self,native,game):
+        """Advance water once per simulation tick and synchronize native physics."""
+        self.tick(*native.state[:2],game)
+        if self.transition is not None:native.set_underwater(self.underwater)
+
     def draw(self,image,cx,cy,px,py,tint_enabled=True):
+        from PIL import Image, ImageDraw
         if tint_enabled:
             # Preview tint, not the original indexed water palette.
             mask=Image.new('L',image.size);d=ImageDraw.Draw(mask)
