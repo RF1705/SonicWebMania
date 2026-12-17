@@ -149,6 +149,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--icz-weather',type=Path,help='Local IceCap weather configuration')
     p.add_argument('--icz-platforms',type=Path,help='Local IceCap moving platform configuration')
     p.add_argument('--icz-icicles',type=Path,help='Local IceCap falling icicle configuration')
     p.add_argument('--icz-blocks',type=Path,help='Local IceCap breakable block configuration')
@@ -186,7 +187,7 @@ if __name__=='__main__':
                 if scene.water_warning:print('Water unavailable:',scene.water_warning)
                 return scene
             def ice_factory(pack,folder,act):
-                return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms)
+                return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms,a.icz_weather)
             transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory,ice_factory=ice_factory)
             try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
