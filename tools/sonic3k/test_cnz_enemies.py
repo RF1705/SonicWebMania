@@ -21,13 +21,21 @@ class EnemyTests(unittest.TestCase):
 
     def test_closed_clamer_and_damage_guard(self):
         row,e,g=self.make()
-        e.tick(100,112,True,g)
+        self.assertEqual(e.tick(100,112,True,g),(5,-8))
+        self.assertEqual(g.rings,10)
+        e.tick(100,112,False,g)
         self.assertEqual((g.rings,g.pending,g.score),(0,8,0))
         self.assertFalse(g.defeated)
         age=e.ages[1]
         e.tick(100,112,True,g)
         self.assertEqual(e.ages[1],age)
         self.assertEqual(g.lives,3)
+
+    def test_rolling_attack_defeats_closed_clamer(self):
+        row,e,g=self.make()
+        e.tick(100,112,True,g,rolling=True)
+        self.assertEqual(g.score,100)
+        self.assertEqual(g.defeated,{1})
 
     def test_open_clamer_awards_once(self):
         row,e,g=self.make()
