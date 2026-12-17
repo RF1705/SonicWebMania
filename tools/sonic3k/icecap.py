@@ -188,6 +188,7 @@ def main():
     p.add_argument('--icedus',type=Path,help='Local Big Icedus arena configuration')
     p.add_argument('--freeze',type=Path,help='Local IceCap Act 2 freezing hazard configuration')
     p.add_argument('--froster',type=Path,help='Local Egg Froster arena and linked platform configuration')
+    p.add_argument('--lbz-security',type=Path,help='Local Launch Base alarm configuration')
     a=p.parse_args()
     def factory(pack,folder,act):
         return IceCap(pack,folder,act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies,a.icedus,a.freeze,a.froster)
@@ -196,7 +197,9 @@ def main():
         native=scene.start_native(a.probe,Path(tmp))
         from cnz_transition import CarnivalTransition
         from hcz_stage import next_regular_scene
-        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=factory)
+        from launch_base import LaunchBase
+        def launch_factory(pack,folder,act):return LaunchBase(pack,folder,act,a.lbz_security)
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=factory,launch_factory=launch_factory)
         try:interactive(scene,native,transition,flight_controls=True)
         finally:transition.close()
 
