@@ -7,12 +7,13 @@ from icz_snowboard import Snowboard
 from icz_ice import IceTerrain
 from icz_blocks import IceBlocks
 from icz_icicles import Icicles
+from icz_platforms import IcePlatforms
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -22,15 +23,19 @@ class IceCap(HydroStage):
         self.ice=IceTerrain.load(self,ice_config) if ice_config is not None else IceTerrain()
         self.blocks=IceBlocks.load(self,blocks_config) if blocks_config is not None else IceBlocks()
         self.icicles=Icicles.load(self,icicles_config) if icicles_config is not None else Icicles()
+        self.platforms=IcePlatforms.load(self,platforms_config) if platforms_config is not None else IcePlatforms()
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
         fixture=Path(directory)/'icz.geo'
         self.fixture(fixture)
-        native=Native(probe,fixture,plane)
+        springs=Path(directory)/'icz-springs';springs.write_text('')
+        platforms=Path(directory)/'icz-platforms';self.platforms.write(platforms)
+        native=Native(probe,fixture,plane,springs,platforms)
         try:
             self.ice.configure(native)
             self.blocks.configure(native)
+            self.platforms.configure(native)
         except Exception:
             native.close()
             raise
@@ -52,12 +57,14 @@ class IceCap(HydroStage):
             g.collected_count=0
             if self.snowboard:self.snowboard.reset()
             self.icicles.reset()
+            self.platforms.reset(native.clock)
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
             g.collect(len(self.rings.collected))
             self.icicles.tick(native,g,self.height)
         self.blocks.observe(native)
+        self.platforms.clock=native.clock
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
 
@@ -67,6 +74,7 @@ class IceCap(HydroStage):
         for name in self.behind:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG Low' else None)
         self.blocks.draw(image,cx,cy,self.tile)
         self.rings.draw(image,cx,cy)
+        self.platforms.draw(image,cx,cy)
         self.icicles.draw(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
             self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
@@ -91,8 +99,9 @@ def main():
     p.add_argument('--ice',type=Path,help='Local ice surface configuration')
     p.add_argument('--blocks',type=Path,help='Local breakable ice block configuration')
     p.add_argument('--icicles',type=Path,help='Local falling icicle configuration')
+    p.add_argument('--platforms',type=Path,help='Local moving ice platform configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles)
+    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
