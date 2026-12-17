@@ -139,6 +139,7 @@ class Scene:
 class Native:
     def __init__(self, binary, fixture, plane, springs=None, platforms=None, switches=None, surface=False, collapses=None, walls=None, ropes=None, zips=None, logs=None, cylinders=None):
         self.surface = surface
+        self.ice_block_count=0;self.ice_block_ages=[]
         self.log_count = len(logs.read_text().splitlines()) if logs is not None else 0
         self.wall_count = len(walls.read_text().splitlines())-1 if walls is not None else 0
         self.proc = subprocess.Popen([str(binary.resolve()), str(fixture), str(plane), 'interactive'] + ([str(springs)] if springs is not None else []) + ([str(platforms)] if platforms is not None else []) + ([str(switches)] if switches is not None else []) + ([str(collapses)] if collapses is not None else []) + ([str(walls)] if walls is not None else []) + ([str(ropes)] if ropes is not None else []) + ([str(zips)] if zips is not None else []) + ([str(logs)] if logs is not None else []) + ([str(cylinders)] if cylinders is not None else []),
@@ -151,6 +152,8 @@ class Native:
         if not line:
             raise RuntimeError('Movement probe stopped')
         x, y, vx, vy, grounded, charge, crouch, rolling, fired, clock, riding, plane, priority, angle, surface_active, surface_mode, tangent, checkpoint_saved, fallen, hanging, cylinder, cylinder_phase, cylinder_angle, *ages = map(float, line.strip().split(','))
+        self.ice_block_ages=list(map(int,ages[-self.ice_block_count:])) if self.ice_block_count else []
+        if self.ice_block_count:ages=ages[:-self.ice_block_count]
         self.log_positions = ages[-self.log_count:] if self.log_count else []
         if self.log_count: ages=ages[:-self.log_count]
         self.wall_ages = list(map(int,ages[-self.wall_count:])) if self.wall_count else []
@@ -183,6 +186,13 @@ class Native:
         self.proc.stdin.flush()
         self.state=self.read()
         return self.state
+
+    def configure_ice_blocks(self,regions):
+        rows=list(regions)
+        self.ice_block_count=len(rows)
+        self.proc.stdin.write(f'0 8388608 {len(rows)}\n'+''.join(' '.join(map(str,row))+'\n' for row in rows))
+        self.proc.stdin.flush()
+        self.state=self.read()
 
     def configure_ice(self,regions):
         rows=list(regions)
