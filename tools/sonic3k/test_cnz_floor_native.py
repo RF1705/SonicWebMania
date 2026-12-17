@@ -116,7 +116,28 @@ def main(probe):
                     assert state[0]==96 and state[2]==0
                     state=cmd('1 0')
                     assert abs(state[2]-.0234375)<.00001
-                    print(f'Plane {plane}: floor lifecycle, ground pull, snowboard and ice friction OK')
+                    reset=cmd('0 4')
+                    frozen=cmd('0 67108864 1')
+                    assert frozen[:5]==[96,70,0,0,0]
+                    for _ in range(90):
+                        state=cmd('1 3')
+                        assert state[0]==96 and state[2]==0 and state[5:8]==[0,0,0]
+                        if state[4]:break
+                    assert state[4] and state[1]==128
+                    for _ in range(8):
+                        state=cmd('-1 1')
+                        assert state[:5]==[96,128,0,0,1]
+                    assert cmd('0 67108864 0')==state
+                    state=cmd('1 1')
+                    assert not state[4] and state[3]<0 and state[2]>0
+                    cmd('0 67108864 1')
+                    cmd('0 4')
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    state=cmd('1 0')
+                    assert state[2]>0
+                    print(f'Plane {plane}: floor lifecycle, ground pull, snowboard, ice friction and freeze physics OK')
                 finally:proc.stdin.close()
 
 
