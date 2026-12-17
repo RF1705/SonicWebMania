@@ -18,11 +18,32 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double pathDx=0,pathDy=0,pathRate=0;
     unsigned pathStart=0;
     bool pathActive=false;
+    double orbitX=0,orbitY=0;
+    int orbitSpeed=0,orbitPhase=0;
+    unsigned orbitStart=0;
+    double orbitAngle(unsigned clock) const {
+        const auto elapsed=clock>=orbitStart?clock-orbitStart:0u;
+        return (orbitPhase+int(elapsed%1024)*orbitSpeed)*6.283185307179586/1024;
+    }
+    void configureOrbit(double rx,double ry,int rate,int phase,unsigned clock) {
+        if(!std::isfinite(rx)||!std::isfinite(ry)||rx<=0||ry<=0||rx>128||ry>128||
+           rate<-16||rate>16||!rate||phase<0||phase>=1024||
+           std::max(rx,ry)*std::abs(rate)*6.283185307179586/1024>4||
+           ax||ay||fallRate||pathActive||manualClock||orbitSpeed)
+            throw std::runtime_error("invalid orbit configuration");
+        orbitX=rx;orbitY=ry;orbitSpeed=rate;orbitPhase=phase;orbitStart=clock;
+    }
+    double orbitDx(unsigned clock) const {
+        return orbitSpeed?orbitX*(std::cos(orbitAngle(clock))-std::cos(orbitAngle(orbitStart))):0;
+    }
+    double orbitDy(unsigned clock) const {
+        return orbitSpeed?orbitY*(std::sin(orbitAngle(clock))-std::sin(orbitAngle(orbitStart))):0;
+    }
     double manualY=0, previousManualY=0;
     unsigned manualClock=0;
     double manualAt(unsigned clock) const {return clock<manualClock?previousManualY:manualY;}
     void scheduleY(double offset,unsigned clock) {
-        if(!std::isfinite(offset)||std::abs(offset)>128||std::abs(offset-manualAt(clock))>6||ax||ay||fallRate||pathActive)
+        if(!std::isfinite(offset)||std::abs(offset)>128||std::abs(offset-manualAt(clock))>6||ax||ay||fallRate||pathActive||orbitSpeed)
             throw std::runtime_error("invalid controlled platform offset");
         previousManualY=manualAt(clock);manualY=offset;manualClock=clock+1;
     }
@@ -32,13 +53,13 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     }
     void startPath(double dx,double dy,double rate,unsigned clock) {
         const double distance=std::max(std::abs(dx),std::abs(dy));
-        if(!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(rate)||distance<=0||distance>1024||rate<=0||rate>8||ax||ay||fallRate||pathActive)
+        if(!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(rate)||distance<=0||distance>1024||rate<=0||rate>8||ax||ay||fallRate||pathActive||orbitSpeed)
             throw std::runtime_error("invalid platform path");
         pathDx=dx;pathDy=dy;pathRate=rate;pathStart=clock;pathActive=true;
     }
     double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
-    double px(unsigned clock) const {return x+ax*wave(clock)+pathDx*pathProgress(clock);}
-    double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+manualAt(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
+    double px(unsigned clock) const {return x+ax*wave(clock)+pathDx*pathProgress(clock)+orbitDx(clock);}
+    double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+orbitDy(clock)+manualAt(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
 struct PlaneSwitch { int slot; double x,y; unsigned flags,size,angle,onPath; };
 struct Spring { int slot; double x,y; int kind,flip,velocity=0; };
@@ -206,7 +227,7 @@ struct Player {
     void respawn() {
         g.movingOffset=g.movingOffsetY=0;
         leaveCylinder();
-        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;}
+        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;p.orbitStart=clock;}
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
@@ -337,9 +358,17 @@ struct Player {
         if(followCylinder(dir,jump)) return;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
-            x+=p.px(clock)-p.px(clock-1);
+            const double dx=p.px(clock)-p.px(clock-1);
+            if(p.orbitSpeed && dx) {
+                const double targetX=x+dx;
+                while(std::abs(targetX-x)>1e-8) {
+                    const double nx=x+std::clamp(targetX-x,-1.0,1.0);
+                    if(nx<0||nx>=g.w*16||sideBlocked(nx,dx>0?1:-1)) {respawn();fallen=true;return;}
+                    x=nx;
+                }
+            } else x+=dx;
             const double target=p.py(clock);
-            if(p.manualClock==clock && target!=y) {
+            if((p.manualClock==clock || p.orbitSpeed) && target!=y) {
                 if(target<y) {
                     const double old=y;
                     for(double test=old;test>target;) {
@@ -544,8 +573,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==262144) {
+                    unsigned index;double rx,ry;int rate,phase;
+                    if(!(std::cin>>index>>rx>>ry>>rate>>phase)||index>=p.platforms.size())
+                        throw std::runtime_error("invalid orbit command");
+                    p.platforms[index].configureOrbit(rx,ry,rate,phase,p.clock);
+                    report();continue;
+                }
                 if(jump==131072) {
                     double vx,vy;
                     if(!(std::cin>>vx>>vy) || !std::isfinite(vx) || !std::isfinite(vy) ||
