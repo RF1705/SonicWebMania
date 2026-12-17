@@ -1,21 +1,27 @@
 """Guarded Carnival Night Act 1 -> Act 2 preview transition."""
 ACT1={('3K_CNZ','1'),('3K_CNZ1','1')}
 ACT2={('3K_CNZ','2'),('3K_CNZ2','1')}
+ICECAP1={('3K_ICZ','1'),('3K_ICZ1','1')}
 
 
 class CarnivalTransition:
     DELAY=90
 
-    def __init__(self,scene,native,probe,directory,factory,resolve_next):
+    def __init__(self,scene,native,probe,directory,factory,resolve_next,ice_factory=None):
         self.scene=scene;self.native=native
         self.probe=probe;self.directory=directory
         self.factory=factory;self.resolve_next=resolve_next
-        self.age=0
+        self.age=0;self.ice_factory=ice_factory
 
     def ready(self):
         s=self.scene;g=s.game
-        return ((s.FOLDER,s.scene_id) in ACT1 and s.boss is not None
-                and s.boss.complete and g.lives>0 and not g.pending)
+        if g.lives<=0 or g.pending:return False
+        key=(s.FOLDER,s.scene_id)
+        if key in ACT1:return s.boss is not None and s.boss.complete
+        if key in ACT2:
+            clear=getattr(s,'clear',None)
+            return s.boss is not None and s.boss.complete and clear is not None and clear.complete
+        return False
 
     def tick(self,direction=0,jump=False,down=False,up=False):
         if not self.ready():
@@ -26,11 +32,20 @@ class CarnivalTransition:
         if self.age<self.DELAY:return
         s=self.scene
         folder,act,*_=self.resolve_next(s.pack,s.FOLDER,s.scene_id)
-        if (folder,act) not in ACT2:
-            raise ValueError('Unexpected next Carnival Night scene')
-        target=self.factory(s.pack,folder,act)
-        for key in ('score','lives','rings'):
+        exiting=(s.FOLDER,s.scene_id) in ACT2
+        if exiting:
+            if (folder,act) not in ICECAP1:raise ValueError('Unexpected next zone after Carnival Night')
+            factory=self.ice_factory
+            if factory is None:
+                from icecap import IceCap
+                factory=IceCap
+        else:
+            if (folder,act) not in ACT2:raise ValueError('Unexpected next Carnival Night scene')
+            factory=self.factory
+        target=factory(s.pack,folder,act)
+        for key in (('score','lives') if exiting else ('score','lives','rings')):
             setattr(target.game,key,getattr(s.game,key))
+        if exiting:target.game.rings=0
         native=target.start_native(self.probe,self.directory,0)
         old=self.native
         self.scene=target;self.native=native;self.age=0
@@ -41,7 +56,8 @@ class CarnivalTransition:
         if self.age:
             from PIL import Image,ImageDraw
             image=Image.blend(image,Image.new('RGB',image.size),min(.9,.9*self.age/self.DELAY))
-            ImageDraw.Draw(image).text((5,image.height-18),'CARNIVAL NIGHT ACT 2',fill='white')
+            title='ICECAP ACT 1' if (self.scene.FOLDER,self.scene.scene_id) in ACT2 else 'CARNIVAL NIGHT ACT 2'
+            ImageDraw.Draw(image).text((5,image.height-18),title,fill='white')
         return image
 
     def close(self):
