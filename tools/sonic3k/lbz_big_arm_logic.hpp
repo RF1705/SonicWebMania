@@ -28,7 +28,8 @@ struct Core {
     Point position{};
     std::int64_t vx=0,vy=0;
     int hp=initial_hp,cooldown=0,timer=0,pass=0,variant=0,arm_angle=0;
-    int arm_bend=0x800;
+    int arm_bend=0x800,drop_phase=0;
+    bool extra_body_draw=true;
     bool direction=false,tracking=false,animate_hands=false;
     Phase phase=Phase::idle;
 
@@ -50,7 +51,7 @@ struct Core {
         direction=!direction;
         position.x=replace_pixel(position.x,direction?c.left-112:c.left+c.width+96);
         vx=direction?3*unit:-3*unit;
-        tracking=animate_hands=true;
+        tracking=animate_hands=true;extra_body_draw=true;
     }
     // Random selection is an explicit input from the engine (0..3).
     void start_swoop(Camera c,int choice) {
@@ -110,7 +111,8 @@ struct Core {
             if(timer==0){vx=0;e.stopped=true;}
             else if(timer<=-32) {
                 if(y<c.top+c.center_y) {
-                    vy=0;tracking=animate_hands=false;timer=0;
+                    vy=0;tracking=false;animate_hands=true;timer=0;
+                    arm_bend=0x1c00;drop_phase=0;extra_body_draw=false;
                     phase=Phase::bounce_pending;e.bounce=true;
                 } else {
                     phase=Phase::grab_pending;timer=64;e.grab=true;
