@@ -149,6 +149,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--cnz-gravitron',type=Path,help='Local Egg Gravitron arena configuration for CNZ')
     p.add_argument('--cnz-bowling',type=Path,help='Local Bowling Spin arena configuration for CNZ')
     p.add_argument('--cnz-lighting',type=Path,help='Local Carnival Night lighting configuration')
     p.add_argument('--cnz-tiles-sprite',help='Explicit Carnival Night animated tile resource')
@@ -174,7 +175,7 @@ if __name__=='__main__':
             def next_factory(pack,folder,act):
                 config=Orbits.load(a.cnz_orbits,folder,act) if a.cnz_orbits else None
                 lighting=Lighting.load(a.cnz_lighting,folder,act) if a.cnz_lighting else None
-                scene=CarnivalNight(pack,folder,act,config,lighting,a.cnz_tiles_sprite,a.cnz_bowling)
+                scene=CarnivalNight(pack,folder,act,config,lighting,a.cnz_tiles_sprite,a.cnz_bowling,a.cnz_gravitron)
                 if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
                 if scene.water_warning:print('Water unavailable:',scene.water_warning)
                 return scene
