@@ -1,0 +1,77 @@
+"""Initial Launch Base geometry preview with supported springs and plane switches."""
+from pathlib import Path
+from PIL import Image,ImageDraw
+from hcz_stage import HydroStage
+from objects import GameState
+from rings import RingState
+from springs import Springs
+from plane_switches import write_switches
+from sprite_animation import SpriteFile,SonicAnimator
+
+
+class LaunchBase(HydroStage):
+    def __init__(self,pack,folder,scene_id):
+        super().__init__(pack,folder,scene_id)
+        self.game=GameState()
+        self.rings=RingState(pack,folder,scene_id)
+        self.springs=Springs(pack,folder,scene_id)
+        self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
+        self.angle=0;self.boss=None
+
+    def start_native(self,probe,directory,plane=0):
+        from viewer import Native
+        fixture,springs,platforms,switches=(Path(directory)/n for n in ('lbz.geo','lbz-springs','lbz-platforms','lbz-switches'))
+        self.fixture(fixture)
+        self.springs.write(springs);platforms.write_text('')
+        write_switches(self.pack,switches,self.FOLDER,self.scene_id)
+        return Native(probe,fixture,plane,springs,platforms,switches)
+
+    def tick_native(self,native,direction=0,jump=False,down=False,up=False):
+        g=self.game
+        if g.lives<=0:return
+        g.tick()
+        action=g.pending;g.pending=0
+        native.tick(g.knock if action==8 else direction,jump,down,action=action,boosted=bool(g.speed))
+        if native.fallen or action==4:
+            if action!=4:g.die()
+            g.pending=0
+            self.rings.collected.clear();self.rings.sparkles.clear()
+            g.collected_count=0;self.springs.age=0;self.springs.active.clear()
+        else:
+            self.rings.tick(*native.state[:2]);g.collect(len(self.rings.collected))
+            self.springs.tick(native.fired)
+        self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
+        self.angle=native.angle if native.state[2] else 0
+
+    def render(self,x,y):
+        cx,cy=self.camera(x,y)
+        image=Image.new('RGBA',(self.W,self.H),(52,72,100,255))
+        for name in self.behind:self.draw_layer(image,name,cx,cy,None)
+        self.rings.draw(image,cx,cy);self.springs.draw(image,cx,cy)
+        self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
+        for name in self.front:self.draw_layer(image,name,cx,cy,None)
+        act=2 if self.FOLDER=='3K_LBZ2' or self.scene_id=='2' else 1
+        ImageDraw.Draw(image).text((5,5),f'LAUNCH BASE {act} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        return image.convert('RGB')
+
+
+def main():
+    import argparse
+    import tempfile
+    from export_aiz import Pack
+    from viewer import interactive
+    from cnz_transition import CarnivalTransition
+    from hcz_stage import next_regular_scene
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('pack',type=Path);p.add_argument('probe',type=Path)
+    p.add_argument('--folder',required=True);p.add_argument('--act',default='1',choices=('1','2'))
+    a=p.parse_args()
+    scene=LaunchBase(Pack(a.pack),a.folder,a.act)
+    with tempfile.TemporaryDirectory() as tmp:
+        native=scene.start_native(a.probe,Path(tmp))
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),LaunchBase,next_regular_scene)
+        try:interactive(scene,native,transition,flight_controls=True)
+        finally:transition.close()
+
+
+if __name__=='__main__':main()
