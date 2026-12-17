@@ -149,6 +149,8 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--cnz-lighting',type=Path,help='Local Carnival Night lighting configuration')
+    p.add_argument('--cnz-tiles-sprite',help='Explicit Carnival Night animated tile resource')
     p.add_argument('--cnz-orbits',type=Path,help='Local Carnival Night orbit configuration for the zone handoff')
     p.add_argument('--boss-sprite',help='Optional local Egg Drillster sprite resource path')
     p.add_argument('--probe',type=Path,help='Run the interactive native preview')
@@ -163,13 +165,17 @@ if __name__=='__main__':
         from mgz_transition import Transition
         from carnival_night import CarnivalNight
         from cnz_orbits import Orbits
+        from cnz_lighting import Lighting
         from hcz_stage import next_regular_scene
         with tempfile.TemporaryDirectory() as tmp:
             native=s.start_native(a.probe,Path(tmp))
             target_events=Events.load(a.events,'2') if a.events else None
             def next_factory(pack,folder,act):
                 config=Orbits.load(a.cnz_orbits,folder,act) if a.cnz_orbits else None
-                return CarnivalNight(pack,folder,act,config)
+                lighting=Lighting.load(a.cnz_lighting,folder,act) if a.cnz_lighting else None
+                scene=CarnivalNight(pack,folder,act,config,lighting,a.cnz_tiles_sprite)
+                if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
+                return scene
             transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory)
             try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
