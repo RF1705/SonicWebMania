@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Asset-free test of the wheel-driven native platform path command."""
 import argparse
+import math
 import struct
 import subprocess
 import tempfile
@@ -57,7 +58,33 @@ def main(probe):
                     moved=cmd('0 0')
                     assert moved[0]>launched[0] and moved[1]<launched[1]
                     assert moved[9]==launched[9]+1
-                    print(f'Plane {plane}: path activation, rider carry, endpoint and reset OK')
+                    reset=cmd('0 4');assert reset[:5]==[96,70,0,0,0]
+                    for _ in range(60):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[1]==120 and state[10]==0
+                    rate=4 if plane==0 else -4
+                    assert cmd(f'0 262144 0 24 16 {rate} 0')==state
+                    epoch=state[9]
+                    for i in range(1,257):
+                        state=cmd('0 0')
+                        angle=i*rate*math.tau/1024
+                        assert state[4] and state[10]==0
+                        assert abs(state[0]-(96+24*(math.cos(angle)-1)))<.001
+                        assert abs(state[1]-(120+16*math.sin(angle)))<.001
+                        assert state[9]==epoch+i
+                    assert abs(state[0]-96)<.001 and abs(state[1]-120)<.001
+                    state=cmd('0 1')
+                    assert not state[4] and state[10]==-1
+                    state=cmd('0 4');epoch=state[9]
+                    assert state[:5]==[96,70,0,0,0]
+                    for _ in range(60):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[4] and state[10]==0
+                    angle=(state[9]-epoch)*rate*math.tau/1024
+                    assert abs(state[1]-(120+16*math.sin(angle)))<.001
+                    print(f'Plane {plane}: platform path, manual carry, launch and complete orbit OK')
                 finally:proc.stdin.close()
 
 
