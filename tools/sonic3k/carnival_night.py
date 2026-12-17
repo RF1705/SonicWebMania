@@ -211,6 +211,7 @@ def main():
     p.add_argument('--icz-blocks',type=Path,help='Local IceCap breakable block configuration')
     p.add_argument('--icz-ice',type=Path,help='Local IceCap ice surface configuration')
     p.add_argument('--icz-snowboard',type=Path,help='Local IceCap snowboard route configuration')
+    p.add_argument('--lbz-platforms',type=Path,help='Local Launch Base moving platform configuration')
     p.add_argument('--lbz-hammer',type=Path,help='Local Twin Hammer arena configuration')
     p.add_argument('--lbz-enemies',type=Path,help='Local Launch Base enemy configuration')
     p.add_argument('--lbz-spikes',type=Path,help='Local rotating spike configuration')
@@ -231,7 +232,7 @@ def main():
         from icecap import IceCap
         def ice_factory(pack,folder,act):return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms,a.icz_weather,a.icz_enemies,a.icz_icedus,a.icz_freeze,a.icz_froster)
         from launch_base import LaunchBase
-        def launch_factory(pack,folder,act):return LaunchBase(pack,folder,act,a.lbz_security,a.lbz_cylinders,a.lbz_elevators,a.lbz_spikes,a.lbz_enemies,a.lbz_hammer)
+        def launch_factory(pack,folder,act):return LaunchBase(pack,folder,act,a.lbz_security,a.lbz_cylinders,a.lbz_elevators,a.lbz_spikes,a.lbz_enemies,a.lbz_hammer,a.lbz_platforms)
         transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=ice_factory,launch_factory=launch_factory)
         try:interactive(scene,native,transition,flight_controls=True)
         finally:transition.close()

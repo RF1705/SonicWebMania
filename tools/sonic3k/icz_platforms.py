@@ -33,6 +33,13 @@ class IcePlatform:
 
 
 class IcePlatforms:
+    PLACEMENT_NAMES=('Platform','IcePlatform','ICZPlatform')
+
+    @staticmethod
+    def load_sprite(pack,resource):
+        from sprite_animation import SpriteFile
+        return SpriteFile(pack,resource)
+
     def __init__(self,rows=(),sprites=None):
         self.rows=tuple(rows);self.sprites=sprites or {}
         if len(self.rows)>256 or len({r.slot for r in self.rows})!=len(self.rows):
@@ -42,9 +49,8 @@ class IcePlatforms:
     @classmethod
     def load(cls,stage,path):
         from mgz_wheels import field
-        from sprite_animation import SpriteFile
         specs=json.loads(path.read_text(encoding='utf-8')).get(stage.FOLDER+'/'+stage.scene_id,[])
-        slots={slot:(x/65536,y/65536,v) for name in ('Platform','IcePlatform','ICZPlatform') for slot,x,y,v in stage.entities.get(name,[])}
+        slots={slot:(x/65536,y/65536,v) for name in cls.PLACEMENT_NAMES for slot,x,y,v in stage.entities.get(name,[])}
         rows=[];sprites={};cache={}
         for spec in specs:
             slot=spec['slot']
@@ -52,10 +58,12 @@ class IcePlatforms:
             x,y,v=slots[slot]
             if field(v,'filter')!=255:raise ValueError('Filtered ice platform slot')
             resource=spec['sprite']
-            if resource not in cache:cache[resource]=SpriteFile(stage.pack,resource)
+            if resource not in cache:cache[resource]=cls.load_sprite(stage.pack,resource)
             sprite=cache[resource]
             anim=sprite.animations[spec['animation']]
-            frame=anim.frames[spec.get('frame',0)]
+            index=spec.get('frame',0)
+            if type(index) is not int or not 0<=index<len(anim.frames):raise ValueError('Invalid platform frame index')
+            frame=anim.frames[index]
             if not frame.hitboxes or frame.rect[0]>=frame.rect[2] or frame.rect[1]>=frame.rect[3]:
                 raise ValueError('Ice platform requires visible sprite and hitbox')
             r=IcePlatform(slot,x,y,spec['ax'],spec['ay'],spec['rate'],frame.hitboxes[0])
