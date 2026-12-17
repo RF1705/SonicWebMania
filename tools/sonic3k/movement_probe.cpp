@@ -79,6 +79,7 @@ struct Cylinder { int slot; double x,y; int type,length,radius; };
 struct Player {
     Geometry &g;
     double fieldAcceleration=0;
+    bool snowboard=false;
     // Explicit, reversible boss arena destruction. Keep original tile words
     // on both foreground layers, including their collision-plane flags.
     std::vector<std::pair<size_t,std::array<uint16_t,2>>> brokenFloor;
@@ -241,7 +242,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
-        fieldAcceleration=0;
+        fieldAcceleration=0;snowboard=false;
         for(const auto &item:brokenFloor) {
             g.layers[0][item.first]=item.second[0];
             g.layers[1][item.first]=item.second[1];
@@ -431,6 +432,18 @@ struct Player {
         fieldAcceleration=0;
         const auto phys=water::physics(underwater);
         fired=-1;
+        if(snowboard) {
+            if(cooldown) --cooldown;
+            charge=0;crouch=rolling=false;facing=1;
+            if(grounded) {
+                slopeAngle=g.floorAngleAt(int(x),int(std::lround(y)),plane);
+                const double slope=std::abs(slopeAngle)<48 ? .20*std::sin(slopeAngle*6.283185307179586/256) : 0;
+                vx=std::clamp(vx+(dir<0||down?-.24:dir>0?.30:.16)+slope,2.0,12.0);
+                if(jump) {vy=-6;grounded=false;riding=-1;++jumps;}
+            } else vx=std::clamp(vx+dir*.06,0.0,12.0);
+            current::moveWithCollision(*this,phys.gravity);
+            return;
+        }
         if(cooldown) --cooldown;
         if(dir) facing=dir;
         if(grounded && down && std::abs(vx)<1.0 && !rolling && !pull) {
@@ -598,8 +611,16 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==2097152) {
+                    int enabled;
+                    if(!(std::cin>>enabled)||(enabled!=0&&enabled!=1))
+                        throw std::runtime_error("invalid snowboard state");
+                    p.snowboard=bool(enabled);
+                    if(p.snowboard) {p.charge=0;p.crouch=p.rolling=false;}
+                    report();continue;
+                }
                 if(jump==1048576) {
                     double acceleration;
                     if(!(std::cin>>acceleration)||!std::isfinite(acceleration)||std::abs(acceleration)>1)
