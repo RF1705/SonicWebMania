@@ -26,6 +26,7 @@ def main(pack, suite, compiler, route):
         if pack is None or not pack.is_file():
             raise ValueError('Provide the path to your local Sonic3ku.rsdk')
         pack = pack.resolve()
+    test('native_config')
     test('mgz_quake')
     test('mgz_events')
     test('mgz_enemies')
