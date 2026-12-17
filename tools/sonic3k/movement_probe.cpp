@@ -116,6 +116,42 @@ struct Player {
             g.layers[0][index]=g.layers[1][index]=0xffff;
         }
     }
+    struct IceBlock { unsigned col,row,w,h,attacks; int age=-1; };
+    std::vector<IceBlock> iceBlocks;
+    unsigned iceAttack=0;
+    bool iceJump=false;
+    void configureIceBlocks(std::istream &in,unsigned count) {
+        if(count>256||!iceBlocks.empty())throw std::runtime_error("invalid ice block count");
+        std::vector<IceBlock> blocks;
+        for(unsigned i=0;i<count;++i) {
+            IceBlock b{};
+            if(!(in>>b.col>>b.row>>b.w>>b.h>>b.attacks)||
+               !b.w||!b.h||b.w>16||b.h>16||b.col>=g.w||b.row>=g.h||
+               b.w>g.w-b.col||b.h>g.h-b.row||!b.attacks||b.attacks>7)
+                throw std::runtime_error("invalid ice block");
+            for(const auto &a:blocks)
+                if(b.col<a.col+a.w&&a.col<b.col+b.w&&b.row<a.row+a.h&&a.row<b.row+b.h)
+                    throw std::runtime_error("overlapping ice blocks");
+            blocks.push_back(b);
+        }
+        iceBlocks=std::move(blocks);
+    }
+    void breakIceAt(int px,int py) {
+        if(!iceAttack||px<0||py<0)return;
+        unsigned col=unsigned(px)/16,row=unsigned(py)/16;
+        for(auto &b:iceBlocks) {
+            if(b.age>=0||!(b.attacks&iceAttack)||col<b.col||col>=b.col+b.w||row<b.row||row>=b.row+b.h)continue;
+            for(unsigned j=0;j<b.h;++j)breakFloor(b.col,b.row+j,b.w);
+            b.age=0;
+            return;
+        }
+    }
+    void moveIceAware(double gravity,unsigned attack) {
+        iceAttack=attack;
+        current::moveWithCollision(*this,gravity);
+        iceAttack=0;
+        if(grounded)iceJump=false;
+    }
     std::vector<Collapse> collapses;
     std::vector<Wall> walls;
     bool knuckles=false;
@@ -168,13 +204,19 @@ struct Player {
     bool sideBlocked(double nx, int dir) {
         if(wallBlocked(nx,dir)) return true;
         int edge=int(std::floor(nx+dir*8));
-        for(int offset: {8,16,23})
-            if(g.wallSolid(edge,int(std::floor(y))-offset,plane)) return true;
+        for(int offset: {8,16,23}) {
+            int py=int(std::floor(y))-offset;
+            if(g.wallSolid(edge,py,plane))breakIceAt(edge,py);
+            if(g.wallSolid(edge,py,plane))return true;
+        }
         return false;
     }
-    bool roofBlocked(double ny) const {
-        for(int dx: {-6,0,6})
-            if(g.wallSolid(int(std::floor(x))+dx,int(std::floor(ny))-24,plane)) return true;
+    bool roofBlocked(double ny) {
+        for(int dx: {-6,0,6}) {
+            int px=int(std::floor(x))+dx,py=int(std::floor(ny))-24;
+            if(g.wallSolid(px,py,plane))breakIceAt(px,py);
+            if(g.wallSolid(px,py,plane))return true;
+        }
         return false;
     }
     void checkSprings(double oldX,double oldY) {
@@ -263,7 +305,8 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
-        fieldAcceleration=0;snowboard=false;iceCarry=false;
+        fieldAcceleration=0;snowboard=false;iceCarry=false;iceAttack=0;iceJump=false;
+        for(auto &b:iceBlocks)b.age=-1;
         for(const auto &item:brokenFloor) {
             g.layers[0][item.first]=item.second[0];
             g.layers[1][item.first]=item.second[1];
@@ -395,6 +438,7 @@ struct Player {
     }
     void tick(int dir, bool jump, bool down=false) {
         ++clock;
+        for(auto &b:iceBlocks)if(b.age>=0&&b.age<45)++b.age;
         for(auto &wall:walls) if(wall.age>=0 && wall.age<45) ++wall.age;
         updateCollapses();
         if(followRope(dir,jump)) return;
@@ -462,7 +506,7 @@ struct Player {
                 vx=std::clamp(vx+(dir<0||down?-.24:dir>0?.30:.16)+slope,2.0,12.0);
                 if(jump) {vy=-6;grounded=false;riding=-1;++jumps;}
             } else vx=std::clamp(vx+dir*.06,0.0,12.0);
-            current::moveWithCollision(*this,phys.gravity);
+            moveIceAware(phys.gravity,std::abs(vx)>=4.5?4u:0u);
             return;
         }
         const bool ice=onIce();
@@ -504,9 +548,9 @@ struct Player {
                 vx=std::clamp(vx+factor*std::sin(slopeAngle*6.283185307179586/256),-limit,limit);
             }
         } else slopeAngle=0;
-        if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;}
+        if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;iceJump=true;}
         if(grounded && pull)vx=std::clamp(vx+pull,-8.0,8.0);
-        current::moveWithCollision(*this,phys.gravity);
+        moveIceAware(phys.gravity,(rolling&&std::abs(vx)>=4.5?1u:0u)|(iceJump?2u:0u));
     }
 
 };
@@ -639,12 +683,18 @@ int main(int argc,char **argv) {
         }
         std::cout<<"frame,x,y,vx,vy,grounded,jumps,landings\n"<<std::fixed<<std::setprecision(5);
         if(mode=="interactive") {
-            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot))<<','<<(p.cylinder<0?-1:p.cylinders[size_t(p.cylinder)].slot)<<','<<p.cylinderPhase<<','<<p.cylinderAngle;for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;for(size_t i=p.logStart;i<p.platforms.size();++i) std::cout<<','<<p.platforms[i].py(p.clock)-p.platforms[i].top;std::cout<<'\n'<<std::flush;};
+            auto report=[&] {std::cout<<p.x<<','<<p.y<<','<<p.vx<<','<<p.vy<<','<<p.grounded<<','<<p.charge<<','<<p.crouch<<','<<p.rolling<<','<<p.fired<<','<<p.clock<<','<<p.riding<<','<<p.plane<<','<<p.priority<<','<<p.slopeAngle<<','<<bool(p.surfaceRide)<<','<<(p.surfaceRide?int(p.surfaceRide->mode):0)<<','<<(p.surfaceRide?p.surfaceRide->speed:p.vx)<<','<<p.checkpointSaved<<','<<p.fallen<<','<<(p.zip>=0?p.zips[size_t(p.zip)].slot:(p.hanging<0?-1:p.ropes[size_t(p.hanging)].slot))<<','<<(p.cylinder<0?-1:p.cylinders[size_t(p.cylinder)].slot)<<','<<p.cylinderPhase<<','<<p.cylinderAngle;for(const auto &c:p.collapses) std::cout<<','<<c.age;for(const auto &w:p.walls) std::cout<<','<<w.age;for(size_t i=p.logStart;i<p.platforms.size();++i) std::cout<<','<<p.platforms[i].py(p.clock)-p.platforms[i].top;for(const auto &b:p.iceBlocks)std::cout<<','<<b.age;std::cout<<'\n'<<std::flush;};
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==8388608) {
+                    unsigned count;
+                    if(!(std::cin>>count))throw std::runtime_error("invalid ice block configuration");
+                    p.configureIceBlocks(std::cin,count);
+                    report();continue;
+                }
                 if(jump==4194304) {
                     unsigned count;
                     if(!(std::cin>>count))throw std::runtime_error("invalid ice configuration");
@@ -686,7 +736,7 @@ int main(int argc,char **argv) {
                         throw std::runtime_error("invalid launch velocity");
                     p.leaveSurface();p.leaveCylinder();
                     p.hanging=-1;p.zip=-1;p.zipSpeed=0;p.grabDelay=30;
-                    current::prepare(p,vx,vy);
+                    current::prepare(p,vx,vy);p.iceJump=false;
                     report();continue;
                 }
                 if(jump==65536) {
@@ -770,7 +820,7 @@ int main(int argc,char **argv) {
                 p.surfaceEnabled=(jump&32)!=0;
                 if(!p.surfaceEnabled) p.leaveSurface();
                 if(jump&4) p.respawn();
-                else if(jump&8) {p.hanging=-1;p.zip=-1;p.leaveCylinder();p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
+                else if(jump&8) {p.iceJump=false;p.hanging=-1;p.zip=-1;p.leaveCylinder();p.grabDelay=30;p.leaveSurface();p.vx=dir*3;p.vy=-4;p.grounded=false;p.riding=-1;p.slopeAngle=0;p.charge=0;p.crouch=p.rolling=false;p.fired=-1;}
                 else p.tick(dir,(jump&1)!=0,(jump&2)!=0);
                 if(!(jump&4))p.applyVerticalWrap();
                 if(p.y>g.h*16+128) {p.respawn();p.fallen=true;}
