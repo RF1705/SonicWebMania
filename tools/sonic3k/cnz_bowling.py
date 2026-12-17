@@ -87,12 +87,12 @@ class BowlingSpin:
         if not self.active:
             if not a.left<=x<=a.right or abs(y-a.y)>96:return
             self.active=True
+        self.age+=1
+        self.debris=[d for d in self.debris if self.age-d[2]<45]
         if self.defeated:
             self.explosion=max(0,self.explosion-1)
             return
-        self.age+=1
         t=(self.age-1)%self.PERIOD
-        self.debris=[d for d in self.debris if self.age-d[2]<45]
         if t==0:
             self.open=False;self.resolved=False
         # The machine is vulnerable to its own detached top, never to the
