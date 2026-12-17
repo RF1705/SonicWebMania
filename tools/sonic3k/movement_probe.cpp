@@ -78,6 +78,21 @@ struct Cylinder { int slot; double x,y; int type,length,radius; };
 
 struct Player {
     Geometry &g;
+    // Explicit, reversible boss arena destruction. Keep original tile words
+    // on both foreground layers, including their collision-plane flags.
+    std::vector<std::pair<size_t,std::array<uint16_t,2>>> brokenFloor;
+    void breakFloor(unsigned col,unsigned row,unsigned width) {
+        if(!width||width>64||col>=g.w||width>g.w-col||row>=g.h)
+            throw std::runtime_error("invalid boss floor segment");
+        for(unsigned i=0;i<width;++i) {
+            const size_t index=size_t(row)*g.w+col+i;
+            auto existing=std::find_if(brokenFloor.begin(),brokenFloor.end(),
+                [index](const auto &item){return item.first==index;});
+            if(existing==brokenFloor.end())
+                brokenFloor.push_back({index,{g.layers[0][index],g.layers[1][index]}});
+            g.layers[0][index]=g.layers[1][index]=0xffff;
+        }
+    }
     std::vector<Collapse> collapses;
     std::vector<Wall> walls;
     bool knuckles=false;
@@ -225,6 +240,11 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        for(const auto &item:brokenFloor) {
+            g.layers[0][item.first]=item.second[0];
+            g.layers[1][item.first]=item.second[1];
+        }
+        brokenFloor.clear();
         g.movingOffset=g.movingOffsetY=0;
         leaveCylinder();
         for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;p.orbitStart=clock;}
@@ -573,8 +593,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==524288) {
+                    unsigned col,row,width;
+                    if(!(std::cin>>col>>row>>width))throw std::runtime_error("invalid boss floor command");
+                    p.breakFloor(col,row,width);
+                    report();continue;
+                }
                 if(jump==262144) {
                     unsigned index;double rx,ry;int rate,phase;
                     if(!(std::cin>>index>>rx>>ry>>rate>>phase)||index>=p.platforms.size())
