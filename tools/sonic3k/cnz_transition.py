@@ -3,23 +3,24 @@ ACT1={('3K_CNZ','1'),('3K_CNZ1','1')}
 ACT2={('3K_CNZ','2'),('3K_CNZ2','1')}
 ICECAP1={('3K_ICZ','1'),('3K_ICZ1','1')}
 ICECAP2={('3K_ICZ','2'),('3K_ICZ2','1')}
+LAUNCHBASE1={('3K_LBZ','1'),('3K_LBZ1','1')}
 
 
 class CarnivalTransition:
     DELAY=90
 
-    def __init__(self,scene,native,probe,directory,factory,resolve_next,ice_factory=None):
+    def __init__(self,scene,native,probe,directory,factory,resolve_next,ice_factory=None,launch_factory=None):
         self.scene=scene;self.native=native
         self.probe=probe;self.directory=directory
         self.factory=factory;self.resolve_next=resolve_next
-        self.age=0;self.ice_factory=ice_factory
+        self.age=0;self.ice_factory=ice_factory;self.launch_factory=launch_factory
 
     def ready(self):
         s=self.scene;g=s.game
         if g.lives<=0 or g.pending:return False
         key=(s.FOLDER,s.scene_id)
         if key in ACT1 or key in ICECAP1:return s.boss is not None and s.boss.complete
-        if key in ACT2:
+        if key in ACT2 or key in ICECAP2:
             clear=getattr(s,'clear',None)
             return s.boss is not None and s.boss.complete and clear is not None and clear.complete
         return False
@@ -33,8 +34,15 @@ class CarnivalTransition:
         if self.age<self.DELAY:return
         s=self.scene
         folder,act,*_=self.resolve_next(s.pack,s.FOLDER,s.scene_id)
-        exiting=(s.FOLDER,s.scene_id) in ACT2
-        if (s.FOLDER,s.scene_id) in ICECAP1:
+        key=(s.FOLDER,s.scene_id)
+        exiting=key in ACT2 or key in ICECAP2
+        if key in ICECAP2:
+            if (folder,act) not in LAUNCHBASE1:raise ValueError('Unexpected next zone after IceCap')
+            factory=self.launch_factory
+            if factory is None:
+                from launch_base import LaunchBase
+                factory=LaunchBase
+        elif key in ICECAP1:
             if (folder,act) not in ICECAP2:raise ValueError('Unexpected next IceCap scene')
             factory=self.ice_factory
             if factory is None:
@@ -64,7 +72,7 @@ class CarnivalTransition:
             from PIL import Image,ImageDraw
             image=Image.blend(image,Image.new('RGB',image.size),min(.9,.9*self.age/self.DELAY))
             key=(self.scene.FOLDER,self.scene.scene_id)
-            title='ICECAP ACT 2' if key in ICECAP1 else 'ICECAP ACT 1' if key in ACT2 else 'CARNIVAL NIGHT ACT 2'
+            title='LAUNCH BASE ACT 1' if key in ICECAP2 else 'ICECAP ACT 2' if key in ICECAP1 else 'ICECAP ACT 1' if key in ACT2 else 'CARNIVAL NIGHT ACT 2'
             ImageDraw.Draw(image).text((5,image.height-18),title,fill='white')
         return image
 
