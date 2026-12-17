@@ -184,6 +184,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def set_snowboard(self,enabled):
+        self.proc.stdin.write(f'0 2097152 {int(enabled)}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def set_ground_pull(self,acceleration):
         self.proc.stdin.write(f'0 1048576 {acceleration:.17g}\n')
         self.proc.stdin.flush()
