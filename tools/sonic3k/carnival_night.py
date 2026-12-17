@@ -8,6 +8,8 @@ from cnz_bounce import BounceObjects
 from cnz_cannon import Cannons
 from cnz_orbits import Orbits
 from cnz_lighting import Lighting
+from cnz_enemies import Enemies
+from rings import RingState
 from animated_tiles import AnimatedTiles
 from sprite_animation import SpriteFile,SonicAnimator
 
@@ -21,6 +23,8 @@ class CarnivalNight(HydroStage):
         self.barrels=Barrels.from_stage(self)
         self.bounces=BounceObjects.from_stage(self)
         self.cannons=Cannons.from_stage(self)
+        self.enemies=Enemies.from_stage(self)
+        self.rings=RingState(pack,folder,scene_id)
         self.orbits=Orbits.from_stage(self,orbit_config)
         self.lighting=lighting if lighting is not None else Lighting()
         self.animated=None
@@ -49,7 +53,7 @@ class CarnivalNight(HydroStage):
         platforms=Path(directory)/'cnz-barrels';self.barrels.write(platforms)
         self.orbits.append(platforms)
         self.barrels.reset();self.bounces.reset();self.cannons.reset()
-        self.lighting.reset()
+        self.lighting.reset();self.enemies.reset()
         if self.animated is not None:self.animated.clock=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:self.orbits.configure(native,len(self.barrels.rows))
@@ -58,22 +62,40 @@ class CarnivalNight(HydroStage):
             raise
         return native
 
+    def reset_after_death(self,native,count_life=True):
+        if count_life:self.game.die()
+        self.game.pending=0
+        self.barrels.reset();self.bounces.reset();self.cannons.reset()
+        self.orbits.reset(native.clock)
+        self.lighting.reset();self.enemies.reset()
+        self.rings.collected.clear();self.rings.sparkles.clear()
+        self.game.collected_count=0
+        self.game.defeated.clear()
+
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
-        if self.game.lives<=0:return
-        self.game.tick()
+        g=self.game
+        if g.lives<=0:return
+        g.tick()
+        action=g.pending;g.pending=0
         before=native.state[:2]
-        self.barrels.tick(native,up,down)
-        held=self.cannons.tick(native,direction,jump,down,up)
-        if not held:native.tick(direction,jump,down and not 0<=native.riding<len(self.barrels.rows))
-        if native.fallen:
-            self.game.die();self.game.pending=0
-            self.barrels.reset();self.bounces.reset();self.cannons.reset()
-            self.orbits.reset(native.clock)
-            self.lighting.reset()
-        elif not held and not self.cannons.capture(native,before):
-            self.bounces.tick(native,before)
+        if action==4:
+            native.tick(0,action=4)
+            self.reset_after_death(native,count_life=False)
+        elif action==8:
+            self.cannons.reset()
+            native.tick(g.knock,action=8)
+        else:
+            self.barrels.tick(native,up,down)
+            held=self.cannons.tick(native,direction,jump,down,up)
+            if not held:native.tick(direction,jump,down and not 0<=native.riding<len(self.barrels.rows),boosted=bool(g.speed))
+            if native.fallen:self.reset_after_death(native)
+            elif not held and not self.cannons.capture(native,before):
+                self.bounces.tick(native,before)
+                self.rings.tick(*native.state[:2])
+                g.collect(len(self.rings.collected))
+                self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],g)
         self.orbits.clock=native.clock
-        if not native.fallen:self.lighting.tick(*native.state[:2],native.clock)
+        if not native.fallen and action!=4:self.lighting.tick(*native.state[:2],native.clock)
         if self.animated is not None:self.animated.clock=native.clock
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
@@ -85,7 +107,10 @@ class CarnivalNight(HydroStage):
         self.barrels.draw(image,cx,cy)
         self.orbits.draw(image,cx,cy)
         self.bounces.draw(image,cx,cy)
-        if self.cannons.active is None:self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
+        self.rings.draw(image,cx,cy)
+        self.enemies.draw(image,cx,cy,self.game)
+        if self.cannons.active is None and (not self.game.immunity or self.game.immunity//4%2==0):
+            self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         self.cannons.draw(image,cx,cy)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         image=self.lighting.apply(image)
