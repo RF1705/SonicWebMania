@@ -55,7 +55,7 @@ class Enemies:
     @staticmethod
     def pose(row,age):
         if FAMILIES[row.name]=='clam':
-            return row.x,row.y+6*math.sin(age*math.tau/120),40<=age%120<88
+            return row.x,row.y,40<=age%120<88
         t=age%120
         # Preview swoop, then return to the original anchor.
         f=math.sin(math.pi*t/120)
@@ -65,7 +65,7 @@ class Enemies:
     def touches(x,y,px,py,hw=12,hh=12):
         return abs(x-px)<hw+8 and y>py-hh and y-24<py+hh
 
-    def tick(self,x,y,attacking,g):
+    def tick(self,x,y,attacking,g,rolling=False):
         if g.lives<=0 or g.pending:return
         for row in self.rows:
             if row.slot in g.defeated or abs(x-row.x)>240 or abs(y-row.y)>176:continue
@@ -73,8 +73,10 @@ class Enemies:
             age=self.ages[row.slot]
             px,py,open_=self.pose(row,age)
             if self.touches(x,y,px,py):
-                if g.invincible or (attacking and open_):
+                if g.invincible or (attacking and (open_ or (FAMILIES[row.name]=='clam' and rolling))):
                     g.defeated.add(row.slot);g.score+=100
+                elif FAMILIES[row.name]=='clam' and not open_ and attacking:
+                    return (-5 if x<px else 5,-8)
                 else:g.hurt(-1 if x<px else 1)
             if g.pending:return
         # Projectiles are deliberately omitted until their visible resource and
