@@ -77,10 +77,14 @@ class Freezing:
 
     def after_tick(self,native,game):
         self.clock=native.clock;self.plane=native.plane
-        if self.frozen or self.recovery or game.pending or game.invincible or game.immunity:return
         if any(v.state(self.clock)=='active' and v.touches(native) for v in self.vents):
-            native.set_frozen(True)
-            self.frozen=True;self.age=0;self.presses=0
+            self.try_freeze(native,game)
+
+    def try_freeze(self,native,game):
+        if self.frozen or self.recovery or game.pending or game.invincible or game.immunity:return False
+        native.set_frozen(True)
+        self.frozen=True;self.age=0;self.presses=0
+        return True
 
     def draw(self,image,cx,cy,x,y):
         from PIL import Image,ImageDraw
