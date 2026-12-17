@@ -184,6 +184,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def configure_orbit(self,index,rx,ry,rate,phase=0):
+        self.proc.stdin.write(f'0 262144 {index} {rx:.17g} {ry:.17g} {rate} {phase}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def schedule_platform_y(self,index,offset):
         self.proc.stdin.write(f'0 65536 {index} {offset:.17g}\n')
         self.proc.stdin.flush()
