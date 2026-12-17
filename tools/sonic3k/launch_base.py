@@ -5,18 +5,20 @@ from hcz_stage import HydroStage
 from objects import GameState
 from rings import RingState
 from springs import Springs
+from lbz_security import Security
 from plane_switches import write_switches
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class LaunchBase(HydroStage):
-    def __init__(self,pack,folder,scene_id):
+    def __init__(self,pack,folder,scene_id,security_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
         self.springs=Springs(pack,folder,scene_id)
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
-        self.angle=0;self.boss=None
+        self.angle=0;self.boss=None;self.jump_attack=False
+        self.security=Security.load(self,security_config) if security_config is not None else Security()
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -24,6 +26,7 @@ class LaunchBase(HydroStage):
         self.fixture(fixture)
         self.springs.write(springs);platforms.write_text('')
         write_switches(self.pack,switches,self.FOLDER,self.scene_id)
+        self.security.reset();self.jump_attack=False
         return Native(probe,fixture,plane,springs,platforms,switches)
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
@@ -31,15 +34,22 @@ class LaunchBase(HydroStage):
         if g.lives<=0:return
         g.tick()
         action=g.pending;g.pending=0
+        before=native.state[:2];before_plane=native.plane
+        if action:self.jump_attack=False
+        elif native.state[2]:self.jump_attack=bool(jump and not down)
         native.tick(g.knock if action==8 else direction,jump,down,action=action,boosted=bool(g.speed))
+        if native.state[2]:self.jump_attack=False
         if native.fallen or action==4:
             if action!=4:g.die()
             g.pending=0
             self.rings.collected.clear();self.rings.sparkles.clear()
             g.collected_count=0;self.springs.age=0;self.springs.active.clear()
+            self.security.reset();self.jump_attack=False
         else:
             self.rings.tick(*native.state[:2]);g.collect(len(self.rings.collected))
             self.springs.tick(native.fired)
+            bounce=self.security.tick(native,before,g,native.rolling or self.jump_attack,before_plane)
+            if bounce is not None:native.launch(*bounce)
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
 
@@ -48,10 +58,13 @@ class LaunchBase(HydroStage):
         image=Image.new('RGBA',(self.W,self.H),(52,72,100,255))
         for name in self.behind:self.draw_layer(image,name,cx,cy,None)
         self.rings.draw(image,cx,cy);self.springs.draw(image,cx,cy)
+        self.security.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         act=2 if self.FOLDER=='3K_LBZ2' or self.scene_id=='2' else 1
         ImageDraw.Draw(image).text((5,5),f'LAUNCH BASE {act} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.security.active:
+            ImageDraw.Draw(image).text((5,18),'ALARM | FLYBOT INTERCEPT',fill='#ffb0a0',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
@@ -65,11 +78,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('pack',type=Path);p.add_argument('probe',type=Path)
     p.add_argument('--folder',required=True);p.add_argument('--act',default='1',choices=('1','2'))
+    p.add_argument('--security',type=Path,help='Local Launch Base alarm and Flybot configuration')
     a=p.parse_args()
-    scene=LaunchBase(Pack(a.pack),a.folder,a.act)
+    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security)
+    scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
-        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),LaunchBase,next_regular_scene)
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,launch_factory=factory)
         try:interactive(scene,native,transition,flight_controls=True)
         finally:transition.close()
 
