@@ -42,7 +42,20 @@ def main(probe):
                         state=cmd('0 0')
                         if state[4]:break
                     assert state[1]==128 and state[4]
-                    print(f'Plane {plane}: removal, overlapping removal and restoration OK')
+                    assert cmd('0 1048576 0.45')==state
+                    moved=cmd('0 0')
+                    assert moved[4] and abs(moved[2]-.45)<.00001
+                    assert abs(moved[0]-state[0]-.45)<.001
+                    free=cmd('0 0')
+                    assert 0<free[2]<moved[2]
+                    assert cmd('0 1048576 0.45')==free
+                    jumped=cmd('0 1')
+                    assert not jumped[4] and jumped[3]<0
+                    assert abs(jumped[2]-(free[2]-.046875))<.00001
+                    assert cmd('0 1048576 -0.45')==jumped
+                    airborne=cmd('0 0')
+                    assert abs(airborne[2]-jumped[2])<.00001
+                    print(f'Plane {plane}: floor lifecycle, ground pull and jump escape OK')
                 finally:proc.stdin.close()
 
 
