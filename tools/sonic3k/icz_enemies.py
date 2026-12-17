@@ -59,7 +59,7 @@ class Enemies:
         return cls(rows,sprites)
 
     def reset(self):
-        self.states={r.slot:dict(x=r.x,y=r.y,age=0,facing=r.facing,balls=4) for r in self.rows}
+        self.states={r.slot:dict(x=r.x,y=r.y,age=0,facing=r.facing,balls=set(range(4))) for r in self.rows}
         self.shots=[]
 
     @staticmethod
@@ -97,15 +97,15 @@ class Enemies:
                 else:s['x']=nx;s['y']=floor-r.foot
             else:
                 if s['balls'] and s['age']%48==0:
-                    i=s['balls']-1;px,py=self.orbit(s,i)
+                    i=max(s['balls']);px,py=self.orbit(s,i)
                     dx=x-px;dy=y-12-py;length=max(1,math.hypot(dx,dy))
                     self.shots.append((r.slot,r.plane,px,py,3*dx/length,3*dy/length,0))
-                    s['balls']-=1
+                    s['balls'].remove(i)
                 hit_ball=False
-                for i in reversed(range(s['balls'])):
+                for i in sorted(s['balls'],reverse=True):
                     px,py=self.orbit(s,i)
                     if self.touches(x,y,px,py,6):
-                        if game.shield or game.invincible:s['balls']-=1
+                        if game.shield or game.invincible:s['balls'].remove(i)
                         else:game.hurt(-1 if x<px else 1)
                         hit_ball=True;break
                 if hit_ball:
@@ -135,7 +135,7 @@ class Enemies:
                 draw(r.slot,'slide' if 48<=s['age']%96<80 else 'walk',s['x'],s['y'],s['facing'],s['age'])
             else:
                 draw(r.slot,'body',s['x'],s['y'],s['facing'],s['age'])
-                for i in range(s['balls']):
+                for i in sorted(s['balls']):
                     draw(r.slot,'ball',*self.orbit(s,i),1,s['age'])
         for slot,pl,x,y,vx,vy,age in self.shots:
             if pl==plane:draw(slot,'ball',x,y,1,age)
