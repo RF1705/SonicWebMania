@@ -11,12 +11,13 @@ from icz_platforms import IcePlatforms
 from icz_weather import Weather
 from icz_enemies import Enemies
 from icz_icedus import Icedus
+from icz_freeze import Freezing
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None,enemies_config=None,icedus_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None,enemies_config=None,icedus_config=None,freeze_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -29,6 +30,7 @@ class IceCap(HydroStage):
         self.icicles=Icicles.load(self,icicles_config) if icicles_config is not None else Icicles()
         self.platforms=IcePlatforms.load(self,platforms_config) if platforms_config is not None else IcePlatforms()
         self.weather=Weather.load(self,weather_config) if weather_config is not None else Weather()
+        self.freezing=Freezing.load(self,freeze_config) if freeze_config is not None else Freezing()
         self.animated=None
         if self.weather.tiles_sprite:
             import io
@@ -58,7 +60,7 @@ class IceCap(HydroStage):
             raise
         if self.snowboard:self.snowboard.reset()
         self.icicles.reset()
-        self.weather.reset()
+        self.weather.reset();self.freezing.reset()
         self.enemies.reset();self.jump_attack=False;self.plane=plane
         if self.boss:self.boss.reset()
         if self.animated is not None:self.animated.clock=0
@@ -69,6 +71,8 @@ class IceCap(HydroStage):
         if g.lives<=0:return
         g.tick()
         action=g.pending;g.pending=0
+        blocked=self.freezing.before_tick(native,g,jump,action)
+        if blocked:direction=0;jump=down=False;self.jump_attack=False
         if self.snowboard and not action:self.snowboard.before_tick(native)
         if action:self.jump_attack=False
         elif native.state[2]:self.jump_attack=bool(jump and not down and not (self.snowboard and self.snowboard.active))
@@ -82,13 +86,15 @@ class IceCap(HydroStage):
             if self.snowboard:self.snowboard.reset()
             self.icicles.reset()
             self.platforms.reset(native.clock)
-            self.weather.reset()
+            self.weather.reset();self.freezing.reset()
             self.enemies.reset();self.jump_attack=False;g.defeated.clear()
             if self.boss:self.boss.reset()
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
             g.collect(len(self.rings.collected))
+            self.freezing.after_tick(native,g)
+            if self.freezing.frozen:self.jump_attack=False
             self.icicles.tick(native,g,self.height)
             if not g.pending:
                 bounce=self.enemies.tick(native,g,native.rolling or self.jump_attack)
@@ -122,6 +128,7 @@ class IceCap(HydroStage):
         self.weather.draw_trail(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
             self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
+        self.freezing.draw(image,cx,cy,x,y)
         for name in self.front:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG High' else None)
         if self.weather.intensity>0:self.weather.draw(image,cx,cy,2)
         ImageDraw.Draw(image).text((5,5),f'ICECAP | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
@@ -129,6 +136,8 @@ class IceCap(HydroStage):
             ImageDraw.Draw(image).text((5,18),'SNOWBOARD | LEFT/DOWN BRAKE | SPACE JUMP',fill='white',stroke_width=1,stroke_fill='black')
         if self.boss and self.boss.active and not self.boss.complete:
             ImageDraw.Draw(image).text((5,31),f'{self.boss.NAME} | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.freezing.frozen:
+            ImageDraw.Draw(image).text((5,45),f'FROZEN | JUMP {self.freezing.presses}/{self.freezing.ESCAPE_PRESSES}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
@@ -150,16 +159,18 @@ def main():
     p.add_argument('--weather',type=Path,help='Local snow, background drift and animated tile configuration')
     p.add_argument('--enemies',type=Path,help='Local IceCap enemy sprite and placement configuration')
     p.add_argument('--icedus',type=Path,help='Local Big Icedus arena configuration')
+    p.add_argument('--freeze',type=Path,help='Local IceCap Act 2 freezing hazard configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies,a.icedus)
+    def factory(pack,folder,act):
+        return IceCap(pack,folder,act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies,a.icedus,a.freeze)
+    scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
-        class Preview:
-            def tick(self,direction,jump=False,down=False,up=False):
-                scene.tick_native(native,direction,jump,down,up)
-            def render(self):return scene.render(*native.state[:2])
-        try:interactive(scene,native,Preview(),flight_controls=True)
-        finally:native.close()
+        from cnz_transition import CarnivalTransition
+        from hcz_stage import next_regular_scene
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=factory)
+        try:interactive(scene,native,transition,flight_controls=True)
+        finally:transition.close()
 
 
 if __name__=='__main__':main()
