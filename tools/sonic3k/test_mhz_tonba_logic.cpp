@@ -20,10 +20,12 @@ int main() {
     }
     m.horizontal_phase=1020;m.vertical_phase=1022;
     m.tick(x,y);assert(m.horizontal_phase==4&&m.vertical_phase==2);
-    Motion up({0,0},1,1,0);
+    Motion raw({0,0},1,1,0);
+    assert(raw.distance==1&&raw.speed==0);
+    Motion up({0,0},1,1,0,true);
     assert(up.distance==64&&up.speed==4&&up.horizontal_phase==512&&up.body_animation==1);
     assert(!up.tick(x,y));
-    up.vertical_phase=764;assert(up.tick(x,y));assert(up.body_animation==0);
+    up.vertical_phase=766;assert(up.tick(x,y));assert(up.body_animation==0);
     assert(!up.reset_if_inactive(true,false));
     assert(!up.reset_if_inactive(false,true));
     assert(up.reset_if_inactive(false,false)&&up.vertical_phase==512);

@@ -15,9 +15,11 @@ struct Motion {
     int body_animation=0;
     bool alive=true;
 
-    // Original Create/State_Init; zero speed defaults both serialized fields.
-    Motion(Point p, std::uint8_t dir, std::uint8_t dist, std::uint8_t spd)
-        : origin(p),body(p),direction(dir),distance(spd?dist:64),speed(spd?spd:4) {
+    // The editor path defaults both serialized fields if speed is zero.
+    // Runtime Create retains the serialized values.
+    Motion(Point p, std::uint8_t dir, std::uint8_t dist, std::uint8_t spd, bool editor_defaults=false)
+        : origin(p),body(p),direction(dir),distance(editor_defaults&&!spd?64:dist),
+          speed(editor_defaults&&!spd?4:spd) {
         reset();
     }
     void reset() {
