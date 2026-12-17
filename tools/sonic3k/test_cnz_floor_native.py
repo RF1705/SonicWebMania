@@ -81,7 +81,42 @@ def main(probe):
                         if state[4]:break
                     state=cmd('0 0')
                     assert state[4] and state[2]==0 and state[0]==96
-                    print(f'Plane {plane}: floor lifecycle, ground pull, snowboard acceleration, brake, jump and reset OK')
+                    # Ice configuration applies only to the selected plane.
+                    assert cmd(f'0 4194304 1 0 120 160 140 {1<<(1-plane)}')==state
+                    dry=cmd('1 0')
+                    assert abs(dry[2]-.046875)<.00001
+                    cmd('0 4')
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert cmd(f'0 4194304 1 0 120 160 140 {1<<plane}')==state
+                    for _ in range(20):state=cmd('1 0')
+                    assert abs(state[2]-.46875)<.00001
+                    for _ in range(10):state=cmd('0 0')
+                    assert abs(state[2]-.390625)<.00001
+                    for _ in range(4):state=cmd('-1 0')
+                    assert abs(state[2]-.265625)<.00001
+                    # A high-speed landing must not lose momentum when entering
+                    # or exiting ice, even while the direction is held.
+                    cmd('0 131072 8 0')
+                    state=cmd('0 0')
+                    assert state[4] and state[2]==8
+                    while state[0]<160:
+                        state=cmd('1 0')
+                        assert state[2]==8
+                    dry=cmd('1 0')
+                    assert 7.9<dry[2]<8
+                    jumped=cmd('1 1')
+                    assert not jumped[4] and jumped[2]>7.8
+                    # Respawn preserves configured terrain but clears momentum.
+                    cmd('0 4')
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[0]==96 and state[2]==0
+                    state=cmd('1 0')
+                    assert abs(state[2]-.0234375)<.00001
+                    print(f'Plane {plane}: floor lifecycle, ground pull, snowboard and ice friction OK')
                 finally:proc.stdin.close()
 
 
