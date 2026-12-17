@@ -102,9 +102,9 @@ class HydroStage:
     def camera(self,x,y):
         return (max(0,min(self.width-self.W,round(x)-self.W//2)),max(0,min(self.height-self.H,round(y)-self.H//2)))
 
-    def draw_layer(self,image,name,cx,cy,mask,transform=None):
+    def draw_layer(self,image,name,cx,cy,mask,transform=None,bg_offset=0):
         w,h,factor,raw=self.layers[name]
-        bg=name in self.backgrounds;ox=int(cx*factor) if bg else cx;oy=int(cy*factor) if bg else cy
+        bg=name in self.backgrounds;ox=int(cx*factor+bg_offset) if bg else cx;oy=int(cy*factor) if bg else cy
         for row in range(max(0,oy//16),min(h,(oy+image.height+15)//16)):
             for col in range(ox//16,(ox+image.width+15)//16):
                 if not bg and not 0<=col<w:continue
