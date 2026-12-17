@@ -187,6 +187,14 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def hazard_floor(self,x,top,bottom,plane):
+        self.proc.stdin.write(f'0 16777216 {x} {top} {bottom} {plane}\n')
+        self.proc.stdin.flush()
+        line=self.proc.stdout.readline()
+        if not line:raise RuntimeError('Movement probe stopped during hazard query')
+        value=int(line)
+        return None if value==-1 else value
+
     def configure_ice_blocks(self,regions):
         rows=list(regions)
         self.ice_block_count=len(rows)
