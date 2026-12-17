@@ -12,12 +12,13 @@ from icz_weather import Weather
 from icz_enemies import Enemies
 from icz_icedus import Icedus
 from icz_freeze import Freezing
+from icz_froster import Froster
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None,enemies_config=None,icedus_config=None,freeze_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None,enemies_config=None,icedus_config=None,freeze_config=None,froster_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -29,6 +30,8 @@ class IceCap(HydroStage):
         self.blocks=IceBlocks.load(self,blocks_config) if blocks_config is not None else IceBlocks()
         self.icicles=Icicles.load(self,icicles_config) if icicles_config is not None else Icicles()
         self.platforms=IcePlatforms.load(self,platforms_config) if platforms_config is not None else IcePlatforms()
+        if froster_config is not None and (folder,scene_id) in (('3K_ICZ','2'),('3K_ICZ2','1')):
+            self.boss=Froster.load(self,froster_config,self.platforms)
         self.weather=Weather.load(self,weather_config) if weather_config is not None else Weather()
         self.freezing=Freezing.load(self,freeze_config) if freeze_config is not None else Freezing()
         self.animated=None
@@ -62,7 +65,8 @@ class IceCap(HydroStage):
         self.icicles.reset()
         self.weather.reset();self.freezing.reset()
         self.enemies.reset();self.jump_attack=False;self.plane=plane
-        if self.boss:self.boss.reset()
+        if isinstance(self.boss,Froster):self.boss.bind(native)
+        elif self.boss:self.boss.reset()
         if self.animated is not None:self.animated.clock=0
         return native
 
@@ -73,6 +77,8 @@ class IceCap(HydroStage):
         action=g.pending;g.pending=0
         blocked=self.freezing.before_tick(native,g,jump,action)
         if blocked:direction=0;jump=down=False;self.jump_attack=False
+        if g.pending:
+            action=g.pending;g.pending=0
         if self.snowboard and not action:self.snowboard.before_tick(native)
         if action:self.jump_attack=False
         elif native.state[2]:self.jump_attack=bool(jump and not down and not (self.snowboard and self.snowboard.active))
@@ -88,7 +94,8 @@ class IceCap(HydroStage):
             self.platforms.reset(native.clock)
             self.weather.reset();self.freezing.reset()
             self.enemies.reset();self.jump_attack=False;g.defeated.clear()
-            if self.boss:self.boss.reset()
+            if isinstance(self.boss,Froster):self.boss.bind(native)
+            elif self.boss:self.boss.reset()
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
@@ -100,7 +107,9 @@ class IceCap(HydroStage):
                 bounce=self.enemies.tick(native,g,native.rolling or self.jump_attack)
                 if bounce is not None:native.launch(*bounce)
             if self.boss and not g.pending:
-                bounce=self.boss.tick(native,native.rolling or self.jump_attack,g)
+                attacking=not self.freezing.frozen and (native.rolling or self.jump_attack)
+                if isinstance(self.boss,Froster):bounce=self.boss.tick(native,attacking,g,self.freezing)
+                else:bounce=self.boss.tick(native,attacking,g)
                 if bounce is not None:native.launch(*bounce)
             self.weather.tick(*native.state[:2],native.vx,native.state[2],bool(self.snowboard and self.snowboard.active))
         self.plane=native.plane
@@ -160,9 +169,10 @@ def main():
     p.add_argument('--enemies',type=Path,help='Local IceCap enemy sprite and placement configuration')
     p.add_argument('--icedus',type=Path,help='Local Big Icedus arena configuration')
     p.add_argument('--freeze',type=Path,help='Local IceCap Act 2 freezing hazard configuration')
+    p.add_argument('--froster',type=Path,help='Local Egg Froster arena and linked platform configuration')
     a=p.parse_args()
     def factory(pack,folder,act):
-        return IceCap(pack,folder,act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies,a.icedus,a.freeze)
+        return IceCap(pack,folder,act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies,a.icedus,a.freeze,a.froster)
     scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
