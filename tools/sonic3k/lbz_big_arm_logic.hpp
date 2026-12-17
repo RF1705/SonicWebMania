@@ -17,7 +17,7 @@ constexpr Box spikes{-24,-56,32,-40};
 constexpr Box grasp{-92,-20,-60,26};
 constexpr Box arm_contact{-48,-11,10,11};
 
-enum class Phase { idle,swoop,patrol,bounce_pending,grab_pending,defeat_pending };
+enum class Phase { idle,swoop,patrol,bounce_pending,grab_pending,slam,recoil,defeat_pending };
 struct Pose {Point elbow,hand;};
 struct Events {
     bool turned=false,stopped=false,next_attack=false;

@@ -106,6 +106,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_lbz_beam_collision')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_logic.cpp', '-o', build / 'test_lbz_big_arm_logic')
         run(build / 'test_lbz_big_arm_logic')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_grab.cpp', '-o', build / 'test_lbz_big_arm_grab')
+        run(build / 'test_lbz_big_arm_grab')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
