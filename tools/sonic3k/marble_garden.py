@@ -149,6 +149,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--icz-snowboard',type=Path,help='Local IceCap snowboard route configuration')
     p.add_argument('--cnz-gravitron',type=Path,help='Local Egg Gravitron arena configuration for CNZ')
     p.add_argument('--cnz-bowling',type=Path,help='Local Bowling Spin arena configuration for CNZ')
     p.add_argument('--cnz-lighting',type=Path,help='Local Carnival Night lighting configuration')
@@ -166,6 +167,7 @@ if __name__=='__main__':
         from viewer import interactive
         from mgz_transition import Transition
         from carnival_night import CarnivalNight
+        from icecap import IceCap
         from cnz_orbits import Orbits
         from cnz_lighting import Lighting
         from hcz_stage import next_regular_scene
@@ -179,7 +181,9 @@ if __name__=='__main__':
                 if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
                 if scene.water_warning:print('Water unavailable:',scene.water_warning)
                 return scene
-            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory)
+            def ice_factory(pack,folder,act):
+                return IceCap(pack,folder,act,a.icz_snowboard)
+            transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory,ice_factory=ice_factory)
             try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
     print(f'{s.width}x{s.height}; {s.entity_count} placements; spawn {tuple(v/65536 for v in s.spawn)}')
