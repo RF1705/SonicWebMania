@@ -73,10 +73,11 @@ class IcePlatforms:
 
     def reset(self,clock=0):
         self.epoch=self.clock=clock
+        self.hidden=set()
 
     def draw(self,image,cx,cy):
         for r in self.rows:
-            if r.slot not in self.sprites:continue
+            if r.slot not in self.sprites or r.slot in self.hidden:continue
             sprite,frame=self.sprites[r.slot]
             x,y=r.position(self.clock,self.epoch)
             im=sprite.image(frame,1)
