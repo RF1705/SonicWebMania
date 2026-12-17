@@ -149,6 +149,7 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('pack',type=Path);p.add_argument('--act',choices=('1','2'),default='1')
     p.add_argument('--events',type=Path,help='Local JSON research regions keyed by act')
     p.add_argument('--quake-preview',action='store_true',help='Show a manually triggered earthquake in the screenshot')
+    p.add_argument('--icz-froster',type=Path,help='Local Egg Froster arena configuration')
     p.add_argument('--icz-freeze',type=Path,help='Local IceCap freezing hazard configuration')
     p.add_argument('--icz-icedus',type=Path,help='Local Big Icedus arena configuration')
     p.add_argument('--icz-enemies',type=Path,help='Local IceCap enemy configuration')
@@ -190,7 +191,7 @@ if __name__=='__main__':
                 if scene.water_warning:print('Water unavailable:',scene.water_warning)
                 return scene
             def ice_factory(pack,folder,act):
-                return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms,a.icz_weather,a.icz_enemies,a.icz_icedus,a.icz_freeze)
+                return IceCap(pack,folder,act,a.icz_snowboard,a.icz_ice,a.icz_blocks,a.icz_icicles,a.icz_platforms,a.icz_weather,a.icz_enemies,a.icz_icedus,a.icz_freeze,a.icz_froster)
             transition=Transition(s,native,a.probe,Path(tmp),MarbleGarden,next_regular_scene,target_events,boss_path=a.boss_sprite,next_factory=next_factory,ice_factory=ice_factory)
             try:interactive(s,native,transition,flight_controls=True)
             finally:transition.close()
