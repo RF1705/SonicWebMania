@@ -39,6 +39,8 @@ def real(pack_path):
         s=HydroStage(p,folder,'1')
         assert s.spawn==sonic_spawn(s.entities['Player'])
         print(folder,'Sonic spawn:',tuple(v/65536 for v in s.spawn))
+    assert [(slot,x//65536,y//65536) for slot,x,y,_ in s.entities['BeamRocket']]==[(784,17568,1556)]
+    assert [(slot,x//65536,y//65536) for slot,x,y,_ in s.entities['BigArm']]==[(785,17596,1144)]
     l=cannon_layout(s.entities)
     print('BallShooter components:',l)
     for path,anims in (('3K_LBZ/BallShooter.bin',('Base','Threads','Ball')),('3K_LBZ/Platform.bin',('Hatch',)),('3K_LBZ/BeamRocket.bin',('Body','LaserTurret','Laser'))):

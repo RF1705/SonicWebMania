@@ -100,6 +100,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_bridge_platform')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_water_physics.cpp', '-o', build / 'test_water_physics')
         run(build / 'test_water_physics')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_beam_logic.cpp', '-o', build / 'test_lbz_beam_logic')
+        run(build / 'test_lbz_beam_logic')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
