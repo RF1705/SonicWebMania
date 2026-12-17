@@ -184,6 +184,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def break_floor(self,col,row,width):
+        self.proc.stdin.write(f'0 524288 {col} {row} {width}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def configure_orbit(self,index,rx,ry,rate,phase=0):
         self.proc.stdin.write(f'0 262144 {index} {rx:.17g} {ry:.17g} {rate} {phase}\n')
         self.proc.stdin.flush()
