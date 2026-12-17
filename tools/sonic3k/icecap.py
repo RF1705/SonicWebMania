@@ -6,12 +6,13 @@ from objects import GameState
 from icz_snowboard import Snowboard
 from icz_ice import IceTerrain
 from icz_blocks import IceBlocks
+from icz_icicles import Icicles
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -20,6 +21,7 @@ class IceCap(HydroStage):
         self.snowboard=Snowboard.load(self,snowboard_config) if snowboard_config is not None else None
         self.ice=IceTerrain.load(self,ice_config) if ice_config is not None else IceTerrain()
         self.blocks=IceBlocks.load(self,blocks_config) if blocks_config is not None else IceBlocks()
+        self.icicles=Icicles.load(self,icicles_config) if icicles_config is not None else Icicles()
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -33,6 +35,7 @@ class IceCap(HydroStage):
             native.close()
             raise
         if self.snowboard:self.snowboard.reset()
+        self.icicles.reset()
         return native
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
@@ -48,10 +51,12 @@ class IceCap(HydroStage):
             self.rings.collected.clear();self.rings.sparkles.clear()
             g.collected_count=0
             if self.snowboard:self.snowboard.reset()
+            self.icicles.reset()
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
             g.collect(len(self.rings.collected))
+            self.icicles.tick(native,g,self.height)
         self.blocks.observe(native)
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
@@ -62,6 +67,7 @@ class IceCap(HydroStage):
         for name in self.behind:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG Low' else None)
         self.blocks.draw(image,cx,cy,self.tile)
         self.rings.draw(image,cx,cy)
+        self.icicles.draw(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
             self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         for name in self.front:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG High' else None)
@@ -84,8 +90,9 @@ def main():
     p.add_argument('--snowboard',type=Path,help='Local snowboard route configuration')
     p.add_argument('--ice',type=Path,help='Local ice surface configuration')
     p.add_argument('--blocks',type=Path,help='Local breakable ice block configuration')
+    p.add_argument('--icicles',type=Path,help='Local falling icicle configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks)
+    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
