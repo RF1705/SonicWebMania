@@ -8,12 +8,13 @@ from icz_ice import IceTerrain
 from icz_blocks import IceBlocks
 from icz_icicles import Icicles
 from icz_platforms import IcePlatforms
+from icz_weather import Weather
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -24,6 +25,19 @@ class IceCap(HydroStage):
         self.blocks=IceBlocks.load(self,blocks_config) if blocks_config is not None else IceBlocks()
         self.icicles=Icicles.load(self,icicles_config) if icicles_config is not None else Icicles()
         self.platforms=IcePlatforms.load(self,platforms_config) if platforms_config is not None else IcePlatforms()
+        self.weather=Weather.load(self,weather_config) if weather_config is not None else Weather()
+        self.animated=None
+        if self.weather.tiles_sprite:
+            import io
+            from animated_tiles import AnimatedTiles
+            with Image.open(io.BytesIO(pack.read('Data/Stages/'+folder+'/16x16Tiles.gif'))) as atlas:
+                self.animated=AnimatedTiles(pack,folder,atlas.getpalette(),scene_id,self.weather.tiles_sprite)
+
+    def tile(self,value):
+        if self.animated is not None:
+            tile=self.animated.tile(value)
+            if tile is not None:return tile
+        return super().tile(value)
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -41,6 +55,8 @@ class IceCap(HydroStage):
             raise
         if self.snowboard:self.snowboard.reset()
         self.icicles.reset()
+        self.weather.reset()
+        if self.animated is not None:self.animated.clock=0
         return native
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
@@ -58,27 +74,37 @@ class IceCap(HydroStage):
             if self.snowboard:self.snowboard.reset()
             self.icicles.reset()
             self.platforms.reset(native.clock)
+            self.weather.reset()
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
             g.collect(len(self.rings.collected))
             self.icicles.tick(native,g,self.height)
+            self.weather.tick(*native.state[:2],native.vx,native.state[2],bool(self.snowboard and self.snowboard.active))
         self.blocks.observe(native)
         self.platforms.clock=native.clock
+        if self.animated is not None:self.animated.clock=self.weather.age
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
 
     def render(self,x,y):
         cx,cy=self.camera(x,y)
         image=Image.new('RGBA',(self.W,self.H),(112,160,208,255))
-        for name in self.behind:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG Low' else None)
+        for name in self.backgrounds:
+            self.draw_layer(image,name,cx,cy,None,bg_offset=self.weather.age*self.weather.drift.get(name,0))
+        if self.weather.intensity>0:self.weather.draw(image,cx,cy,0)
+        for name in self.behind:
+            if name not in self.backgrounds:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG Low' else None)
         self.blocks.draw(image,cx,cy,self.tile)
         self.rings.draw(image,cx,cy)
         self.platforms.draw(image,cx,cy)
         self.icicles.draw(image,cx,cy)
+        if self.weather.intensity>0:self.weather.draw(image,cx,cy,1)
+        self.weather.draw_trail(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
             self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         for name in self.front:self.draw_layer(image,name,cx,cy,None,transform=self.blocks.transform if name=='FG High' else None)
+        if self.weather.intensity>0:self.weather.draw(image,cx,cy,2)
         ImageDraw.Draw(image).text((5,5),f'ICECAP | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
         if self.snowboard and self.snowboard.active:
             ImageDraw.Draw(image).text((5,18),'SNOWBOARD | LEFT/DOWN BRAKE | SPACE JUMP',fill='white',stroke_width=1,stroke_fill='black')
@@ -100,8 +126,9 @@ def main():
     p.add_argument('--blocks',type=Path,help='Local breakable ice block configuration')
     p.add_argument('--icicles',type=Path,help='Local falling icicle configuration')
     p.add_argument('--platforms',type=Path,help='Local moving ice platform configuration')
+    p.add_argument('--weather',type=Path,help='Local snow, background drift and animated tile configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms)
+    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
