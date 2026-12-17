@@ -10,18 +10,19 @@ from lbz_cylinders import Cylinders
 from lbz_elevators import Elevators
 from lbz_spikes import Rotors
 from lbz_enemies import Enemies
+from lbz_twin_hammer import TwinHammer
 from plane_switches import write_switches
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class LaunchBase(HydroStage):
-    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None,elevators_config=None,spikes_config=None,enemies_config=None):
+    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None,elevators_config=None,spikes_config=None,enemies_config=None,hammer_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
         self.springs=Springs(pack,folder,scene_id)
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
-        self.angle=0;self.boss=None;self.jump_attack=False
+        self.angle=0;self.boss=TwinHammer.load(self,hammer_config) if hammer_config is not None else None;self.jump_attack=False
         self.security=Security.load(self,security_config) if security_config is not None else Security()
         self.cylinders=Cylinders.load(self,cylinders_config) if cylinders_config is not None else Cylinders()
         self.elevators=Elevators.load(self,elevators_config) if elevators_config is not None else Elevators()
@@ -35,6 +36,7 @@ class LaunchBase(HydroStage):
         self.springs.write(springs);platforms.write_text('')
         write_switches(self.pack,switches,self.FOLDER,self.scene_id)
         self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
+        if self.boss:self.boss.reset()
         return Native(probe,fixture,plane,springs,platforms,switches)
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
@@ -56,6 +58,7 @@ class LaunchBase(HydroStage):
             self.rings.collected.clear();self.rings.sparkles.clear()
             g.defeated.clear();g.collected_count=0;self.springs.age=0;self.springs.active.clear()
             self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
+            if self.boss:self.boss.reset()
         else:
             self.rings.tick(*native.state[:2]);g.collect(len(self.rings.collected))
             self.springs.tick(native.fired)
@@ -64,6 +67,8 @@ class LaunchBase(HydroStage):
             bounce=self.enemies.tick(native,before,g,attacking,before_plane)
             if bounce is None and not g.pending:
                 bounce=self.security.tick(native,before,g,attacking,before_plane)
+            if self.boss and bounce is None and not g.pending:
+                bounce=self.boss.tick(native,before,attacking,g,before_plane)
             if g.pending or bounce is not None:
                 if self.cylinders.active:self.cylinders.stop('interrupted')
                 if self.elevators.active:self.elevators.stop('interrupted')
@@ -84,6 +89,7 @@ class LaunchBase(HydroStage):
         self.security.draw(image,cx,cy)
         self.rotors.draw(image,cx,cy)
         self.enemies.draw(image,cx,cy,self.game,self.rotors.plane)
+        if self.boss and self.boss.arena.plane==self.rotors.plane:self.boss.draw(image,cx,cy)
         self.cylinders.draw(image,cx,cy)
         self.elevators.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
@@ -97,6 +103,8 @@ class LaunchBase(HydroStage):
         if self.elevators.active:
             phase=self.elevators.states[self.elevators.active.slot]['phase'].upper()
             ImageDraw.Draw(image).text((5,31),f'ELEVATOR | {phase}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.boss and self.boss.active and not self.boss.complete:
+            ImageDraw.Draw(image).text((5,45),f'{self.boss.NAME} | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
@@ -115,8 +123,9 @@ def main():
     p.add_argument('--elevators',type=Path,help='Local Launch Base elevator configuration')
     p.add_argument('--spikes',type=Path,help='Local rotating spike configuration')
     p.add_argument('--enemies',type=Path,help='Local Launch Base enemy configuration')
+    p.add_argument('--hammer',type=Path,help='Local Twin Hammer arena configuration')
     a=p.parse_args()
-    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders,a.elevators,a.spikes,a.enemies)
+    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders,a.elevators,a.spikes,a.enemies,a.hammer)
     scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
