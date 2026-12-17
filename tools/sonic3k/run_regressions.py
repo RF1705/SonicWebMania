@@ -48,6 +48,7 @@ def main(pack, suite, compiler, route):
     test('icz_ice')
     test('icz_blocks')
     test('icz_icicles')
+    test('icz_platforms')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
@@ -94,6 +95,7 @@ def main(pack, suite, compiler, route):
         test('wheel_native', probe)
         test('cnz_floor_native', probe)
         test('icz_blocks_native', probe)
+        test('icz_platforms_native', probe)
         if suite == 'synthetic':
             return
         fixture = build / 'aiz1.geo'
