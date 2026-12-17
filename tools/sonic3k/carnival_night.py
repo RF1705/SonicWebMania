@@ -10,6 +10,7 @@ from cnz_orbits import Orbits
 from cnz_lighting import Lighting
 from cnz_enemies import Enemies
 from cnz_bowling import BowlingSpin
+from cnz_gravitron import Gravitron
 from water import WaterState
 from cnz_transition import CarnivalTransition
 from hcz_stage import next_regular_scene
@@ -19,7 +20,7 @@ from sprite_animation import SpriteFile,SonicAnimator
 
 
 class CarnivalNight(HydroStage):
-    def __init__(self,pack,folder,scene_id,orbit_config=None,lighting=None,tiles_sprite=None,bowling_config=None):
+    def __init__(self,pack,folder,scene_id,orbit_config=None,lighting=None,tiles_sprite=None,bowling_config=None,gravitron_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
@@ -31,7 +32,10 @@ class CarnivalNight(HydroStage):
         self.rings=RingState(pack,folder,scene_id)
         self.orbits=Orbits.from_stage(self,orbit_config)
         self.lighting=lighting if lighting is not None else Lighting()
-        if bowling_config is not None:self.boss=BowlingSpin.load(self,bowling_config)
+        if (folder,scene_id) in (('3K_CNZ','1'),('3K_CNZ1','1')) and bowling_config is not None:
+            self.boss=BowlingSpin.load(self,bowling_config)
+        elif (folder,scene_id) in (('3K_CNZ','2'),('3K_CNZ2','1')) and gravitron_config is not None:
+            self.boss=Gravitron.load(self,gravitron_config)
         self.water=None;self.water_warning=None;self.jump_attack=False
         if self.entities.get('Water'):
             try:self.water=WaterState(pack,self.entities['Water'],dry_level=self.height+64)
@@ -105,6 +109,8 @@ class CarnivalNight(HydroStage):
             if not held:
                 crouch=down and not 0<=native.riding<len(self.barrels.rows)
                 if native.state[2]:self.jump_attack=bool(jump and not crouch)
+                if isinstance(self.boss,Gravitron):
+                    native.set_ground_pull(self.boss.ground_pull(native,jump))
                 native.tick(direction,jump,crouch,boosted=bool(g.speed))
                 if native.state[2]:self.jump_attack=False
             else:self.jump_attack=False
@@ -120,7 +126,8 @@ class CarnivalNight(HydroStage):
                 recoil=self.enemies.tick(*native.state[:2],native.rolling or self.jump_attack,g,rolling=native.rolling and native.state[2])
                 if recoil is not None and not g.pending:native.launch(*recoil)
                 if self.boss and not g.pending:
-                    self.boss.tick(native,native.rolling or self.jump_attack,g)
+                    bounce=self.boss.tick(native,native.rolling or self.jump_attack,g)
+                    if bounce is not None and not g.pending:native.launch(*bounce)
         self.orbits.clock=native.clock
         if not native.fallen and action!=4:self.lighting.tick(*native.state[:2],native.clock)
         if self.animated is not None:self.animated.clock=native.clock
@@ -159,7 +166,7 @@ class CarnivalNight(HydroStage):
         if self.water and self.water.underwater:
             d.text((self.W-90,18),f'AIR {self.water.air/60:.1f}s',fill='white',stroke_width=1,stroke_fill='black')
         if self.boss and self.boss.active and not self.boss.complete:
-            d.text((5,18),f'BOWLING SPIN | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
+            d.text((5,18),f'{getattr(self.boss,"NAME","BOWLING SPIN")} | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
@@ -177,11 +184,12 @@ def main():
     p.add_argument('--lighting',type=Path,help='Local JSON blackout/restoration regions')
     p.add_argument('--tiles-sprite',help='Explicit local animated tile sprite resource path')
     p.add_argument('--bowling',type=Path,help='Local Bowling Spin arena configuration')
+    p.add_argument('--gravitron',type=Path,help='Local Egg Gravitron arena configuration')
     a=p.parse_args()
     def factory(pack,folder,act):
         config=Orbits.load(a.orbits,folder,act) if a.orbits else None
         lighting=Lighting.load(a.lighting,folder,act) if a.lighting else None
-        scene=CarnivalNight(pack,folder,act,config,lighting,a.tiles_sprite,a.bowling)
+        scene=CarnivalNight(pack,folder,act,config,lighting,a.tiles_sprite,a.bowling,a.gravitron)
         if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
         if scene.water_warning:print('Water unavailable:',scene.water_warning)
         return scene
