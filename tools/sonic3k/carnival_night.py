@@ -201,6 +201,7 @@ def main():
     p.add_argument('--tiles-sprite',help='Explicit local animated tile sprite resource path')
     p.add_argument('--bowling',type=Path,help='Local Bowling Spin arena configuration')
     p.add_argument('--gravitron',type=Path,help='Local Egg Gravitron arena configuration')
+    p.add_argument('--icz-snowboard',type=Path,help='Local IceCap snowboard route configuration')
     a=p.parse_args()
     def factory(pack,folder,act):
         config=Orbits.load(a.orbits,folder,act) if a.orbits else None
@@ -212,7 +213,9 @@ def main():
     scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
-        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene)
+        from icecap import IceCap
+        def ice_factory(pack,folder,act):return IceCap(pack,folder,act,a.icz_snowboard)
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene,ice_factory=ice_factory)
         try:interactive(scene,native,transition,flight_controls=True)
         finally:transition.close()
 
