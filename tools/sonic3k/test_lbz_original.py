@@ -54,6 +54,9 @@ def real(pack_path):
                 assert (f.rect[2]-f.rect[0],f.rect[3]-f.rect[1])==(8*(i+1),10)
             assert len(sprite.animations['Body'].frames)==14
             assert len(sprite.animations['LaserTurret'].frames)==17
+            spike=sprite.animations['SpikeBall']
+            assert (len(spike.frames),spike.speed,spike.loop)==(5,1,0)
+            assert [f.duration for f in spike.frames]==[2,2,2,2,1]
         print(path,'animations OK')
 
 
