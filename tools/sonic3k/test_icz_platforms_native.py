@@ -64,7 +64,22 @@ def main(probe):
                         if state[4]:break
                     assert state[4] and state[10]==0,state
                     assert abs(state[1]-(120+16*math.sin((state[9]-epoch)*4*math.tau/1024)))<.001,state
-                    print(f'Plane {plane}: ice platform carry, jump momentum, hazard floor and respawn OK')
+                    # Boss-owned platform collision can be removed mid-ride.
+                    before=state
+                    state=cmd('0 128 0 0')
+                    assert state[:2]==before[:2] and state[9]==before[9]
+                    assert not state[4] and state[10]==-1
+                    assert floor(round(state[0]),100,150)==-1
+                    state=cmd('0 0')
+                    assert state[1]>before[1] and state[10]==-1
+                    cmd('0 4')
+                    state=cmd('0 128 0 1')
+                    assert floor(96,100,150)==120
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[4] and state[10]==0
+                    print(f'Plane {plane}: ice platform carry, jump momentum, hazard floor, detachment and respawn OK')
                 finally:proc.stdin.close()
 
 
