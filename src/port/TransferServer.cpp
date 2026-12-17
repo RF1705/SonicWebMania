@@ -671,10 +671,10 @@ void TransferServer::RegisterRoutes()
             PublishEvent("Upload interrupted. Please try again.");
             return Fail(res, 400, "The upload was interrupted or could not be written.");
         }
-        if (!Storage::IsValidDataPackHeader(partPath)) {
+        if (!Storage::IsValidDataPack(partPath)) {
             std::filesystem::remove(partPath, ec);
             PublishEvent("That file is not a Data.rsdk.");
-            return Fail(res, 415, "That file is not a Sonic Mania Data.rsdk (missing RSDK signature).");
+            return Fail(res, 415, "That file is not a complete Data.rsdk (invalid RSDK header or file table).");
         }
 
         // While the engine reads Sonic Mania's pack (playing it, or a retro

@@ -1,0 +1,33 @@
+name: Port storage validation
+
+on:
+  push:
+    paths:
+      - 'src/port/Storage.*'
+      - 'src/port/UsbDrives.*'
+      - 'src/port/TransferServer.cpp'
+      - 'tests/storage-pack-validation.cpp'
+      - '.github/workflows/port-storage-validation.yml'
+  pull_request:
+    paths:
+      - 'src/port/Storage.*'
+      - 'src/port/UsbDrives.*'
+      - 'src/port/TransferServer.cpp'
+      - 'tests/storage-pack-validation.cpp'
+      - '.github/workflows/port-storage-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storage-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run standalone storage tests
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -DSWM_TARGET_WEBOS -Isrc/port \
+            tests/storage-pack-validation.cpp src/port/Storage.cpp src/port/UsbDrives.cpp \
+            -o /tmp/storage-pack-validation
+          /tmp/storage-pack-validation

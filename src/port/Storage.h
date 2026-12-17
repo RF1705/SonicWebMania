@@ -86,8 +86,11 @@ public:
     /** @return True when Sonic Mania's pack is installed (see DataPackPath()). */
     bool HasValidDataPack() const;
 
-    /** @return True when the file at @p path starts with the "RSDK" signature. */
+    /** Cheap probe: supported hashed RSDK signature and complete, nonempty file table. */
     static bool IsValidDataPackHeader(const std::string &path);
+
+    /** Also checks all table entries for out-of-bounds payloads; use before installing a pack. */
+    static bool IsValidDataPack(const std::string &path);
 
     /** Bytes available to the app on the data directory's filesystem. */
     std::uint64_t FreeBytes() const;

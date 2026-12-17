@@ -30,6 +30,55 @@ constexpr const char *kEngineLogName = "log.txt";
 /** Suffix of a Data.rsdk staged during play. */
 constexpr const char *kPendingSuffix = ".pending";
 
+// A hashed RSDK header has six signature bytes and a little-endian file count.
+// Each table record is a 16-byte key followed by an offset and a length.
+constexpr std::uint64_t kPackHeaderBytes = 8;
+constexpr std::uint64_t kPackEntryBytes = 24;
+
+std::uint32_t ReadLe32(const unsigned char *p)
+{
+    return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8)
+           | (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+}
+
+bool ValidatePack(const std::string &path, bool checkEntries)
+{
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec))
+        return false;
+    std::ifstream in(path, std::ios::binary);
+    std::array<unsigned char, kPackHeaderBytes> header{};
+    if (!in.read(reinterpret_cast<char *>(header.data()), header.size()))
+        return false;
+    if (header[0] != 'R' || header[1] != 'S' || header[2] != 'D' || header[3] != 'K' || header[4] != 'v'
+        || (header[5] != '3' && header[5] != '4' && header[5] != '5' && header[5] != 'B'))
+        return false;
+
+    const std::uint64_t count = header[6] | (static_cast<unsigned int>(header[7]) << 8);
+    if (!count)
+        return false;
+    const std::uint64_t tableEnd = kPackHeaderBytes + count * kPackEntryBytes;
+    in.seekg(0, std::ios::end);
+    const std::streamoff end = in.tellg();
+    if (end < 0 || static_cast<std::uint64_t>(end) < tableEnd)
+        return false;
+    if (!checkEntries)
+        return true;
+
+    const std::uint64_t fileSize = static_cast<std::uint64_t>(end);
+    in.seekg(kPackHeaderBytes, std::ios::beg);
+    std::array<unsigned char, kPackEntryBytes> entry{};
+    for (std::uint64_t i = 0; i < count; ++i) {
+        if (!in.read(reinterpret_cast<char *>(entry.data()), entry.size()))
+            return false;
+        const std::uint64_t offset = ReadLe32(entry.data() + 16);
+        const std::uint64_t size = ReadLe32(entry.data() + 20) & 0x7FFFFFFFu; // top bit is encryption flag
+        if (offset > fileSize || size > fileSize - offset || (size != 0 && offset < tableEnd))
+            return false;
+    }
+    return true;
+}
+
 /** Creates @p dir (and parents) and checks that a file can be written in it. */
 bool EnsureWritableDirectory(const fs::path &dir)
 {
@@ -153,15 +202,10 @@ bool Storage::HasValidDataPack() const { return !DataPackPath().empty(); }
 
 bool Storage::IsValidDataPackHeader(const std::string &path)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return false;
-
-    std::array<char, 4> signature{};
-    in.read(signature.data(), static_cast<std::streamsize>(signature.size()));
-    return in.gcount() == static_cast<std::streamsize>(signature.size()) && signature[0] == 'R' && signature[1] == 'S'
-           && signature[2] == 'D' && signature[3] == 'K';
+    return ValidatePack(path, false);
 }
+
+bool Storage::IsValidDataPack(const std::string &path) { return ValidatePack(path, true); }
 
 std::uint64_t Storage::FreeBytes() const
 {
@@ -192,7 +236,8 @@ int Storage::ApplyPendingFiles() const
         const std::string pendingPack = PendingPathFor(packPath);
         if (!fs::exists(pendingPack, ec))
             continue;
-        if (!IsValidDataPackHeader(pendingPack)) {
+        if (!IsValidDataPack(pendingPack)) {
+            std::fprintf(stderr, "[Storage] Discarding invalid staged pack: %s\n", pendingPack.c_str());
             fs::remove(pendingPack, ec);
             continue;
         }
