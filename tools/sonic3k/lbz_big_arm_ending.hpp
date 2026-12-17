@@ -59,7 +59,7 @@ struct EndingSequence {
             e.background_motion=true;e.background_dy=b.vy;
             if(timer==770) {
                 e.death_egg=true;
-                e.death_egg_position={std::int64_t(center+96)*unit,std::int64_t(c.top-48)*unit};
+                e.death_egg_position={(std::int64_t(c.left)+c.width+96)*unit,std::int64_t(c.top-48)*unit};
             }
         } else if(timer==940) {
             timer=0;phase=EndingPhase::clear_sky;

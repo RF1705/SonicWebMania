@@ -25,7 +25,7 @@ int main() {
     while(seq.timer<599)creep();
     e=creep();assert(e.background_600&&!e.background_motion);
     while(seq.timer<769)assert(!creep().falling_debris);
-    e=creep();assert(e.death_egg&&e.death_egg_position.x==17308LL*unit&&e.death_egg_position.y==1252LL*unit);
+    e=creep();assert(e.death_egg&&e.death_egg_position.x==17520LL*unit&&e.death_egg_position.y==1252LL*unit);
     while(seq.timer<829)assert(creep().background_motion);
     assert(!creep().background_motion);
     while(seq.timer<939)assert(!creep().begin_clear_sky);

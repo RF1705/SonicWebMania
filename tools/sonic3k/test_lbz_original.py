@@ -43,6 +43,9 @@ def real(pack_path):
     assert [(slot,x//65536,y//65536) for slot,x,y,_ in s.entities['BigArm']]==[(785,17596,1144)]
     big_arm=SpriteFile(p,'3K_LBZ/BigArm.bin')
     assert {name:len(anim.frames) for name,anim in big_arm.animations.items()}=={'Body':16,'FrontHand':6,'BackHand':6,'Bomb':1}
+    mini=SpriteFile(p,'3K_LBZ/DeatheggMini.bin')
+    assert list(mini.animations)==['DeathEgg','DeathEggDebrisSmall','DeathEggDebris','ExplosionMini','Smoke','EggmanFlyAway','EggRoboFlyAway','Flame']
+    assert [len(a.frames) for a in mini.animations.values()]==[1,2,5,4,4,6,6,6]
     l=cannon_layout(s.entities)
     print('BallShooter components:',l)
     for path,anims in (('3K_LBZ/BallShooter.bin',('Base','Threads','Ball')),('3K_LBZ/Platform.bin',('Hatch',)),('3K_LBZ/BeamRocket.bin',('Body','LaserTurret','Laser'))):

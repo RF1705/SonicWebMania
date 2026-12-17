@@ -114,6 +114,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_lbz_big_arm_defeat')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_ending.cpp', '-o', build / 'test_lbz_big_arm_ending')
         run(build / 'test_lbz_big_arm_ending')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_escape.cpp', '-o', build / 'test_lbz_big_arm_escape')
+        run(build / 'test_lbz_big_arm_escape')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
