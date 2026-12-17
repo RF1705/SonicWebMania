@@ -4,24 +4,30 @@ from PIL import Image,ImageDraw
 from hcz_stage import HydroStage
 from objects import GameState
 from icz_snowboard import Snowboard
+from icz_ice import IceTerrain
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
         self.angle=0;self.boss=None
         self.snowboard=Snowboard.load(self,snowboard_config) if snowboard_config is not None else None
+        self.ice=IceTerrain.load(self,ice_config) if ice_config is not None else IceTerrain()
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
         fixture=Path(directory)/'icz.geo'
         self.fixture(fixture)
         native=Native(probe,fixture,plane)
+        try:self.ice.configure(native)
+        except Exception:
+            native.close()
+            raise
         if self.snowboard:self.snowboard.reset()
         return native
 
@@ -70,8 +76,9 @@ def main():
     p.add_argument('--folder',required=True)
     p.add_argument('--act',default='1',choices=('1','2'))
     p.add_argument('--snowboard',type=Path,help='Local snowboard route configuration')
+    p.add_argument('--ice',type=Path,help='Local ice surface configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard)
+    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
