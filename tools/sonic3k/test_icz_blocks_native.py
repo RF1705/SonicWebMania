@@ -27,10 +27,14 @@ def main(probe):
                     def cmd(s):
                         proc.stdin.write(s+'\n');proc.stdin.flush()
                         return read()
+                    def floor(x,top,bottom):
+                        proc.stdin.write(f'0 16777216 {x} {top} {bottom} {plane}\n');proc.stdin.flush()
+                        return int(proc.stdout.readline())
                     try:
                         read()
                         state=cmd(f'0 8388608 1 10 6 1 2 {attack}')
                         assert state[-1]==-1
+                        assert floor(165,90,140)==96
                         for _ in range(120):state=cmd('1 0')
                         assert state[4] and state[0]<153 and state[2]==0 and state[-1]==-1,state
                         if attack==1:
@@ -49,10 +53,12 @@ def main(probe):
                             if state[-1]>=0:break
                             state=cmd('1 0')
                         assert state[-1]>=0,(plane,attack,state)
+                        assert floor(165,90,140)==128
                         for _ in range(20):state=cmd('1 0')
                         assert state[0]>160,state
                         state=cmd('0 4')
                         assert state[-1]==-1
+                        assert floor(165,90,140)==96
                         for _ in range(120):state=cmd('1 0')
                         assert state[0]<153 and state[-1]==-1,state
                     finally:proc.stdin.close()
