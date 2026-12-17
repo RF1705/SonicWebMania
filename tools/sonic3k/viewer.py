@@ -187,6 +187,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def set_frozen(self,enabled):
+        self.proc.stdin.write(f'0 67108864 {int(enabled)}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def configure_ice_platform(self,index):
         self.proc.stdin.write(f'0 33554432 {index}\n')
         self.proc.stdin.flush()
