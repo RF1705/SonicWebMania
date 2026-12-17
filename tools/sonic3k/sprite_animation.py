@@ -25,7 +25,7 @@ class Animation:
 
 
 class SpriteFile:
-    def __init__(self, pack, path, *, animation_encoding='utf-8'):
+    def __init__(self, pack, path, *, animation_encoding='utf-8', animation_aliases=None):
         r = Reader(pack.read('Data/Sprites/' + path), b'SPR\0')
         expected = r.u32()
         self.sheets = []
@@ -39,9 +39,13 @@ class SpriteFile:
                 self.sheets.append(rgba)
         self.hitbox_names = tuple(r.string() for _ in range(r.u8()))
         self.animations = {}
+        self.animation_names = []
+        animation_aliases = animation_aliases or {}
         actual = 0
-        for _ in range(r.u16()):
+        for index in range(r.u16()):
             name = r.take(r.u8()).decode(animation_encoding).rstrip('\0')
+            self.animation_names.append(name)
+            name = animation_aliases.get(index, name)
             n, speed, loop, rotation = r.u16(), r.u16(), r.u8(), r.u8()
             if name in self.animations or (n and loop >= n):
                 raise ValueError('Invalid animation definition')
