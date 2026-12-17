@@ -198,6 +198,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_mhz_jetmobile_ending')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_jetmobile_scroll.cpp', '-o', build / 'test_mhz_jetmobile_scroll')
         run(build / 'test_mhz_jetmobile_scroll')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_jetmobile_scene.cpp', '-o', build / 'test_mhz_jetmobile_scene')
+        run(build / 'test_mhz_jetmobile_scene')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
