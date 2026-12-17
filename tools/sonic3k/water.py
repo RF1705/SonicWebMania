@@ -11,7 +11,7 @@ class WaterState:
     COUNTDOWN_START=1080
     BUBBLE_SPEED=0x8800/65536
 
-    def __init__(self,pack,rows):
+    def __init__(self,pack,rows,dry_level=None):
         self.pools=[];self.sources=[];self.triggers=[];levels=[]
         for slot,fx,fy,values in rows:
             def raw(name):
@@ -32,8 +32,9 @@ class WaterState:
                     raise ValueError('Unsupported water height trigger')
                 self.triggers.append((slot,x,y,w/2,h/2,*vector('height'),field('speed')/2))
             else:raise ValueError('Unsupported water entity')
-        if len(levels)!=1:raise ValueError('Expected one global water level')
-        self.initial_level=levels[0]
+        if len(levels)>1 or (not levels and dry_level is None):raise ValueError('Expected one global water level')
+        if dry_level is not None and not math.isfinite(dry_level):raise ValueError('Invalid dry level')
+        self.initial_level=levels[0] if levels else dry_level
         self.sprites=SpriteFile(pack,'3K_Global/Water.bin')
         self.reset()
 
