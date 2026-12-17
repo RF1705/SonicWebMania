@@ -11,6 +11,7 @@ from cnz_lighting import Lighting
 from cnz_enemies import Enemies
 from cnz_bowling import BowlingSpin
 from cnz_gravitron import Gravitron
+from cnz_clear import Capsule
 from water import WaterState
 from cnz_transition import CarnivalTransition
 from hcz_stage import next_regular_scene
@@ -36,6 +37,8 @@ class CarnivalNight(HydroStage):
             self.boss=BowlingSpin.load(self,bowling_config)
         elif (folder,scene_id) in (('3K_CNZ','2'),('3K_CNZ2','1')) and gravitron_config is not None:
             self.boss=Gravitron.load(self,gravitron_config)
+        self.clear=Capsule.from_stage(self) if (folder,scene_id) in (('3K_CNZ','2'),('3K_CNZ2','1')) else None
+        self.elapsed=0
         self.water=None;self.water_warning=None;self.jump_attack=False
         if self.entities.get('Water'):
             try:self.water=WaterState(pack,self.entities['Water'],dry_level=self.height+64)
@@ -69,6 +72,8 @@ class CarnivalNight(HydroStage):
         self.lighting.reset();self.enemies.reset()
         if self.boss:self.boss.reset()
         if self.water:self.water.reset()
+        if self.clear:self.clear.reset()
+        self.elapsed=0
         self.jump_attack=False
         if self.animated is not None:self.animated.clock=0
         native=Native(probe,fixture,plane,springs,platforms)
@@ -89,11 +94,17 @@ class CarnivalNight(HydroStage):
         self.game.defeated.clear()
         if self.boss:self.boss.reset()
         if self.water:self.water.reset()
+        if self.clear:self.clear.reset()
+        self.elapsed=0
         self.jump_attack=False
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         g=self.game
         if g.lives<=0:return
+        if self.clear and self.clear.opened:
+            self.clear.tick(*native.state[:2],self.boss,g,self.elapsed,jump)
+            return
+        self.elapsed+=1
         g.tick()
         action=g.pending;g.pending=0
         before=native.state[:2]
@@ -128,6 +139,8 @@ class CarnivalNight(HydroStage):
                 if self.boss and not g.pending:
                     bounce=self.boss.tick(native,native.rolling or self.jump_attack,g)
                     if bounce is not None and not g.pending:native.launch(*bounce)
+        if self.clear and not native.fallen and action!=4:
+            self.clear.tick(*native.state[:2],self.boss,g,self.elapsed)
         self.orbits.clock=native.clock
         if not native.fallen and action!=4:self.lighting.tick(*native.state[:2],native.clock)
         if self.animated is not None:self.animated.clock=native.clock
@@ -154,6 +167,7 @@ class CarnivalNight(HydroStage):
         self.rings.draw(image,cx,cy)
         self.enemies.draw(image,cx,cy,self.game)
         if self.boss:self.boss.draw(image,cx,cy,self.floor_tile)
+        if self.clear:self.clear.draw(image,cx,cy)
         if self.cannons.active is None and (not self.game.immunity or self.game.immunity//4%2==0):
             self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         self.cannons.draw(image,cx,cy)
@@ -167,7 +181,9 @@ class CarnivalNight(HydroStage):
             d.text((self.W-90,18),f'AIR {self.water.air/60:.1f}s',fill='white',stroke_width=1,stroke_fill='black')
         if self.boss and self.boss.active and not self.boss.complete:
             d.text((5,18),f'{getattr(self.boss,"NAME","BOWLING SPIN")} | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
-        return image.convert('RGB')
+        image=image.convert('RGB')
+        if self.clear and self.clear.opened:self.clear.results.draw(image)
+        return image
 
 
 def main():
