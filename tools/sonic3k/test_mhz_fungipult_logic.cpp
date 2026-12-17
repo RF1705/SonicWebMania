@@ -40,10 +40,11 @@ int main() {
     weighted.platforms[0].riders=1;
     weighted.update_child(0,false);
     assert(!weighted.platforms[0].moving);
+    // At both exact endpoints the original's clamp clears the newly
+    // set movement flags during this same lower-child update.
     weighted.update_child(0,true);
-    assert(weighted.platforms[0].moving&&weighted.platforms[1].moving);
-    weighted.update_child(1,true);
-    assert(weighted.platforms[1].draw.y==-16*unit);
+    assert(!weighted.platforms[0].moving&&!weighted.platforms[1].moving);
+    assert(weighted.platforms[1].draw.y==-24*unit);
     Weight w(weighted.weight_spawn);
     assert(weight_gravity(weighted.config)==0x1c00);
     w.integrate(weighted.config);assert(w.vy==0x1c00);
