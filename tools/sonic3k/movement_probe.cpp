@@ -687,7 +687,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608 && jump!=16777216))) throw std::runtime_error("invalid input");
+                if(jump==16777216) {
+                    int x,top,bottom;unsigned plane;
+                    if(!(std::cin>>x>>top>>bottom>>plane)||plane>1||x<0||x>=int(g.w*16)||top<0||bottom<top||bottom-top>64)
+                        throw std::runtime_error("invalid hazard floor query");
+                    const auto floor=g.floorBetween(x,top,bottom,plane);
+                    std::cout<<(floor?*floor:-1)<<'\n'<<std::flush;
+                    continue;
+                }
                 p.fallen=false;
                 if(jump==8388608) {
                     unsigned count;
