@@ -1,0 +1,51 @@
+"""Synthetic floor destruction, overlap and respawn test on both planes."""
+import argparse
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def main(probe):
+    with tempfile.TemporaryDirectory() as tmp:
+        geo=Path(tmp)/'floor.geo'
+        w=h=32
+        masks=bytearray(2*1024*38)
+        for plane in range(2):
+            for i in range(16):masks[(plane*1024+1)*38+16+i]=1
+        tiles=[0xf001 if row==8 else 65535 for row in range(h) for _ in range(w)]
+        layer=struct.pack('<%dH'%(w*h),*tiles)
+        geo.write_bytes(b'S3KGEO1\0'+struct.pack('<HHii',w,h,96*65536,70*65536)+masks+layer+layer)
+        for plane in (0,1):
+            with subprocess.Popen([str(probe),str(geo),str(plane),'interactive'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True,bufsize=1) as proc:
+                proc.stdout.readline()
+                def read():
+                    line=proc.stdout.readline()
+                    if not line:raise RuntimeError('Movement probe stopped')
+                    return list(map(float,line.strip().split(',')))
+                def cmd(s):
+                    proc.stdin.write(s+'\n');proc.stdin.flush()
+                    return read()
+                try:
+                    read()
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[1]==128 and state[4]
+                    assert cmd('0 524288 5 8 3')==state
+                    assert cmd('0 524288 6 8 2')==state
+                    dropped=cmd('0 0')
+                    assert not dropped[4] and dropped[1]>128
+                    reset=cmd('0 4')
+                    assert reset[:5]==[96,70,0,0,0]
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[1]==128 and state[4]
+                    print(f'Plane {plane}: removal, overlapping removal and restoration OK')
+                finally:proc.stdin.close()
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('probe',type=Path)
+    main(p.parse_args().probe.resolve())
