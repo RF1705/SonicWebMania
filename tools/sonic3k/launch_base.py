@@ -7,12 +7,13 @@ from rings import RingState
 from springs import Springs
 from lbz_security import Security
 from lbz_cylinders import Cylinders
+from lbz_elevators import Elevators
 from plane_switches import write_switches
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class LaunchBase(HydroStage):
-    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None):
+    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None,elevators_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -21,6 +22,7 @@ class LaunchBase(HydroStage):
         self.angle=0;self.boss=None;self.jump_attack=False
         self.security=Security.load(self,security_config) if security_config is not None else Security()
         self.cylinders=Cylinders.load(self,cylinders_config) if cylinders_config is not None else Cylinders()
+        self.elevators=Elevators.load(self,elevators_config) if elevators_config is not None else Elevators()
 
     def start_native(self,probe,directory,plane=0):
         from viewer import Native
@@ -28,7 +30,7 @@ class LaunchBase(HydroStage):
         self.fixture(fixture)
         self.springs.write(springs);platforms.write_text('')
         write_switches(self.pack,switches,self.FOLDER,self.scene_id)
-        self.security.reset();self.cylinders.reset();self.jump_attack=False
+        self.security.reset();self.cylinders.reset();self.elevators.reset();self.jump_attack=False
         return Native(probe,fixture,plane,springs,platforms,switches)
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
@@ -39,7 +41,8 @@ class LaunchBase(HydroStage):
         before=native.state[:2];before_plane=native.plane
         if action:self.jump_attack=False
         elif native.state[2]:self.jump_attack=bool(jump and not down)
-        transported=self.cylinders.tick(native,direction,jump,action)
+        transported=self.elevators.tick(native,up,down,action,allow_entry=self.cylinders.active is None)
+        if not transported:transported=self.cylinders.tick(native,direction,jump,action)
         if transported:self.jump_attack=False
         else:native.tick(g.knock if action==8 else direction,jump,down,action=action,boosted=bool(g.speed))
         if native.state[2]:self.jump_attack=False
@@ -48,13 +51,14 @@ class LaunchBase(HydroStage):
             g.pending=0
             self.rings.collected.clear();self.rings.sparkles.clear()
             g.collected_count=0;self.springs.age=0;self.springs.active.clear()
-            self.security.reset();self.cylinders.reset();self.jump_attack=False
+            self.security.reset();self.cylinders.reset();self.elevators.reset();self.jump_attack=False
         else:
             self.rings.tick(*native.state[:2]);g.collect(len(self.rings.collected))
             self.springs.tick(native.fired)
             bounce=self.security.tick(native,before,g,native.rolling or self.jump_attack,before_plane)
             if bounce is not None:
                 if self.cylinders.active:self.cylinders.stop('interrupted')
+                if self.elevators.active:self.elevators.stop('interrupted')
                 native.launch(*bounce)
         self.sonic.tick(native.vx,native.state[2],direction,native.charge,native.crouch,native.rolling)
         self.angle=native.angle if native.state[2] else 0
@@ -71,13 +75,18 @@ class LaunchBase(HydroStage):
         self.rings.draw(image,cx,cy);self.springs.draw(image,cx,cy)
         self.security.draw(image,cx,cy)
         self.cylinders.draw(image,cx,cy)
+        self.elevators.draw(image,cx,cy)
         self.sonic.draw(image,round(x)-cx,round(y)-cy,self.angle)
         self.cylinders.draw(image,cx,cy,front=True)
+        self.elevators.draw(image,cx,cy,front=True)
         for name in self.front:self.draw_layer(image,name,cx,cy,None)
         act=2 if self.FOLDER=='3K_LBZ2' or self.scene_id=='2' else 1
         ImageDraw.Draw(image).text((5,5),f'LAUNCH BASE {act} | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
         if self.security.active:
             ImageDraw.Draw(image).text((5,18),'ALARM | FLYBOT INTERCEPT',fill='#ffb0a0',stroke_width=1,stroke_fill='black')
+        if self.elevators.active:
+            phase=self.elevators.states[self.elevators.active.slot]['phase'].upper()
+            ImageDraw.Draw(image).text((5,31),f'ELEVATOR | {phase}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
 
 
@@ -93,8 +102,9 @@ def main():
     p.add_argument('--folder',required=True);p.add_argument('--act',default='1',choices=('1','2'))
     p.add_argument('--security',type=Path,help='Local Launch Base alarm and Flybot configuration')
     p.add_argument('--cylinders',type=Path,help='Local Launch Base spiral transport configuration')
+    p.add_argument('--elevators',type=Path,help='Local Launch Base elevator configuration')
     a=p.parse_args()
-    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders)
+    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders,a.elevators)
     scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
