@@ -10,6 +10,9 @@ from cnz_orbits import Orbits
 from cnz_lighting import Lighting
 from cnz_enemies import Enemies
 from cnz_bowling import BowlingSpin
+from water import WaterState
+from cnz_transition import CarnivalTransition
+from hcz_stage import next_regular_scene
 from rings import RingState
 from animated_tiles import AnimatedTiles
 from sprite_animation import SpriteFile,SonicAnimator
@@ -29,6 +32,10 @@ class CarnivalNight(HydroStage):
         self.orbits=Orbits.from_stage(self,orbit_config)
         self.lighting=lighting if lighting is not None else Lighting()
         if bowling_config is not None:self.boss=BowlingSpin.load(self,bowling_config)
+        self.water=None;self.water_warning=None;self.jump_attack=False
+        if self.entities.get('Water'):
+            try:self.water=WaterState(pack,self.entities['Water'],dry_level=self.height+64)
+            except (KeyError,ValueError) as exc:self.water_warning=str(exc)
         self.animated=None
         self.animation_warning=None
         import io
@@ -57,6 +64,8 @@ class CarnivalNight(HydroStage):
         self.barrels.reset();self.bounces.reset();self.cannons.reset()
         self.lighting.reset();self.enemies.reset()
         if self.boss:self.boss.reset()
+        if self.water:self.water.reset()
+        self.jump_attack=False
         if self.animated is not None:self.animated.clock=0
         native=Native(probe,fixture,plane,springs,platforms)
         try:self.orbits.configure(native,len(self.barrels.rows))
@@ -75,6 +84,8 @@ class CarnivalNight(HydroStage):
         self.game.collected_count=0
         self.game.defeated.clear()
         if self.boss:self.boss.reset()
+        if self.water:self.water.reset()
+        self.jump_attack=False
 
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         g=self.game
@@ -86,21 +97,30 @@ class CarnivalNight(HydroStage):
             native.tick(0,action=4)
             self.reset_after_death(native,count_life=False)
         elif action==8:
-            self.cannons.reset()
+            self.cannons.reset();self.jump_attack=False
             native.tick(g.knock,action=8)
         else:
             self.barrels.tick(native,up,down)
             held=self.cannons.tick(native,direction,jump,down,up)
-            if not held:native.tick(direction,jump,down and not 0<=native.riding<len(self.barrels.rows),boosted=bool(g.speed))
+            if not held:
+                crouch=down and not 0<=native.riding<len(self.barrels.rows)
+                if native.state[2]:self.jump_attack=bool(jump and not crouch)
+                native.tick(direction,jump,crouch,boosted=bool(g.speed))
+                if native.state[2]:self.jump_attack=False
+            else:self.jump_attack=False
             if native.fallen:self.reset_after_death(native)
-            elif not held and not self.cannons.capture(native,before):
+            else:
+                if self.water:
+                    self.water.tick(*native.state[:2],g)
+                    if self.water.transition is not None:native.set_underwater(self.water.underwater)
+            if not native.fallen and not g.pending and not held and not self.cannons.capture(native,before):
                 self.bounces.tick(native,before)
                 self.rings.tick(*native.state[:2])
                 g.collect(len(self.rings.collected))
-                recoil=self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],g,rolling=native.rolling and native.state[2])
+                recoil=self.enemies.tick(*native.state[:2],native.rolling or self.jump_attack,g,rolling=native.rolling and native.state[2])
                 if recoil is not None and not g.pending:native.launch(*recoil)
                 if self.boss and not g.pending:
-                    self.boss.tick(native,native.rolling or not native.state[2],g)
+                    self.boss.tick(native,native.rolling or self.jump_attack,g)
         self.orbits.clock=native.clock
         if not native.fallen and action!=4:self.lighting.tick(*native.state[:2],native.clock)
         if self.animated is not None:self.animated.clock=native.clock
@@ -132,9 +152,12 @@ class CarnivalNight(HydroStage):
         self.cannons.draw(image,cx,cy)
         for name in self.front:
             self.draw_layer(image,name,cx,cy,None,transform=transform if name=='FG High' else None)
+        if self.water:self.water.draw(image,cx,cy,x,y)
         image=self.lighting.apply(image)
         d=ImageDraw.Draw(image)
         d.text((5,5),f'CARNIVAL NIGHT | RINGS {self.game.rings} LIVES {self.game.lives} SCORE {self.game.score}',fill='white',stroke_width=1,stroke_fill='black')
+        if self.water and self.water.underwater:
+            d.text((self.W-90,18),f'AIR {self.water.air/60:.1f}s',fill='white',stroke_width=1,stroke_fill='black')
         if self.boss and self.boss.active and not self.boss.complete:
             d.text((5,18),f'BOWLING SPIN | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
         return image.convert('RGB')
@@ -155,18 +178,19 @@ def main():
     p.add_argument('--tiles-sprite',help='Explicit local animated tile sprite resource path')
     p.add_argument('--bowling',type=Path,help='Local Bowling Spin arena configuration')
     a=p.parse_args()
-    config=Orbits.load(a.orbits,a.folder,a.act) if a.orbits else None
-    lighting=Lighting.load(a.lighting,a.folder,a.act) if a.lighting else None
-    scene=CarnivalNight(Pack(a.pack),a.folder,a.act,config,lighting,a.tiles_sprite,a.bowling)
-    if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
+    def factory(pack,folder,act):
+        config=Orbits.load(a.orbits,folder,act) if a.orbits else None
+        lighting=Lighting.load(a.lighting,folder,act) if a.lighting else None
+        scene=CarnivalNight(pack,folder,act,config,lighting,a.tiles_sprite,a.bowling)
+        if scene.animation_warning:print('Animated tiles unavailable:',scene.animation_warning)
+        if scene.water_warning:print('Water unavailable:',scene.water_warning)
+        return scene
+    scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
-        class Preview:
-            def tick(self,direction,jump=False,down=False,up=False):
-                scene.tick_native(native,direction,jump,down,up)
-            def render(self):return scene.render(*native.state[:2])
-        try:interactive(scene,native,Preview(),flight_controls=True)
-        finally:native.close()
+        transition=CarnivalTransition(scene,native,a.probe,Path(tmp),factory,next_regular_scene)
+        try:interactive(scene,native,transition,flight_controls=True)
+        finally:transition.close()
 
 
 if __name__=='__main__':main()
