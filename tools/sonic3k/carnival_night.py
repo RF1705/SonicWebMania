@@ -93,7 +93,8 @@ class CarnivalNight(HydroStage):
                 self.bounces.tick(native,before)
                 self.rings.tick(*native.state[:2])
                 g.collect(len(self.rings.collected))
-                self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],g)
+                recoil=self.enemies.tick(*native.state[:2],native.rolling or not native.state[2],g,rolling=native.rolling and native.state[2])
+                if recoil is not None and not g.pending:native.launch(*recoil)
         self.orbits.clock=native.clock
         if not native.fallen and action!=4:self.lighting.tick(*native.state[:2],native.clock)
         if self.animated is not None:self.animated.clock=native.clock
