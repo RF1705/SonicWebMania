@@ -68,9 +68,11 @@ def main(pack, suite, compiler, route):
     test('lbz_ball_shooter')
     test('lbz_cannon_logic')
     test('lbz_original')
+    test('lbz_mhz_handoff')
     if suite != 'synthetic':
         test('cnz_water', pack)
         test('lbz_original', pack)
+        test('lbz_mhz_handoff', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)

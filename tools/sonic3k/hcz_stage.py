@@ -34,7 +34,8 @@ class HydroStage:
         carnival=bool(re.fullmatch(r'3K_CNZ(?:[12])?',folder)) and scene_id in ('1','2')
         icecap=(folder,scene_id) in (('3K_ICZ','1'),('3K_ICZ','2'),('3K_ICZ1','1'),('3K_ICZ2','1'))
         launchbase=(folder,scene_id) in (('3K_LBZ','1'),('3K_LBZ','2'),('3K_LBZ1','1'),('3K_LBZ2','1'))
-        if not (carnival or icecap or launchbase) and (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
+        mushroom=folder=='3K_MHZ' and scene_id in ('1','2')
+        if not (carnival or icecap or launchbase or mushroom) and (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
             raise ValueError('Unsupported stage preview')
         self.pack=pack;self.FOLDER=folder;self.scene_id=scene_id
         self.layers={};self.entities={}
@@ -46,7 +47,7 @@ class HydroStage:
             r.take(r.u16()*6);r.compressed();raw=r.compressed()
             if not w or not h or len(raw)!=w*h*2 or name in self.layers:raise ValueError('Invalid scene layer')
             self.layers[name]=(w,h,factor,raw)
-        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper','Cannon','CNZCannon','Platform','RotatingPlatform','CNZRotatingPlatform','Clamer','ClamerBot','Batbot','BatBot','Sparkle','Blaster','Blastoid','BowlingSpin','CNZ1Boss','EggGravitron','Gravitron','CNZ2Boss','Icicle','FallingIcicle','ICZIcicle','IcePlatform','ICZPlatform','Penguinator','StarPointer','BigIcedus','Icedus','ICZ1Boss','EggFroster','Froster','ICZ2Boss','Alarm','AlarmSensor','LBZAlarm','Flybot767Spawner','Cylinder','SpinTube','LBZCylinder','TransportTube','Elevator','LBZElevator','TubeElevator','TransportElevator','SpikedCylinder','SpikeCylinder','LBZSpikeCylinder','RotatingSpikes','SnailBlaster','SnaleBlaster','Orbinaut','Ribot','Corkey','Corkery','TwinHammer','LBZ1Boss','SwingingSpikes','LBZPlatform','MovingPlatform','LBZMovingPlatform','BallShooter','EggCannon','LBZ2Boss','Moeve','Denden','Uni','Keroppo','LBZFlamethrower','PneumaticTube','SlapLauncher','Teacup','PlatformNode','DoorTrigger','ExhaustPort','ReversingDoor','Zipline','CollapsingPlatform','LatchCrate','EggMobile','BeamRocket','BigArm','BoundsMarker','WaterSpout','BreakablePipe','ScanLaser','SpinLauncher','HangPoint','Fan','BGSwitch') for k in (md5(n),words(md5(n)))}
+        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper','Cannon','CNZCannon','Platform','RotatingPlatform','CNZRotatingPlatform','Clamer','ClamerBot','Batbot','BatBot','Sparkle','Blaster','Blastoid','BowlingSpin','CNZ1Boss','EggGravitron','Gravitron','CNZ2Boss','Icicle','FallingIcicle','ICZIcicle','IcePlatform','ICZPlatform','Penguinator','StarPointer','BigIcedus','Icedus','ICZ1Boss','EggFroster','Froster','ICZ2Boss','Alarm','AlarmSensor','LBZAlarm','Flybot767Spawner','Cylinder','SpinTube','LBZCylinder','TransportTube','Elevator','LBZElevator','TubeElevator','TransportElevator','SpikedCylinder','SpikeCylinder','LBZSpikeCylinder','RotatingSpikes','SnailBlaster','SnaleBlaster','Orbinaut','Ribot','Corkey','Corkery','TwinHammer','LBZ1Boss','SwingingSpikes','LBZPlatform','MovingPlatform','LBZMovingPlatform','BallShooter','EggCannon','LBZ2Boss','Moeve','Denden','Uni','Keroppo','LBZFlamethrower','PneumaticTube','SlapLauncher','Teacup','PlatformNode','DoorTrigger','ExhaustPort','ReversingDoor','Zipline','CollapsingPlatform','LatchCrate','EggMobile','BeamRocket','BigArm','BoundsMarker','WaterSpout','BreakablePipe','ScanLaser','SpinLauncher','HangPoint','Fan','BGSwitch','Mushroom','PlatShroom','Fungipult','ParaShroom','PathInverter','UncurlPlant','VineTrap','FlingRamp','GymBar','HoistPulley','FlingSwing','Tonba','TefuTefu','MoguMogu','HeyHo','Kekko','JetMobile','S3K_MHZ2Outro','EggRobo','Knuckles','Spring','ItemBox','StarPost','Spikes','SpecialRing','Button','ButtonDoor','BreakableWall','Decoration','FXAniTiles','InvisibleBlock','ForceUnstick','Animals','Hidden','TitleCard','Music','HUD') for k in (md5(n),words(md5(n)))}
         sizes={0:1,1:2,2:4,3:1,4:2,5:4,6:4,7:4,9:8,10:4,11:4}
         self.entity_count=0
         for _ in range(r.u8()):
@@ -58,7 +59,7 @@ class HydroStage:
                 values={k:r.take(r.u16()*2 if t==8 else sizes[t]) for k,t in fields}
                 if key in names:self.entities.setdefault(names[key],[]).append((slot,x,y,values))
         if r.pos!=len(r.data):raise ValueError('Invalid scene length')
-        if launchbase:
+        if launchbase or mushroom:
             from lbz_original import sonic_spawn
             self.spawn=sonic_spawn(self.entities['Player'])
         else:
@@ -73,7 +74,7 @@ class HydroStage:
             if atlas.mode!='P' or atlas.size!=(16,16384):raise ValueError('Invalid indexed atlas')
             self.atlas=atlas.convert('RGBA');self.atlas.putalpha(atlas.point([0]+[255]*255,mode='L'))
         self.cache={}
-        if carnival or icecap or launchbase:
+        if carnival or icecap or launchbase or mushroom:
             self.terrain_palette=None
             self.backgrounds=tuple(name for name in self.layers if name.startswith('BG') or name=='Background')
             self.behind=self.backgrounds+('FG Low',)+tuple(name for name in ('Platform','Move Low','Move') if name in self.layers)
