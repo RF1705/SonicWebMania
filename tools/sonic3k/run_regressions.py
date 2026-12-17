@@ -66,7 +66,11 @@ def main(pack, suite, compiler, route):
     test('lbz_water')
     test('lbz_platforms')
     test('lbz_ball_shooter')
-    if suite != 'synthetic':test('cnz_water', pack)
+    test('lbz_cannon_logic')
+    test('lbz_original')
+    if suite != 'synthetic':
+        test('cnz_water', pack)
+        test('lbz_original', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)

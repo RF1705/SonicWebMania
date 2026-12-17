@@ -46,7 +46,7 @@ class HydroStage:
             r.take(r.u16()*6);r.compressed();raw=r.compressed()
             if not w or not h or len(raw)!=w*h*2 or name in self.layers:raise ValueError('Invalid scene layer')
             self.layers[name]=(w,h,factor,raw)
-        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper','Cannon','CNZCannon','Platform','RotatingPlatform','CNZRotatingPlatform','Clamer','ClamerBot','Batbot','BatBot','Sparkle','Blaster','Blastoid','BowlingSpin','CNZ1Boss','EggGravitron','Gravitron','CNZ2Boss','Icicle','FallingIcicle','ICZIcicle','IcePlatform','ICZPlatform','Penguinator','StarPointer','BigIcedus','Icedus','ICZ1Boss','EggFroster','Froster','ICZ2Boss','Alarm','AlarmSensor','LBZAlarm','Flybot767Spawner','Cylinder','SpinTube','LBZCylinder','TransportTube','Elevator','LBZElevator','TubeElevator','TransportElevator','SpikedCylinder','SpikeCylinder','LBZSpikeCylinder','RotatingSpikes','SnailBlaster','SnaleBlaster','Orbinaut','Ribot','Corkey','Corkery','TwinHammer','LBZ1Boss','SwingingSpikes','LBZPlatform','MovingPlatform','LBZMovingPlatform','BallShooter','EggCannon','LBZ2Boss') for k in (md5(n),words(md5(n)))}
+        names={k:n for n in ('Player','Water','HCZIntroTunnel','GenericTrigger','ActClear','BigShaker','Ring','PlaneSwitch','Capsule','HCZ2WallEvent','Barrel','RotatingBarrel','CNZBarrel','Balloon','CNZBalloon','Bumper','CNZBumper','Cannon','CNZCannon','Platform','RotatingPlatform','CNZRotatingPlatform','Clamer','ClamerBot','Batbot','BatBot','Sparkle','Blaster','Blastoid','BowlingSpin','CNZ1Boss','EggGravitron','Gravitron','CNZ2Boss','Icicle','FallingIcicle','ICZIcicle','IcePlatform','ICZPlatform','Penguinator','StarPointer','BigIcedus','Icedus','ICZ1Boss','EggFroster','Froster','ICZ2Boss','Alarm','AlarmSensor','LBZAlarm','Flybot767Spawner','Cylinder','SpinTube','LBZCylinder','TransportTube','Elevator','LBZElevator','TubeElevator','TransportElevator','SpikedCylinder','SpikeCylinder','LBZSpikeCylinder','RotatingSpikes','SnailBlaster','SnaleBlaster','Orbinaut','Ribot','Corkey','Corkery','TwinHammer','LBZ1Boss','SwingingSpikes','LBZPlatform','MovingPlatform','LBZMovingPlatform','BallShooter','EggCannon','LBZ2Boss','Moeve','Denden','Uni','Keroppo','LBZFlamethrower','PneumaticTube','SlapLauncher','Teacup','PlatformNode','DoorTrigger','ExhaustPort','ReversingDoor','Zipline','CollapsingPlatform','LatchCrate','EggMobile','BeamRocket','BigArm','BoundsMarker','WaterSpout','BreakablePipe','ScanLaser','SpinLauncher','HangPoint','Fan','BGSwitch') for k in (md5(n),words(md5(n)))}
         sizes={0:1,1:2,2:4,3:1,4:2,5:4,6:4,7:4,9:8,10:4,11:4}
         self.entity_count=0
         for _ in range(r.u8()):
@@ -58,8 +58,12 @@ class HydroStage:
                 values={k:r.take(r.u16()*2 if t==8 else sizes[t]) for k,t in fields}
                 if key in names:self.entities.setdefault(names[key],[]).append((slot,x,y,values))
         if r.pos!=len(r.data):raise ValueError('Invalid scene length')
-        if len(self.entities['Player'])!=1:raise ValueError('Expected one player placement')
-        self.spawn=self.entities['Player'][0][1:3]
+        if launchbase:
+            from lbz_original import sonic_spawn
+            self.spawn=sonic_spawn(self.entities['Player'])
+        else:
+            if len(self.entities['Player'])!=1:raise ValueError('Expected one player placement')
+            self.spawn=self.entities['Player'][0][1:3]
         a,b=self.layers['FG Low'],self.layers['FG High']
         if a[:2]!=b[:2]:raise ValueError('Mismatched foreground geometry')
         self.width,self.height=a[0]*16,a[1]*16
