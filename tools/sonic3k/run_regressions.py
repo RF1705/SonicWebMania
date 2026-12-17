@@ -110,6 +110,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_lbz_big_arm_grab')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_drop.cpp', '-o', build / 'test_lbz_big_arm_drop')
         run(build / 'test_lbz_big_arm_drop')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_defeat.cpp', '-o', build / 'test_lbz_big_arm_defeat')
+        run(build / 'test_lbz_big_arm_defeat')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
