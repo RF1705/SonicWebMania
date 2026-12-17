@@ -83,6 +83,7 @@ def main(pack, suite, compiler, route):
         test('moving_wall_native', probe)
         test('vertical_wrap_native', probe)
         test('wheel_native', probe)
+        test('cnz_floor_native', probe)
         if suite == 'synthetic':
             return
         fixture = build / 'aiz1.geo'
