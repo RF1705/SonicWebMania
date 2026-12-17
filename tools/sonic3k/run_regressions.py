@@ -91,6 +91,7 @@ def main(pack, suite, compiler, route):
     test('fbz_magnets')
     test('fbz_magnetic_objects')
     test('fbz_propellers')
+    test('fbz_launchers')
     if suite != 'synthetic':
         test('cnz_water', pack)
         test('lbz_original', pack)
@@ -117,6 +118,7 @@ def main(pack, suite, compiler, route):
         test('fbz_magnets', pack)
         test('fbz_magnetic_objects', pack)
         test('fbz_propellers', pack)
+        test('fbz_launchers', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
@@ -222,6 +224,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_fbz_magnetic_objects')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fbz_propeller_logic.cpp', '-o', build / 'test_fbz_propeller_logic')
         run(build / 'test_fbz_propeller_logic')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fbz_launchers.cpp', '-o', build / 'test_fbz_launchers')
+        run(build / 'test_fbz_launchers')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
