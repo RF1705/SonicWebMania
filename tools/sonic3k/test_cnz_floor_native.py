@@ -55,7 +55,33 @@ def main(probe):
                     assert cmd('0 1048576 -0.45')==jumped
                     airborne=cmd('0 0')
                     assert abs(airborne[2]-jumped[2])<.00001
-                    print(f'Plane {plane}: floor lifecycle, ground pull and jump escape OK')
+                    reset=cmd('0 4')
+                    assert reset[:5]==[96,70,0,0,0]
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    assert state[4] and state[1]==128
+                    assert cmd('0 2097152 1')==state
+                    epoch=state[9]
+                    for _ in range(30):state=cmd('0 0')
+                    assert state[4] and 6<state[2]<=12 and state[9]==epoch+30
+                    speed=state[2]
+                    for _ in range(8):state=cmd('-1 0')
+                    assert state[4] and 2<=state[2]<speed
+                    speed=state[2]
+                    state=cmd('0 1')
+                    assert not state[4] and state[3]<0 and state[2]>=speed
+                    assert cmd('0 2097152 0')==state
+                    # Respawn clears the mode even when still enabled.
+                    cmd('0 2097152 1')
+                    reset=cmd('0 4')
+                    assert reset[:5]==[96,70,0,0,0]
+                    for _ in range(90):
+                        state=cmd('0 0')
+                        if state[4]:break
+                    state=cmd('0 0')
+                    assert state[4] and state[2]==0 and state[0]==96
+                    print(f'Plane {plane}: floor lifecycle, ground pull, snowboard acceleration, brake, jump and reset OK')
                 finally:proc.stdin.close()
 
 
