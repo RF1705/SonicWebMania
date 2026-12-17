@@ -6,8 +6,8 @@ from export_aiz import Reader, md5, words
 from sprite_animation import SpriteFile
 
 
-def load_animations(pack, folder):
-    r=Reader(pack.read('Data/Stages/'+folder+'/Scene1.bin'),b'SCN\0')
+def load_animations(pack, folder, scene_id='1'):
+    r=Reader(pack.read('Data/Stages/'+folder+'/Scene'+scene_id+'.bin'),b'SCN\0')
     r.take(16);r.take(r.u8()+1)
     for _ in range(r.u8()):
         r.u8();r.string();r.take(10);r.take(r.u16()*6)
@@ -32,12 +32,12 @@ def load_animations(pack, folder):
 
 
 class AnimatedTiles:
-    def __init__(self,pack,folder,palette):
-        self.rows=load_animations(pack,folder)
+    def __init__(self,pack,folder,palette,scene_id='1',sprite_path='3K_AIZ/AniTiles.bin'):
+        self.rows=load_animations(pack,folder,scene_id)
         self.clock=0
-        self.sprites=SpriteFile(pack,'3K_AIZ/AniTiles.bin')
+        self.sprites=SpriteFile(pack,sprite_path)
         animations=list(self.sprites.animations.values())
-        r=Reader(pack.read('Data/Sprites/3K_AIZ/AniTiles.bin'),b'SPR\0')
+        r=Reader(pack.read('Data/Sprites/'+sprite_path),b'SPR\0')
         r.u32();names=[r.string() for _ in range(r.u8())]
         sheets={}
         self.mapping={};self.frames={};self.cache={}
@@ -46,7 +46,7 @@ class AnimatedTiles:
             a=animations[ani]
             if not 0<=start<len(a.frames) or a.speed!=1 or a.loop!=0:raise ValueError('Unsupported tile animation timing')
             f=a.frames[0];w,h=f.rect[2]-f.rect[0],f.rect[3]-f.rect[1]
-            if w!=16 or h%16 or target+h//16>1024:raise ValueError('Invalid tile animation dimensions')
+            if w!=16 or h<=0 or h%16 or target+h//16>1024:raise ValueError('Invalid tile animation dimensions')
             for i,frame in enumerate(a.frames):
                 if frame.rect[2]-frame.rect[0]!=w or frame.rect[3]-frame.rect[1]!=h or frame.duration<1:
                     raise ValueError('Inconsistent animated tile frame')
