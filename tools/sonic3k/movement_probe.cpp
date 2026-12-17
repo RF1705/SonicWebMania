@@ -88,7 +88,7 @@ struct Cylinder { int slot; double x,y; int type,length,radius; };
 struct Player {
     Geometry &g;
     double fieldAcceleration=0;
-    bool snowboard=false,iceCarry=false;
+    bool snowboard=false,iceCarry=false,frozen=false;
     struct IceRegion { double left,top,right,bottom; unsigned planes; };
     std::vector<IceRegion> iceRegions;
     void configureIce(std::istream &in,unsigned count) {
@@ -314,7 +314,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
-        fieldAcceleration=0;snowboard=false;iceCarry=false;iceAttack=0;iceJump=false;
+        fieldAcceleration=0;snowboard=false;iceCarry=false;iceAttack=0;iceJump=false;frozen=false;
         for(auto &b:iceBlocks)b.age=-1;
         for(const auto &item:brokenFloor) {
             g.layers[0][item.first]=item.second[0];
@@ -508,6 +508,12 @@ struct Player {
         fieldAcceleration=0;
         const auto phys=water::physics(underwater);
         fired=-1;
+        if(frozen) {
+            if(cooldown)--cooldown;
+            vx=0;charge=0;crouch=rolling=false;iceJump=false;
+            moveIceAware(phys.gravity,0);
+            return;
+        }
         if(snowboard) {
             if(cooldown) --cooldown;
             charge=0;crouch=rolling=false;facing=1;
@@ -698,7 +704,7 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608 && jump!=16777216 && jump!=33554432))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608 && jump!=16777216 && jump!=33554432 && jump!=67108864))) throw std::runtime_error("invalid input");
                 if(jump==16777216) {
                     int x,top,bottom;unsigned plane;
                     if(!(std::cin>>x>>top>>bottom>>plane)||plane>1||x<0||x>=int(g.w*16)||top<0||bottom<top||bottom-top>64)
@@ -713,6 +719,13 @@ int main(int argc,char **argv) {
                     continue;
                 }
                 p.fallen=false;
+                if(jump==67108864) {
+                    int enabled;
+                    if(!(std::cin>>enabled)||(enabled!=0&&enabled!=1))throw std::runtime_error("invalid frozen state");
+                    p.frozen=bool(enabled);
+                    if(p.frozen) {p.vx=0;p.charge=0;p.crouch=p.rolling=false;p.iceJump=false;}
+                    report();continue;
+                }
                 if(jump==33554432) {
                     unsigned index;
                     if(!(std::cin>>index)||index>=p.platforms.size())throw std::runtime_error("invalid ice platform index");
