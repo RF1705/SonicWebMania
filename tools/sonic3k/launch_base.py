@@ -11,6 +11,7 @@ from lbz_elevators import Elevators
 from lbz_spikes import Rotors
 from lbz_enemies import Enemies
 from lbz_twin_hammer import TwinHammer
+from lbz_ball_shooter import BallShooter
 from water import WaterState
 from lbz_platforms import LaunchPlatforms
 from plane_switches import write_switches
@@ -18,7 +19,7 @@ from sprite_animation import SpriteFile,SonicAnimator
 
 
 class LaunchBase(HydroStage):
-    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None,elevators_config=None,spikes_config=None,enemies_config=None,hammer_config=None,platforms_config=None):
+    def __init__(self,pack,folder,scene_id,security_config=None,cylinders_config=None,elevators_config=None,spikes_config=None,enemies_config=None,hammer_config=None,platforms_config=None,ball_shooter_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
@@ -31,6 +32,8 @@ class LaunchBase(HydroStage):
         self.rotors=Rotors.load(self,spikes_config) if spikes_config is not None else Rotors()
         self.enemies=Enemies.load(self,enemies_config) if enemies_config is not None else Enemies()
         self.platforms=LaunchPlatforms.load(self,platforms_config) if platforms_config is not None else LaunchPlatforms()
+        if ball_shooter_config is not None and (folder,scene_id) in (('3K_LBZ','2'),('3K_LBZ2','1')):
+            self.boss=BallShooter.load(self,ball_shooter_config,len(self.platforms.rows))
         rows=self.entities.get('Water',[])
         self.water=WaterState(pack,rows,dry_level=self.height+64) if rows else None
 
@@ -39,12 +42,14 @@ class LaunchBase(HydroStage):
         fixture,springs,platforms,switches=(Path(directory)/n for n in ('lbz.geo','lbz-springs','lbz-platforms','lbz-switches'))
         self.fixture(fixture)
         self.springs.write(springs);self.platforms.write(platforms)
+        if isinstance(self.boss,BallShooter):self.boss.append(platforms)
         write_switches(self.pack,switches,self.FOLDER,self.scene_id)
         self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
         if self.boss:self.boss.reset()
         native=Native(probe,fixture,plane,springs,platforms,switches)
         try:
             self.platforms.configure(native)
+            if isinstance(self.boss,BallShooter):self.boss.bind(native)
             if self.water:
                 self.water.reset()
                 self.water.observe_native(native,self.game)
@@ -72,7 +77,8 @@ class LaunchBase(HydroStage):
             self.rings.collected.clear();self.rings.sparkles.clear()
             g.defeated.clear();g.collected_count=0;self.springs.age=0;self.springs.active.clear()
             self.security.reset();self.cylinders.reset();self.elevators.reset();self.rotors.reset();self.enemies.reset();self.jump_attack=False
-            if self.boss:self.boss.reset()
+            if isinstance(self.boss,BallShooter):self.boss.bind(native)
+            elif self.boss:self.boss.reset()
             self.platforms.reset(native.clock)
             if self.water:
                 self.water.reset()
@@ -149,8 +155,9 @@ def main():
     p.add_argument('--enemies',type=Path,help='Local Launch Base enemy configuration')
     p.add_argument('--hammer',type=Path,help='Local Twin Hammer arena configuration')
     p.add_argument('--platforms',type=Path,help='Local Launch Base moving platform configuration')
+    p.add_argument('--ball-shooter',type=Path,help='Local Egg Cannon arena configuration')
     a=p.parse_args()
-    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders,a.elevators,a.spikes,a.enemies,a.hammer,a.platforms)
+    def factory(pack,folder,act):return LaunchBase(pack,folder,act,a.security,a.cylinders,a.elevators,a.spikes,a.enemies,a.hammer,a.platforms,a.ball_shooter)
     scene=factory(Pack(a.pack),a.folder,a.act)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))

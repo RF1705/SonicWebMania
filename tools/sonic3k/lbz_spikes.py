@@ -30,10 +30,10 @@ class Rotor:
         return self.x+self.radius_x*math.cos(angle),self.y+self.radius_y*math.sin(angle)
 
 
-def contact(before,after,old,new):
+def contact(before,after,old,new,half_width=14,top=-30,bottom=6):
     """Sweep spike relative to player foot against expanded player hitbox."""
     enter,leave=0.,1.
-    for p,q,a,b,lo,hi in zip(before,after,old,new,(-14,-30),(14,6)):
+    for p,q,a,b,lo,hi in zip(before,after,old,new,(-half_width,top),(half_width,bottom)):
         start=a-p;end=b-q;delta=end-start
         if not delta:
             if not lo<=start<=hi:return None
