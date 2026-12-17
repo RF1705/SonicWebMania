@@ -33,7 +33,8 @@ class HydroStage:
     def __init__(self,pack,folder='3K_HCZ1',scene_id='1'):
         carnival=bool(re.fullmatch(r'3K_CNZ(?:[12])?',folder)) and scene_id in ('1','2')
         icecap=(folder,scene_id) in (('3K_ICZ','1'),('3K_ICZ','2'),('3K_ICZ1','1'),('3K_ICZ2','1'))
-        if not (carnival or icecap) and (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
+        launchbase=(folder,scene_id) in (('3K_LBZ','1'),('3K_LBZ','2'),('3K_LBZ1','1'),('3K_LBZ2','1'))
+        if not (carnival or icecap or launchbase) and (folder,scene_id) not in (('3K_HCZ1','1'),('3K_HCZ2','1'),('3K_MGZ','1'),('3K_MGZ','2')):
             raise ValueError('Unsupported stage preview')
         self.pack=pack;self.FOLDER=folder;self.scene_id=scene_id
         self.layers={};self.entities={}
@@ -68,7 +69,7 @@ class HydroStage:
             if atlas.mode!='P' or atlas.size!=(16,16384):raise ValueError('Invalid indexed atlas')
             self.atlas=atlas.convert('RGBA');self.atlas.putalpha(atlas.point([0]+[255]*255,mode='L'))
         self.cache={}
-        if carnival or icecap:
+        if carnival or icecap or launchbase:
             self.terrain_palette=None
             self.backgrounds=tuple(name for name in self.layers if name.startswith('BG') or name=='Background')
             self.behind=self.backgrounds+('FG Low',)+tuple(name for name in ('Platform','Move Low','Move') if name in self.layers)
