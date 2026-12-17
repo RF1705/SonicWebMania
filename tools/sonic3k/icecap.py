@@ -9,17 +9,19 @@ from icz_blocks import IceBlocks
 from icz_icicles import Icicles
 from icz_platforms import IcePlatforms
 from icz_weather import Weather
+from icz_enemies import Enemies
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
 
 class IceCap(HydroStage):
-    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None):
+    def __init__(self,pack,folder,scene_id,snowboard_config=None,ice_config=None,blocks_config=None,icicles_config=None,platforms_config=None,weather_config=None,enemies_config=None):
         super().__init__(pack,folder,scene_id)
         self.game=GameState()
         self.rings=RingState(pack,folder,scene_id)
         self.sonic=SonicAnimator(SpriteFile(pack,'3K_Players/Sonic.bin'))
-        self.angle=0;self.boss=None
+        self.angle=0;self.boss=None;self.jump_attack=False;self.plane=0
+        self.enemies=Enemies.load(self,enemies_config) if enemies_config is not None else Enemies()
         self.snowboard=Snowboard.load(self,snowboard_config) if snowboard_config is not None else None
         self.ice=IceTerrain.load(self,ice_config) if ice_config is not None else IceTerrain()
         self.blocks=IceBlocks.load(self,blocks_config) if blocks_config is not None else IceBlocks()
@@ -56,6 +58,7 @@ class IceCap(HydroStage):
         if self.snowboard:self.snowboard.reset()
         self.icicles.reset()
         self.weather.reset()
+        self.enemies.reset();self.jump_attack=False;self.plane=plane
         if self.animated is not None:self.animated.clock=0
         return native
 
@@ -65,7 +68,10 @@ class IceCap(HydroStage):
         g.tick()
         action=g.pending;g.pending=0
         if self.snowboard and not action:self.snowboard.before_tick(native)
-        native.tick(direction,jump,down,action=action,boosted=bool(g.speed))
+        if action:self.jump_attack=False
+        elif native.state[2]:self.jump_attack=bool(jump and not down and not (self.snowboard and self.snowboard.active))
+        native.tick(g.knock if action==8 else direction,jump,down,action=action,boosted=bool(g.speed))
+        if native.state[2]:self.jump_attack=False
         if native.fallen or action==4:
             if action!=4:g.die()
             g.pending=0
@@ -75,12 +81,17 @@ class IceCap(HydroStage):
             self.icicles.reset()
             self.platforms.reset(native.clock)
             self.weather.reset()
+            self.enemies.reset();self.jump_attack=False;g.defeated.clear()
         else:
             if self.snowboard:self.snowboard.after_tick(native)
             self.rings.tick(*native.state[:2])
             g.collect(len(self.rings.collected))
             self.icicles.tick(native,g,self.height)
+            if not g.pending:
+                bounce=self.enemies.tick(native,g,native.rolling or self.jump_attack)
+                if bounce is not None:native.launch(*bounce)
             self.weather.tick(*native.state[:2],native.vx,native.state[2],bool(self.snowboard and self.snowboard.active))
+        self.plane=native.plane
         self.blocks.observe(native)
         self.platforms.clock=native.clock
         if self.animated is not None:self.animated.clock=self.weather.age
@@ -99,6 +110,7 @@ class IceCap(HydroStage):
         self.rings.draw(image,cx,cy)
         self.platforms.draw(image,cx,cy)
         self.icicles.draw(image,cx,cy)
+        self.enemies.draw(image,cx,cy,self.game,self.plane)
         if self.weather.intensity>0:self.weather.draw(image,cx,cy,1)
         self.weather.draw_trail(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
@@ -127,8 +139,9 @@ def main():
     p.add_argument('--icicles',type=Path,help='Local falling icicle configuration')
     p.add_argument('--platforms',type=Path,help='Local moving ice platform configuration')
     p.add_argument('--weather',type=Path,help='Local snow, background drift and animated tile configuration')
+    p.add_argument('--enemies',type=Path,help='Local IceCap enemy sprite and placement configuration')
     a=p.parse_args()
-    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather)
+    scene=IceCap(Pack(a.pack),a.folder,a.act,a.snowboard,a.ice,a.blocks,a.icicles,a.platforms,a.weather,a.enemies)
     with tempfile.TemporaryDirectory() as tmp:
         native=scene.start_native(a.probe,Path(tmp))
         class Preview:
