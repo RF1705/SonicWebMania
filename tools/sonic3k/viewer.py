@@ -187,6 +187,11 @@ class Native:
         self.state=self.read()
         return self.state
 
+    def configure_ice_platform(self,index):
+        self.proc.stdin.write(f'0 33554432 {index}\n')
+        self.proc.stdin.flush()
+        self.state=self.read()
+
     def hazard_floor(self,x,top,bottom,plane):
         self.proc.stdin.write(f'0 16777216 {x} {top} {bottom} {plane}\n')
         self.proc.stdin.flush()
