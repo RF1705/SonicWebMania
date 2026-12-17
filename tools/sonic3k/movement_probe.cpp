@@ -21,6 +21,15 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
     double orbitX=0,orbitY=0;
     int orbitSpeed=0,orbitPhase=0;
     unsigned orbitStart=0;
+    bool iceRide=false;
+    unsigned iceEpoch=0;
+    void configureIceRide(unsigned clock) {
+        if(iceRide||orbitSpeed||fallRate||pathActive||manualClock||speed<1||speed>16||
+           std::max(std::abs(ax),std::abs(ay))>128||(!ax&&!ay)||
+           std::hypot(ax,ay)*speed*6.283185307179586/1024>4)
+            throw std::runtime_error("invalid ice platform motion");
+        iceRide=true;iceEpoch=clock;
+    }
     double orbitAngle(unsigned clock) const {
         const auto elapsed=clock>=orbitStart?clock-orbitStart:0u;
         return (orbitPhase+int(elapsed%1024)*orbitSpeed)*6.283185307179586/1024;
@@ -57,7 +66,7 @@ struct Platform { int slot; double x,y,ax,ay; int speed,left,top,right;
             throw std::runtime_error("invalid platform path");
         pathDx=dx;pathDy=dy;pathRate=rate;pathStart=clock;pathActive=true;
     }
-    double wave(unsigned clock) const {return std::sin((uint64_t(clock)*unsigned(speed)%1024)*6.283185307179586/1024);}
+    double wave(unsigned clock) const {const auto t=iceRide?(clock>=iceEpoch?clock-iceEpoch:0u):clock;return std::sin((uint64_t(t)*unsigned(speed)%1024)*6.283185307179586/1024);}
     double px(unsigned clock) const {return x+ax*wave(clock)+pathDx*pathProgress(clock)+orbitDx(clock);}
     double py(unsigned clock) const {return y+ay*wave(clock)+pathDy*pathProgress(clock)+orbitDy(clock)+manualAt(clock)+top+(fallStart && clock>=fallStart?std::min(fallDistance,fallRate*(clock-fallStart)):0);}
 };
@@ -314,7 +323,7 @@ struct Player {
         brokenFloor.clear();
         g.movingOffset=g.movingOffsetY=0;
         leaveCylinder();
-        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;p.orbitStart=clock;}
+        for(auto &p:platforms) {p.fallStart=0;p.pathActive=false;p.manualY=p.previousManualY=0;p.manualClock=0;p.orbitStart=clock;p.iceEpoch=clock;}
         hanging=-1;zip=-1;zipSpeed=0;grabDelay=0;
         surfaceRide.reset();plane=checkpointSaved?checkpointPlane:initialPlane;priority=checkpointSaved?checkpointPriority:0;
         x=checkpointSaved?checkpointX:g.spawnX/65536.0;y=checkpointSaved?checkpointY:g.spawnY/65536.0;
@@ -444,10 +453,12 @@ struct Player {
         if(followRope(dir,jump)) return;
         startCylinder();
         if(followCylinder(dir,jump)) return;
+        double launchX=0;
         if(riding>=0) {
             const auto &p=platforms[size_t(riding)];
             const double dx=p.px(clock)-p.px(clock-1);
-            if(p.orbitSpeed && dx) {
+            if(p.iceRide)launchX=dx;
+            if((p.orbitSpeed||p.iceRide) && dx) {
                 const double targetX=x+dx;
                 while(std::abs(targetX-x)>1e-8) {
                     const double nx=x+std::clamp(targetX-x,-1.0,1.0);
@@ -456,7 +467,7 @@ struct Player {
                 }
             } else x+=dx;
             const double target=p.py(clock);
-            if((p.manualClock==clock || p.orbitSpeed) && target!=y) {
+            if((p.manualClock==clock || p.orbitSpeed || p.iceRide) && target!=y) {
                 if(target<y) {
                     const double old=y;
                     for(double test=old;test>target;) {
@@ -474,7 +485,7 @@ struct Player {
         if(followSurface(dir,jump)) return;
         updatePlane();
         double ox=x,oy=y;
-        step(dir,jump,down);
+        step(dir,jump,down,riding>=0?launchX:0);
         checkSprings(ox,oy);
         triggerCollapses();
         grabRope();
@@ -492,7 +503,7 @@ struct Player {
         updatePlane();
         current::moveWithCollision(*this,0);
     }
-    void step(int dir, bool jump, bool down) {
+    void step(int dir, bool jump, bool down,double launchX=0) {
         const double pull=fieldAcceleration;
         fieldAcceleration=0;
         const auto phys=water::physics(underwater);
@@ -504,7 +515,7 @@ struct Player {
                 slopeAngle=g.floorAngleAt(int(x),int(std::lround(y)),plane);
                 const double slope=std::abs(slopeAngle)<48 ? .20*std::sin(slopeAngle*6.283185307179586/256) : 0;
                 vx=std::clamp(vx+(dir<0||down?-.24:dir>0?.30:.16)+slope,2.0,12.0);
-                if(jump) {vy=-6;grounded=false;riding=-1;++jumps;}
+                if(jump) {vx=std::clamp(vx+launchX,-12.0,12.0);vy=-6;grounded=false;riding=-1;++jumps;}
             } else vx=std::clamp(vx+dir*.06,0.0,12.0);
             moveIceAware(phys.gravity,std::abs(vx)>=4.5?4u:0u);
             return;
@@ -548,7 +559,7 @@ struct Player {
                 vx=std::clamp(vx+factor*std::sin(slopeAngle*6.283185307179586/256),-limit,limit);
             }
         } else slopeAngle=0;
-        if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;iceJump=true;}
+        if (jump && grounded) {vx+=launchX;if(launchX)iceCarry=true;vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;iceJump=true;}
         if(grounded && pull)vx=std::clamp(vx+pull,-8.0,8.0);
         moveIceAware(phys.gravity,(rolling&&std::abs(vx)>=4.5?1u:0u)|(iceJump?2u:0u));
     }
@@ -687,16 +698,27 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608 && jump!=16777216))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304 && jump!=8388608 && jump!=16777216 && jump!=33554432))) throw std::runtime_error("invalid input");
                 if(jump==16777216) {
                     int x,top,bottom;unsigned plane;
                     if(!(std::cin>>x>>top>>bottom>>plane)||plane>1||x<0||x>=int(g.w*16)||top<0||bottom<top||bottom-top>64)
                         throw std::runtime_error("invalid hazard floor query");
-                    const auto floor=g.floorBetween(x,top,bottom,plane);
+                    auto floor=g.floorBetween(x,top,bottom,plane);
+                    for(const auto &platform:p.platforms) {
+                        if(!platform.iceRide||!platform.enabled||x<platform.px(p.clock)+platform.left||x>platform.px(p.clock)+platform.right)continue;
+                        const int y=int(std::ceil(platform.py(p.clock)));
+                        if(y>=top&&y<=bottom&&(!floor||y<*floor))floor=y;
+                    }
                     std::cout<<(floor?*floor:-1)<<'\n'<<std::flush;
                     continue;
                 }
                 p.fallen=false;
+                if(jump==33554432) {
+                    unsigned index;
+                    if(!(std::cin>>index)||index>=p.platforms.size())throw std::runtime_error("invalid ice platform index");
+                    p.platforms[index].configureIceRide(p.clock);
+                    report();continue;
+                }
                 if(jump==8388608) {
                     unsigned count;
                     if(!(std::cin>>count))throw std::runtime_error("invalid ice block configuration");
