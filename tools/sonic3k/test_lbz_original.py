@@ -46,6 +46,14 @@ def real(pack_path):
     for path,anims in (('3K_LBZ/BallShooter.bin',('Base','Threads','Ball')),('3K_LBZ/Platform.bin',('Hatch',)),('3K_LBZ/BeamRocket.bin',('Body','LaserTurret','Laser'))):
         sprite=SpriteFile(p,path)
         assert all(sprite.animations[n].frames for n in anims),path
+        if path.endswith('/BeamRocket.bin'):
+            laser=sprite.animations['Laser']
+            assert (laser.speed,laser.loop,len(laser.frames))==(1,5,6)
+            for i,f in enumerate(laser.frames):
+                assert f.duration==1 and f.pivot==(-8*(i+1),-5)
+                assert (f.rect[2]-f.rect[0],f.rect[3]-f.rect[1])==(8*(i+1),10)
+            assert len(sprite.animations['Body'].frames)==14
+            assert len(sprite.animations['LaserTurret'].frames)==17
         print(path,'animations OK')
 
 
