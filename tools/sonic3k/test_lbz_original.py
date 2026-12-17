@@ -49,5 +49,6 @@ def real(pack_path):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('pack',nargs='?',type=Path);a=p.parse_args()
-    unittest.main(argv=[__file__],exit=False) if a.pack else unittest.main(argv=[__file__])
+    result=unittest.main(argv=[__file__],exit=False).result
+    if not result.wasSuccessful():raise SystemExit(1)
     if a.pack:real(a.pack)

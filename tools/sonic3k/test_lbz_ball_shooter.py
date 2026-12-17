@@ -45,7 +45,6 @@ class CannonTests(unittest.TestCase):
         self.assertTrue(any(vx==-6 for _,_,vx,*_ in b.balls))
         for _ in range(130):b.tick(n,n.state[:2],False,g)
         self.assertFalse(b.open);self.assertEqual(n.platforms[-1],(2,False))
-        self.assertTrue(n.queries)
         b.bind(n);self.assertFalse(b.balls);self.assertEqual(n.platforms[-1],(2,False))
 
     def test_eight_distinct_hits_and_reward(self):
@@ -75,6 +74,7 @@ class CannonTests(unittest.TestCase):
         n.state=(160,200,True)
         b.tick(n,(80,200),False,g)
         self.assertTrue(g.hits);self.assertEqual(b.balls[0][1],188)
+        self.assertTrue(n.queries)
         g.hits.clear();b.balls=[(120,188,-4,0,0,True)]
         b.tick(n,(80,200),False,g,before_plane=1);self.assertFalse(g.hits)
 

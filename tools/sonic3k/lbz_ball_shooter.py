@@ -85,7 +85,7 @@ class BallShooter:
         a=self.arena;remaining=[];danger=False
         for px,py,vx,vy,age,rolling in self.balls:
             nx=px+vx;age+=1
-            if nx<a.left-8 or nx>a.right or age>=180:continue
+            if nx<max(0,a.left-8) or nx>a.right or age>=180:continue
             vy=min(10.,vy+(GRAVITY if age>BALL_GRACE else 0));ny=py+vy
             floor=None
             if vy>=0:
