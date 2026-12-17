@@ -25,7 +25,7 @@ class Animation:
 
 
 class SpriteFile:
-    def __init__(self, pack, path):
+    def __init__(self, pack, path, *, animation_encoding='utf-8'):
         r = Reader(pack.read('Data/Sprites/' + path), b'SPR\0')
         expected = r.u32()
         self.sheets = []
@@ -41,7 +41,7 @@ class SpriteFile:
         self.animations = {}
         actual = 0
         for _ in range(r.u16()):
-            name = r.string()
+            name = r.take(r.u8()).decode(animation_encoding).rstrip('\0')
             n, speed, loop, rotation = r.u16(), r.u16(), r.u8(), r.u8()
             if name in self.animations or (n and loop >= n):
                 raise ValueError('Invalid animation definition')
