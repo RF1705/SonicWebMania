@@ -13,6 +13,7 @@ from icz_enemies import Enemies
 from icz_icedus import Icedus
 from icz_freeze import Freezing
 from icz_froster import Froster
+from cnz_clear import Capsule
 from rings import RingState
 from sprite_animation import SpriteFile,SonicAnimator
 
@@ -34,6 +35,8 @@ class IceCap(HydroStage):
             self.boss=Froster.load(self,froster_config,self.platforms)
         self.weather=Weather.load(self,weather_config) if weather_config is not None else Weather()
         self.freezing=Freezing.load(self,freeze_config) if freeze_config is not None else Freezing()
+        self.clear=Capsule.from_stage(self) if (folder,scene_id) in (('3K_ICZ','2'),('3K_ICZ2','1')) else None
+        self.elapsed=0
         self.animated=None
         if self.weather.tiles_sprite:
             import io
@@ -64,6 +67,8 @@ class IceCap(HydroStage):
         if self.snowboard:self.snowboard.reset()
         self.icicles.reset()
         self.weather.reset();self.freezing.reset()
+        self.elapsed=0
+        if self.clear:self.clear.reset()
         self.enemies.reset();self.jump_attack=False;self.plane=plane
         if isinstance(self.boss,Froster):self.boss.bind(native)
         elif self.boss:self.boss.reset()
@@ -73,6 +78,10 @@ class IceCap(HydroStage):
     def tick_native(self,native,direction=0,jump=False,down=False,up=False):
         g=self.game
         if g.lives<=0:return
+        if self.clear and self.clear.opened:
+            self.clear.tick(*native.state[:2],self.boss,g,self.elapsed,jump)
+            return
+        self.elapsed+=1
         g.tick()
         action=g.pending;g.pending=0
         blocked=self.freezing.before_tick(native,g,jump,action)
@@ -93,6 +102,8 @@ class IceCap(HydroStage):
             self.icicles.reset()
             self.platforms.reset(native.clock)
             self.weather.reset();self.freezing.reset()
+            self.elapsed=0
+            if self.clear:self.clear.reset()
             self.enemies.reset();self.jump_attack=False;g.defeated.clear()
             if isinstance(self.boss,Froster):self.boss.bind(native)
             elif self.boss:self.boss.reset()
@@ -112,6 +123,10 @@ class IceCap(HydroStage):
                 else:bounce=self.boss.tick(native,attacking,g)
                 if bounce is not None:native.launch(*bounce)
             self.weather.tick(*native.state[:2],native.vx,native.state[2],bool(self.snowboard and self.snowboard.active))
+        if self.clear and not native.fallen and action!=4:
+            if self.freezing.frozen or native.plane!=getattr(getattr(self.boss,'arena',None),'plane',0):
+                self.clear.previous=None
+            else:self.clear.tick(*native.state[:2],self.boss,g,self.elapsed)
         self.plane=native.plane
         self.blocks.observe(native)
         self.platforms.clock=native.clock
@@ -133,6 +148,7 @@ class IceCap(HydroStage):
         self.icicles.draw(image,cx,cy)
         self.enemies.draw(image,cx,cy,self.game,self.plane)
         if self.boss and self.plane==self.boss.arena.plane:self.boss.draw(image,cx,cy)
+        if self.clear:self.clear.draw(image,cx,cy)
         if self.weather.intensity>0:self.weather.draw(image,cx,cy,1)
         self.weather.draw_trail(image,cx,cy)
         if not self.snowboard or not self.snowboard.draw(image,x-cx,y-cy,self.angle):
@@ -147,7 +163,9 @@ class IceCap(HydroStage):
             ImageDraw.Draw(image).text((5,31),f'{self.boss.NAME} | HP {self.boss.hp}',fill='white',stroke_width=1,stroke_fill='black')
         if self.freezing.frozen:
             ImageDraw.Draw(image).text((5,45),f'FROZEN | JUMP {self.freezing.presses}/{self.freezing.ESCAPE_PRESSES}',fill='white',stroke_width=1,stroke_fill='black')
-        return image.convert('RGB')
+        image=image.convert('RGB')
+        if self.clear and self.clear.opened:self.clear.results.draw(image)
+        return image
 
 
 def main():
