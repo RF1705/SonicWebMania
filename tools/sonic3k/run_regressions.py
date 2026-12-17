@@ -62,6 +62,7 @@ def main(pack, suite, compiler, route):
     test('lbz_spikes')
     test('lbz_enemies')
     test('lbz_twin_hammer')
+    test('lbz_transition')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
