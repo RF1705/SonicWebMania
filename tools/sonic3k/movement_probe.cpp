@@ -78,6 +78,7 @@ struct Cylinder { int slot; double x,y; int type,length,radius; };
 
 struct Player {
     Geometry &g;
+    double fieldAcceleration=0;
     // Explicit, reversible boss arena destruction. Keep original tile words
     // on both foreground layers, including their collision-plane flags.
     std::vector<std::pair<size_t,std::array<uint16_t,2>>> brokenFloor;
@@ -240,6 +241,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
+        fieldAcceleration=0;
         for(const auto &item:brokenFloor) {
             g.layers[0][item.first]=item.second[0];
             g.layers[1][item.first]=item.second[1];
@@ -425,11 +427,13 @@ struct Player {
         current::moveWithCollision(*this,0);
     }
     void step(int dir, bool jump, bool down) {
+        const double pull=fieldAcceleration;
+        fieldAcceleration=0;
         const auto phys=water::physics(underwater);
         fired=-1;
         if(cooldown) --cooldown;
         if(dir) facing=dir;
-        if(grounded && down && std::abs(vx)<1.0 && !rolling) {
+        if(grounded && down && std::abs(vx)<1.0 && !rolling && !pull) {
             crouch=true; vx=0;
             if(jump) charge=std::min(8,charge+2);
             return;
@@ -456,6 +460,7 @@ struct Player {
             }
         } else slopeAngle=0;
         if (jump && grounded) {vy=-phys.jumpSpeed; grounded=false; riding=-1; ++jumps;}
+        if(grounded && pull)vx=std::clamp(vx+pull,-8.0,8.0);
         current::moveWithCollision(*this,phys.gravity);
     }
 
@@ -593,8 +598,15 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==1048576) {
+                    double acceleration;
+                    if(!(std::cin>>acceleration)||!std::isfinite(acceleration)||std::abs(acceleration)>1)
+                        throw std::runtime_error("invalid ground field acceleration");
+                    p.fieldAcceleration=acceleration;
+                    report();continue;
+                }
                 if(jump==524288) {
                     unsigned col,row,width;
                     if(!(std::cin>>col>>row>>width))throw std::runtime_error("invalid boss floor command");
