@@ -46,6 +46,7 @@ def main(pack, suite, compiler, route):
     test('cnz_clear')
     test('icz_snowboard')
     test('icz_ice')
+    test('icz_blocks')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
