@@ -83,6 +83,7 @@ def main(pack, suite, compiler, route):
     test('mhz_tonbas')
     test('mhz_tefutefus')
     test('mhz_mogumogus')
+    test('mhz_heyhos')
     if suite != 'synthetic':
         test('cnz_water', pack)
         test('lbz_original', pack)
@@ -101,6 +102,7 @@ def main(pack, suite, compiler, route):
         test('mhz_tonbas', pack)
         test('mhz_tefutefus', pack)
         test('mhz_mogumogus', pack)
+        test('mhz_heyhos', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
@@ -174,6 +176,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_mhz_tefutefu_logic')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_mogumogu_logic.cpp', '-o', build / 'test_mhz_mogumogu_logic')
         run(build / 'test_mhz_mogumogu_logic')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_heyho_logic.cpp', '-o', build / 'test_mhz_heyho_logic')
+        run(build / 'test_mhz_heyho_logic')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
