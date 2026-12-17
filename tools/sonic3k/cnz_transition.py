@@ -2,6 +2,7 @@
 ACT1={('3K_CNZ','1'),('3K_CNZ1','1')}
 ACT2={('3K_CNZ','2'),('3K_CNZ2','1')}
 ICECAP1={('3K_ICZ','1'),('3K_ICZ1','1')}
+ICECAP2={('3K_ICZ','2'),('3K_ICZ2','1')}
 
 
 class CarnivalTransition:
@@ -17,7 +18,7 @@ class CarnivalTransition:
         s=self.scene;g=s.game
         if g.lives<=0 or g.pending:return False
         key=(s.FOLDER,s.scene_id)
-        if key in ACT1:return s.boss is not None and s.boss.complete
+        if key in ACT1 or key in ICECAP1:return s.boss is not None and s.boss.complete
         if key in ACT2:
             clear=getattr(s,'clear',None)
             return s.boss is not None and s.boss.complete and clear is not None and clear.complete
@@ -33,7 +34,13 @@ class CarnivalTransition:
         s=self.scene
         folder,act,*_=self.resolve_next(s.pack,s.FOLDER,s.scene_id)
         exiting=(s.FOLDER,s.scene_id) in ACT2
-        if exiting:
+        if (s.FOLDER,s.scene_id) in ICECAP1:
+            if (folder,act) not in ICECAP2:raise ValueError('Unexpected next IceCap scene')
+            factory=self.ice_factory
+            if factory is None:
+                from icecap import IceCap
+                factory=IceCap
+        elif exiting:
             if (folder,act) not in ICECAP1:raise ValueError('Unexpected next zone after Carnival Night')
             factory=self.ice_factory
             if factory is None:
@@ -56,7 +63,8 @@ class CarnivalTransition:
         if self.age:
             from PIL import Image,ImageDraw
             image=Image.blend(image,Image.new('RGB',image.size),min(.9,.9*self.age/self.DELAY))
-            title='ICECAP ACT 1' if (self.scene.FOLDER,self.scene.scene_id) in ACT2 else 'CARNIVAL NIGHT ACT 2'
+            key=(self.scene.FOLDER,self.scene.scene_id)
+            title='ICECAP ACT 2' if key in ICECAP1 else 'ICECAP ACT 1' if key in ACT2 else 'CARNIVAL NIGHT ACT 2'
             ImageDraw.Draw(image).text((5,image.height-18),title,fill='white')
         return image
 
