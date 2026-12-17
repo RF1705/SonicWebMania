@@ -69,10 +69,12 @@ def main(pack, suite, compiler, route):
     test('lbz_cannon_logic')
     test('lbz_original')
     test('lbz_mhz_handoff')
+    test('mhz_mushrooms')
     if suite != 'synthetic':
         test('cnz_water', pack)
         test('lbz_original', pack)
         test('lbz_mhz_handoff', pack)
+        test('mhz_mushrooms', pack)
     if suite == 'objects':
         test('meramora', pack)
         test('object_integration', pack)
@@ -118,6 +120,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_lbz_big_arm_ending')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_lbz_big_arm_escape.cpp', '-o', build / 'test_lbz_big_arm_escape')
         run(build / 'test_lbz_big_arm_escape')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_mhz_mushroom_logic.cpp', '-o', build / 'test_mhz_mushroom_logic')
+        run(build / 'test_mhz_mushroom_logic')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')

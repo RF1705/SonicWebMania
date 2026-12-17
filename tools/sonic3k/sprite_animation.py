@@ -13,6 +13,7 @@ class Frame:
     rect: tuple
     pivot: tuple
     hitboxes: tuple
+    frame_id: int=0
 
 
 @dataclass(frozen=True)
@@ -46,11 +47,11 @@ class SpriteFile:
                 raise ValueError('Invalid animation definition')
             frames = []
             for _ in range(n):
-                sheet, duration, _, x, y, w, h, px, py = struct.unpack('<BHHHHHHhh', r.take(17))
+                sheet, duration, frame_id, x, y, w, h, px, py = struct.unpack('<BHHHHHHhh', r.take(17))
                 boxes = tuple(struct.unpack('<hhhh', r.take(8)) for _ in self.hitbox_names)
                 if sheet >= len(self.sheets) or x+w > self.sheets[sheet].width or y+h > self.sheets[sheet].height:
                     raise ValueError('Invalid sprite frame bounds')
-                frames.append(Frame(sheet, duration, (x, y, x+w, y+h), (px, py), boxes))
+                frames.append(Frame(sheet, duration, (x, y, x+w, y+h), (px, py), boxes, frame_id))
             actual += n
             self.animations[name] = Animation(speed, loop, rotation, tuple(frames))
         if actual != expected or r.pos != len(r.data):
