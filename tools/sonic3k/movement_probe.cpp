@@ -79,7 +79,28 @@ struct Cylinder { int slot; double x,y; int type,length,radius; };
 struct Player {
     Geometry &g;
     double fieldAcceleration=0;
-    bool snowboard=false;
+    bool snowboard=false,iceCarry=false;
+    struct IceRegion { double left,top,right,bottom; unsigned planes; };
+    std::vector<IceRegion> iceRegions;
+    void configureIce(std::istream &in,unsigned count) {
+        if(count>256)throw std::runtime_error("too many ice regions");
+        std::vector<IceRegion> regions;
+        for(unsigned i=0;i<count;++i) {
+            IceRegion r{};
+            if(!(in>>r.left>>r.top>>r.right>>r.bottom>>r.planes)||
+               !std::isfinite(r.left)||!std::isfinite(r.top)||!std::isfinite(r.right)||!std::isfinite(r.bottom)||
+               r.left<0||r.top<0||r.right>g.w*16||r.bottom>g.h*16||r.left>=r.right||r.top>=r.bottom||r.planes<1||r.planes>3)
+                throw std::runtime_error("invalid ice region");
+            regions.push_back(r);
+        }
+        iceRegions=std::move(regions);
+    }
+    bool onIce() const {
+        if(!grounded||riding>=0||underwater)return false;
+        return std::any_of(iceRegions.begin(),iceRegions.end(),[this](const IceRegion &r){
+            return (r.planes&(1u<<plane))&&x>=r.left&&x<r.right&&y>=r.top&&y<r.bottom;
+        });
+    }
     // Explicit, reversible boss arena destruction. Keep original tile words
     // on both foreground layers, including their collision-plane flags.
     std::vector<std::pair<size_t,std::array<uint16_t,2>>> brokenFloor;
@@ -242,7 +263,7 @@ struct Player {
         checkpointFacing=direction?-1:1;checkpointSaved=true;return true;
     }
     void respawn() {
-        fieldAcceleration=0;snowboard=false;
+        fieldAcceleration=0;snowboard=false;iceCarry=false;
         for(const auto &item:brokenFloor) {
             g.layers[0][item.first]=item.second[0];
             g.layers[1][item.first]=item.second[1];
@@ -444,9 +465,13 @@ struct Player {
             current::moveWithCollision(*this,phys.gravity);
             return;
         }
+        const bool ice=onIce();
+        if(ice)iceCarry=true;
+        const double maxSpeed=phys.maxSpeed*(boosted?2:1);
+        if(iceCarry&&!ice&&std::abs(vx)<=maxSpeed)iceCarry=false;
         if(cooldown) --cooldown;
         if(dir) facing=dir;
-        if(grounded && down && std::abs(vx)<1.0 && !rolling && !pull) {
+        if(grounded && down && std::abs(vx)<(ice?.1:1.0) && !rolling && !pull) {
             crouch=true; vx=0;
             if(jump) charge=std::min(8,charge+2);
             return;
@@ -457,11 +482,18 @@ struct Player {
             charge=0;
         }
         if(rolling) {
-            if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-phys.friction),vx);
+            if(grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-(ice?.0078125:phys.friction)),vx);
             if(std::abs(vx)<1.0) rolling=false;
         } else
-        if (dir) vx=std::clamp(vx+dir*(grounded?phys.acceleration:phys.airAccel)*(boosted?2:1),-phys.maxSpeed*(boosted?2:1),phys.maxSpeed*(boosted?2:1));
-        else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-phys.acceleration),vx);
+        if (dir) {
+            const double accel=(ice?(vx*dir<0?.03125:.0234375):(grounded?phys.acceleration:phys.airAccel))*(boosted?2:1);
+            if(iceCarry && std::abs(vx)>maxSpeed) {
+                // Keep excess momentum after ice, including in the air.
+                // Holding the direction cannot increase an overspeed value.
+                if(vx*dir<0)vx+=dir*accel;
+                else if(grounded&&!ice)vx=std::copysign(std::max(maxSpeed,std::abs(vx)-phys.acceleration),vx);
+            } else vx=std::clamp(vx+dir*accel,-maxSpeed,maxSpeed);
+        } else if (grounded) vx=std::copysign(std::max(0.0,std::abs(vx)-(ice?.0078125:phys.acceleration)),vx);
         // Ground acceleration from the signed surface angle. Restrict this
         // preview to floor-like slopes; walls/ceilings need another mode.
         if(grounded && riding<0) {
@@ -611,8 +643,14 @@ int main(int argc,char **argv) {
             report();
             int dir,jump;
             while(std::cin>>dir>>jump) {
-                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152))) throw std::runtime_error("invalid input");
+                if(dir < -1 || dir > 1 || (jump<0 || (jump>64 && jump!=128 && jump!=256 && jump!=512 && jump!=1024 && jump!=2048 && jump!=4096 && jump!=8192 && jump!=16384 && jump!=32768 && jump!=65536 && jump!=131072 && jump!=262144 && jump!=524288 && jump!=1048576 && jump!=2097152 && jump!=4194304))) throw std::runtime_error("invalid input");
                 p.fallen=false;
+                if(jump==4194304) {
+                    unsigned count;
+                    if(!(std::cin>>count))throw std::runtime_error("invalid ice configuration");
+                    p.configureIce(std::cin,count);
+                    report();continue;
+                }
                 if(jump==2097152) {
                     int enabled;
                     if(!(std::cin>>enabled)||(enabled!=0&&enabled!=1))
