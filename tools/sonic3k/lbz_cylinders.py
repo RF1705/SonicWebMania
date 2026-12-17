@@ -81,9 +81,8 @@ class Cylinders:
         if self.active is None:
             if self.cooldown or jump:return False
             x,y,grounded=native.state
-            if not grounded:return False
             for r in self.routes:
-                if r.plane==native.plane and abs(x-r.x)<=8 and abs(y-r.y)<=8 and direction:
+                if r.plane==native.plane and abs(x-r.x)<=8 and abs(y-r.y)<=8 and direction and (grounded or r.end_y>r.y):
                     self.active=r;self.start=(x,y);self.age=0;self.result=None
                     break
             if self.active is None:return False
