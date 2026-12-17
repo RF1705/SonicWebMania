@@ -11,6 +11,7 @@ class Transition:
         self.age=None
         self.air=None;self.boss_path=boss_path
         self.next_factory=next_factory;self.results=None;self.elapsed=0;self.zone_complete=False
+        self.cnz=None
 
     def ready(self):
         s=self.scene;g=s.game;b=s.boss
@@ -19,7 +20,10 @@ class Transition:
 
     def tick(self,direction,jump=False,down=False,up=False):
         if self.zone_complete:
-            self.scene.tick_native(self.native,direction,jump,down,up=up)
+            if self.cnz is not None:
+                self.cnz.tick(direction,jump,down,up)
+                self.scene=self.cnz.scene;self.native=self.cnz.native
+            else:self.scene.tick_native(self.native,direction,jump,down,up=up)
             return
         if self.results is not None:
             self.results.tick(skip=jump)
@@ -74,9 +78,12 @@ class Transition:
         old=self.native
         self.scene=target;self.native=native;self.zone_complete=True
         self.air=None;self.results=None
+        from cnz_transition import CarnivalTransition
+        self.cnz=CarnivalTransition(target,native,self.probe,self.directory,self.next_factory,self.resolve_next)
         old.close()
 
     def render(self):
+        if self.cnz is not None:return self.cnz.render()
         if self.air is not None:
             image=self.air.render()
             return self.results.draw(image) if self.results is not None else image
