@@ -58,6 +58,7 @@ def main(pack, suite, compiler, route):
     test('icz_clear')
     test('lbz_security')
     test('lbz_cylinders')
+    test('lbz_elevators')
     if suite != 'synthetic':test('cnz_water', pack)
     if suite == 'objects':
         test('meramora', pack)
@@ -106,6 +107,7 @@ def main(pack, suite, compiler, route):
         test('icz_blocks_native', probe)
         test('icz_platforms_native', probe)
         test('lbz_cylinders_native', probe)
+        test('lbz_elevators_native', probe)
         if suite == 'synthetic':
             return
         fixture = build / 'aiz1.geo'
