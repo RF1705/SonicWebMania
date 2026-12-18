@@ -36,6 +36,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config curl ca-certificates xz-utils file
           npm install --global @webos-tools/cli
 
+      - name: Test native pack identification and storage
+        run: python3 tests/native-pack.py
+
       - name: Test Network Storage
         run: bash scripts/test-network-storage.sh
 

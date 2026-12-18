@@ -160,6 +160,8 @@ std::vector<std::string> PacksInUse(const std::string &maniaPack, const swm::Ret
     if (!maniaPack.empty())
         packs.push_back(maniaPack);
     for (const swm::RetroGame &game : retro.Scan()) {
+        if (game.info.nativeV5)
+            continue; // Only the catalogue reads this pack until a native module is available.
         for (const swm::RetroPack *pack : { &game.origins, &game.classic }) {
             if (pack->state == swm::PackState::Ready || pack->state == swm::PackState::Unsupported)
                 packs.push_back(pack->path);
@@ -171,6 +173,8 @@ std::vector<std::string> PacksInUse(const std::string &maniaPack, const swm::Ret
     }
     for (const std::string &folder : retro.PackFolders()) {
         for (const swm::RetroGameInfo &game : swm::RetroCatalogue()) {
+            if (game.nativeV5)
+                continue;
             for (const char *suffix : { swm::TransferServer::kOriginsPackSuffix, swm::TransferServer::kOriginsVideoPackSuffix }) {
                 const std::string path = folder + "/" + game.id + suffix;
                 if (swm::Storage::FileSize(path) > 0)
@@ -329,6 +333,14 @@ int32 RunEngine(int32 argc, char **argv)
 }
 
 } // namespace
+
+// Called while drawing the Plus Games page. No filesystem access on this thread.
+namespace RSDK { namespace Plus {
+const char *SwmNativePackDescription()
+{
+    return swm::RetroLibrary::NativeDescription(session.retro ? session.retro->NativePackState() : swm::PackState::Missing);
+}
+} }
 
 int32 main(int32 argc, char *argv[])
 {

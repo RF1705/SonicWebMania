@@ -145,6 +145,7 @@ add_library(swm_port STATIC
     src/port/IniEdit.cpp
     src/port/RetroGames.cpp
     src/port/RsdkPack.cpp
+    src/port/v5/config.c
     src/port/SettingsChannel.cpp
     src/port/SetupScreen.cpp
     src/port/Storage.cpp

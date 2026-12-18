@@ -699,6 +699,12 @@ void TransferServer::RegisterRoutes()
             PublishEvent("Upload interrupted. Please try again.");
             return Fail(res, 400, "The upload was interrupted or could not be written.");
         }
+        // The Mania slot also accepts RSDKv5. Keep Origins data out even when the file was renamed.
+        if (RsdkPack::Contains(partPath, "Data/Stages/3K_AIZ1/StageConfig.bin")) {
+            std::filesystem::remove(partPath, ec);
+            PublishEvent("Use the Sonic 3 & Knuckles upload.");
+            return Fail(res, 415, "Use the Sonic 3 & Knuckles slot for Sonic3ku.rsdk. Mania was left unchanged.");
+        }
         if (!Storage::IsValidDataPackHeader(partPath)) {
             std::filesystem::remove(partPath, ec);
             PublishEvent("That file is not a Data.rsdk.");
@@ -1148,7 +1154,7 @@ void TransferServer::RegisterRetroRoutes()
                [this](const httplib::Request &req, httplib::Response &res, const httplib::ContentReader &reader) {
         const RetroGameInfo *game = RetroLibrary::FindGame(req.path_params.at("game"));
         RetroEdition edition      = RetroEdition::Origins;
-        if (!game || !ParseEdition(req.path_params.at("edition"), &edition))
+        if (!game || !ParseEdition(req.path_params.at("edition"), &edition) || !game->Supports(edition))
             return Fail(res, 404, "Unknown game or edition.");
 
         std::uint64_t expected = 0;
@@ -1225,7 +1231,7 @@ void TransferServer::RegisterRetroRoutes()
         }
 
         char version    = 0;
-        PackState state = RetroLibrary::Inspect(partPath, &version);
+        PackState state = RetroLibrary::Inspect(partPath, &version, game->nativeV5);
         std::string readyPath = partPath; // The file to install.
         if (state == PackState::Unsupported) {
             // Sonic CD's 2011 format: rewrite it as a pack the engine opens.
@@ -1256,6 +1262,8 @@ void TransferServer::RegisterRetroRoutes()
         if (state != PackState::Ready) {
             std::filesystem::remove(readyPath, ec);
             PublishEvent("That file is not a " + label + " pack.");
+            if (game->nativeV5)
+                return Fail(res, 415, "Expected the original Sonic3ku.rsdk from Sonic Origins.");
             return Fail(res, 415, "That file is not an RSDKv3/v4 data pack (a Sonic Mania Data.rsdk belongs above).");
         }
 
@@ -1275,15 +1283,19 @@ void TransferServer::RegisterRetroRoutes()
             }
         }
 
-        NoteRestartNeeded();
-        PublishEvent(stage ? label + " received. It replaces the one in use at the next start." : label + " installed.");
+        if (game->nativeV5)
+            retro_.Scan();
+        else
+            NoteRestartNeeded();
+        PublishEvent(game->nativeV5 ? "Sonic 3 data saved. Game module unavailable."
+                                   : stage ? label + " received. It replaces the one in use at the next start." : label + " installed.");
         res.set_content(stage ? "staged" : "installed", kTextType);
     });
 
     server.Delete("/api/retro/:game/:edition", [this](const httplib::Request &req, httplib::Response &res) {
         const RetroGameInfo *game = RetroLibrary::FindGame(req.path_params.at("game"));
         RetroEdition edition      = RetroEdition::Origins;
-        if (!game || !ParseEdition(req.path_params.at("edition"), &edition))
+        if (!game || !ParseEdition(req.path_params.at("edition"), &edition) || !game->Supports(edition))
             return Fail(res, 404, "Unknown game or edition.");
 
         const std::string fileName = RetroLibrary::PackFileName(game->id, edition);
@@ -1300,7 +1312,10 @@ void TransferServer::RegisterRetroRoutes()
         if (removed == 0)
             return Fail(res, 404, "That pack is not installed.");
 
-        NoteRestartNeeded();
+        if (game->nativeV5)
+            retro_.Scan();
+        else
+            NoteRestartNeeded();
         PublishEvent(PackLabel(*game, edition) + " removed.");
         res.set_content("removed", kTextType);
     });
@@ -1319,7 +1334,7 @@ void TransferServer::RegisterRetroRoutes()
             const std::size_t dash = pack.rfind('-');
             RetroEdition edition   = RetroEdition::Origins;
             const RetroGameInfo *game = dash == std::string::npos ? nullptr : RetroLibrary::FindGame(pack.substr(0, dash));
-            if (!game || !ParseEdition(pack.substr(dash + 1), &edition))
+            if (!game || !ParseEdition(pack.substr(dash + 1), &edition) || !game->Supports(edition))
                 return Fail(res, 404, "Unknown pack.");
             for (const RetroGame &found : retro_.Scan()) {
                 if (found.info.id == std::string(game->id)) {
@@ -1866,6 +1881,8 @@ void TransferServer::RegisterOriginsRoutes()
         json << "],\"packs\":[";
         first = true;
         for (const RetroGameInfo &game : RetroCatalogue()) {
+            if (game.nativeV5)
+                continue;
             json << (first ? "" : ",") << "{\"game\":\"" << game.id << "\",\"title\":\"" << JsonEscape(game.title) << "\"";
             first = false;
             for (const std::string &folder : retro_.PackFolders()) {
@@ -2015,7 +2032,7 @@ void TransferServer::RegisterOriginsRoutes()
         if (!hooks)
             return;
         const RetroGameInfo *game = RetroLibrary::FindGame(req.path_params.at("game"));
-        if (!game)
+        if (!game || game->nativeV5)
             return Fail(res, 404, "Unknown game.");
         if (OriginsConversionRunning())
             return Fail(res, 409, "Sonic Origins files are being converted. Try again when it has finished.");

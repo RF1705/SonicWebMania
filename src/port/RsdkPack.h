@@ -29,6 +29,9 @@ namespace swm
 namespace RsdkPack
 {
 
+/** Check v5 table bounds, stage markers and the decoded scene catalogue. */
+bool IsSonic3kPack(const std::string &path);
+
 /**
  * True when the hashed pack at @p packPath lists @p filePath (compared
  * without regard to case, as the engine does).

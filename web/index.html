@@ -117,8 +117,8 @@
     </section>
 
     <section id="retro-section">
-      <h2>Retro games (Sonic 1, 2 and CD)</h2>
-      <p class="dim">Played from your own data packs, and chosen on the TV in the Plus menu (press BACK, then Games).
+      <h2>Retro game packs</h2>
+      <p class="dim">Choose Sonic 1, 2 or CD on the TV in the Plus menu (press BACK, then Games).
         With the pack from Sonic Origins alone a game has no sound (Origins keeps its music elsewhere: see Sonic Origins
         audio below); add the pack of the earlier release and its music and sound effects are used. The earlier Sonic 1 and 2 packs and the mobile Sonic CD
         pack also play on their own. New packs show up after "Restart game".</p>
@@ -269,6 +269,7 @@ const USB_MARGIN_BYTES = 8 * 1024 * 1024;
 const RETRO_HINTS = {
   sonic1: { origins: 'Sonic1u.rsdk from Sonic Origins', classic: 'Data.rsdk of the 2013 release (Android: Data.rsdk.xmf in the APK)' },
   sonic2: { origins: 'Sonic2u.rsdk from Sonic Origins', classic: 'Data.rsdk of the 2013 release (Android: Data.rsdk.xmf in the APK)' },
+  sonic3k: { origins: 'Sonic3ku.rsdk from Sonic Origins' },
   soniccd: { origins: 'SonicCDu.rsdk from Sonic Origins',
     classic: 'Mobile release: Data.rsdk.xmf in the APK (plays on its own). Steam: Data.rsdk (sound only). Converted on the TV' },
 };
@@ -398,7 +399,7 @@ async function refreshStatus() {
     statusLine.textContent = 'Retro or fan games ready (Sonic Mania not installed, which is fine).';
     statusLine.className = 'ok';
   } else {
-    statusLine.textContent = 'No game data yet. Upload Sonic Mania\'s Data.rsdk or a retro game pack below.';
+    statusLine.textContent = 'No playable game yet. Upload Sonic Mania\'s Data.rsdk or a retro game pack below.';
     statusLine.className = 'warn';
   }
 
@@ -663,7 +664,8 @@ async function refreshRetro() {
     const mode = document.createElement('p');
     mode.className = game.playable ? (game.sound ? 'ok' : '') : 'dim';
     mode.textContent = game.mode;
-    block.append(title, mode, packRow(game, 'origins'), packRow(game, 'classic'));
+    block.append(title, mode, packRow(game, 'origins'));
+    if (game.id !== 'sonic3k') block.append(packRow(game, 'classic'));
     list.append(block);
   }
   renderFanGames(state.fan);
@@ -852,6 +854,7 @@ async function uploadRetroPack(game, edition, file) {
   packBusy = false;
   progress.classList.add('hidden');
   message.textContent = !result.ok ? result.text
+    : game.id === 'sonic3k' ? 'Sonic 3 & Knuckles data saved. Native game logic unavailable in this build.'
     : result.text === 'staged' ? game.title + ': pack received. The one in use is replaced at the next start.'
     : game.title + ': pack installed. It is used from the next start.';
   message.className = result.ok ? 'ok' : 'warn';
@@ -950,6 +953,11 @@ async function uploadDataPack(file) {
   /** @type {HTMLProgressElement} */
   const progress = /** @type {HTMLProgressElement} */ (byId('data-progress'));
 
+  if (file.name.toLowerCase() === 'sonic3ku.rsdk') {
+    message.textContent = 'Use the Sonic 3 & Knuckles upload under Retro game packs.';
+    message.className = 'warn';
+    return;
+  }
   if (!(await looksLikeDataPack(file))) {
     message.textContent = 'That file is not a Data.rsdk.';
     message.className = 'warn';

@@ -5,6 +5,7 @@
 #include "RsdkPack.h"
 
 #include "Md5.h"
+#include "v5/config.h"
 
 #include <unistd.h>
 
@@ -68,20 +69,21 @@ void PutU32(std::uint8_t *out, std::uint32_t value)
         out[i] = static_cast<std::uint8_t>(value >> (8 * i));
 }
 
+static Md5::Digest WordDigest(const std::string &text)
+{
+    auto digest = Md5::Of(text);
+    for (auto it = digest.begin(); it != digest.end(); it += 4)
+        std::reverse(it, it + 4);
+    return digest;
+}
+
 /** The 16 table bytes the engine compares for @p path. */
 std::array<std::uint8_t, 16> PathKey(const std::string &path)
 {
     std::string lower = path;
     for (char &c : lower)
         c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
-    const Md5::Digest digest = Md5::Of(lower);
-
-    std::array<std::uint8_t, 16> key{};
-    for (std::size_t word = 0; word < 4; ++word) {
-        for (std::size_t b = 0; b < 4; ++b)
-            key[word * 4 + b] = digest[word * 4 + (3 - b)];
-    }
-    return key;
+    return WordDigest(lower);
 }
 
 std::int64_t FileSize(std::FILE *file)
@@ -208,6 +210,94 @@ bool Contains(const std::string &packPath, const std::string &filePath)
         if (std::fread(entry, 1, sizeof(entry), file.get()) != sizeof(entry))
             return false;
         if (std::memcmp(entry, key.data(), key.size()) == 0)
+            return true;
+    }
+    return false;
+}
+
+// Port of the preview's pack reader. Only decode configuration metadata, in memory.
+static void DecodeConfig(std::vector<std::uint8_t> &data)
+{
+    const auto a = WordDigest("DATA/GAME/GAMECONFIG.BIN");
+    const auto b = WordDigest(std::to_string(data.size()));
+    unsigned k = static_cast<unsigned>((data.size() / 4) & 127), i = 0, j = 8;
+    bool swap = false;
+    for (auto &value : data) {
+        unsigned v = value ^ k ^ b[j++];
+        if (swap)
+            v = (v << 4) | (v >> 4);
+        value = static_cast<std::uint8_t>(v ^ a[i++]);
+        if (i <= 15) {
+            if (j > 12) {
+                j = 0;
+                swap = !swap;
+            }
+        } else if (j <= 8) {
+            i = 0;
+            swap = !swap;
+        } else {
+            k = (k + 2) & 127;
+            swap = !swap;
+            i = swap ? k % 12 + 3 : k % 7;
+            j = swap ? k % 7 : k % 12 + 2;
+        }
+    }
+}
+
+bool IsSonic3kPack(const std::string &path)
+{
+    File file = Open(path, "rb");
+    if (!file)
+        return false;
+    const auto length = FileSize(file.get());
+    char header[6];
+    std::uint16_t count = 0;
+    if (length < 8 || std::fread(header, 1, 6, file.get()) != 6 || std::memcmp(header, "RSDKv5", 6)
+        || !ReadU16(file.get(), &count))
+        return false;
+    const auto end = kHashedHeaderBytes + count * kHashedEntryBytes;
+    const auto configKey = PathKey("Data/Game/GameConfig.bin");
+    const auto stageKey = PathKey("Data/Stages/3K_AIZ1/StageConfig.bin");
+    const auto sceneKey = PathKey("Data/Stages/3K_AIZ1/Scene1.bin");
+    std::uint32_t configOffset = 0, configSize = 0;
+    bool encrypted = false, stage = false, scene = false;
+    for (unsigned index = 0; index < count; ++index) {
+        Md5::Digest key{};
+        std::uint32_t offset, flags;
+        if (std::fread(key.data(), 1, key.size(), file.get()) != key.size()
+            || !ReadU32(file.get(), &offset) || !ReadU32(file.get(), &flags))
+            return false;
+        const auto size = flags & 0x7fffffffu;
+        if ((size && offset < end) || static_cast<std::int64_t>(offset) + size > length)
+            return false;
+        if (key == configKey) {
+            if (configSize || !size || size > 1024 * 1024)
+                return false;
+            configOffset = offset;
+            configSize = size;
+            encrypted = (flags >> 31) != 0;
+        }
+        if (key == stageKey && size >= 6)
+            stage = true;
+        if (key == sceneKey && size >= 24)
+            scene = true;
+    }
+    if (!configSize || !stage || !scene || std::fseek(file.get(), static_cast<long>(configOffset), SEEK_SET))
+        return false;
+    std::vector<std::uint8_t> config(configSize);
+    if (std::fread(config.data(), 1, config.size(), file.get()) != config.size())
+        return false;
+    if (encrypted)
+        DecodeConfig(config);
+    SwmClasses globals{};
+    std::vector<SwmScene> scenes(1024);
+    std::size_t n = 0;
+    if (!swm_game_config(config.data(), config.size(), &globals, scenes.data(), scenes.size(), &n))
+        return false;
+    for (std::size_t index = 0; index < n; ++index) {
+        const auto &entry = scenes[index];
+        if (entry.folder.length == 7 && !std::memcmp(entry.folder.bytes, "3K_AIZ1", 7)
+            && entry.id.length == 1 && entry.id.bytes[0] == '1')
             return true;
     }
     return false;

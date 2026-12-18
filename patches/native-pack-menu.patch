@@ -1,0 +1,11 @@
+--- a/RSDKv5/RSDK/Plus/PlusMenu.cpp
++++ b/RSDKv5/RSDK/Plus/PlusMenu.cpp
+@@ -333,6 +333,8 @@
+     std::vector<GameRow> rows;
+     rows.push_back({ kManiaId, "Sonic Mania", ManiaAvailable() ? "Sonic Mania (Data.rsdk)" : "Not installed: Data.rsdk is missing", ManiaAvailable() });
+     for (const RetroGame &game : RetroGames()) rows.push_back({ game.info.id, game.info.title, game.Description(), game.Playable() });
++    extern const char *SwmNativePackDescription();
++    rows.push_back({ "sonic3k", "Sonic 3 & Knuckles", SwmNativePackDescription(), false });
+     // The fan games' section shows only when one was found.
+     if (!fanGames.empty()) {
+         rows.push_back({ "", "- Fan games -", "", false, true });

@@ -45,6 +45,7 @@
 #ifndef SWM_RETRO_GAMES_H
 #define SWM_RETRO_GAMES_H
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -63,7 +64,7 @@ enum class RetroEdition {
 /** What a pack file on disk turned out to be. */
 enum class PackState {
     Missing,     ///< No file.
-    Ready,       ///< An RSDKv3/v4 pack the legacy engine can open.
+    Ready,       ///< A recognized pack. Playability is checked separately.
     Unsupported, ///< Sonic CD's original 2011 pack format, which must be converted first (the web page does it).
     Invalid,     ///< An RSDK pack of the wrong kind (Sonic Mania's RSDKv5) or a damaged file.
 };
@@ -73,7 +74,7 @@ struct RetroPack {
     PackState state = PackState::Missing;
     std::string path;      ///< Absolute path when the file exists.
     std::uint64_t size = 0; ///< File size in bytes.
-    char version    = 0;     ///< The pack's version byte ('3', '4', 'B') when Ready.
+    char version    = 0;     ///< The pack's version byte ('3', '4', 'B', '5') when Ready.
     bool onUsb      = false; ///< Found on a USB drive rather than the TV.
     bool standalone = false; ///< Ready and has bytecode the engine runs (see RsdkPack::HasEngineBytecode).
 };
@@ -82,6 +83,8 @@ struct RetroPack {
 struct RetroGameInfo {
     const char *id;    ///< Short id used in file names and URLs, e.g. "sonic1".
     const char *title; ///< Name shown to people.
+    bool nativeV5 = false; ///< Origins-only data. Legacy bytecode cannot run it.
+    bool Supports(RetroEdition edition) const { return !nativeV5 || edition == RetroEdition::Origins; }
 };
 
 /** The games this port knows how to set up. */
@@ -110,8 +113,11 @@ struct RetroGame {
     RetroPack origins;
     RetroPack classic;
 
-    /** True when the game can be started: an Origins pack, or a classic pack that runs on its own. */
-    bool Playable() const { return origins.state == PackState::Ready || (classic.state == PackState::Ready && classic.standalone); }
+    /** A native v5 data pack needs its own linked game module. Legacy packs use the built-in cores. */
+    bool Playable() const
+    {
+        return !info.nativeV5 && (origins.state == PackState::Ready || (classic.state == PackState::Ready && classic.standalone));
+    }
 
     /** True when the game will have music and sound effects. */
     bool HasSound() const { return classic.state == PackState::Ready; }
@@ -154,7 +160,11 @@ public:
     static std::string UsbPackFolder(const std::string &mountPoint);
 
     /** Reads the start of @p path and classifies it (see PackState). */
-    static PackState Inspect(const std::string &path, char *version);
+    static PackState Inspect(const std::string &path, char *version, bool nativeV5 = false);
+
+    // Snapshot for the TV menu. Never access a network share on every rendered frame.
+    PackState NativePackState() const { return nativeState_.load(); }
+    static const char *NativeDescription(PackState state);
 
     /**
      * Every folder packs are kept in: the TV's, then each USB drive's
@@ -201,8 +211,9 @@ public:
 
 private:
     /** Fills @p pack from the first folder in @p folders that has @p fileName. */
-    static void FindPack(const std::vector<std::pair<std::string, bool>> &folders, const std::string &fileName, RetroPack *pack);
+    static void FindPack(const std::vector<std::pair<std::string, bool>> &folders, const std::string &fileName, RetroPack *pack, bool nativeV5 = false);
 
+    mutable std::atomic<PackState> nativeState_{ PackState::Missing };
     const Storage &storage_;
 };
 
