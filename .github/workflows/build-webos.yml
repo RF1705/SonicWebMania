@@ -39,6 +39,9 @@ jobs:
       - name: Test native pack identification and storage
         run: python3 tests/native-pack.py
 
+      - name: Test RSDKv5 metadata parser
+        run: python3 tests/v5-config.py
+
       - name: Test Network Storage
         run: bash scripts/test-network-storage.sh
 
