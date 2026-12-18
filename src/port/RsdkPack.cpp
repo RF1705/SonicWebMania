@@ -256,6 +256,8 @@ bool IsSonic3kPack(const std::string &path)
         || !ReadU16(file.get(), &count))
         return false;
     const auto end = kHashedHeaderBytes + count * kHashedEntryBytes;
+    if (end > static_cast<std::uint64_t>(length))
+        return false;
     const auto configKey = PathKey("Data/Game/GameConfig.bin");
     const auto stageKey = PathKey("Data/Stages/3K_AIZ1/StageConfig.bin");
     const auto sceneKey = PathKey("Data/Stages/3K_AIZ1/Scene1.bin");
@@ -277,10 +279,18 @@ bool IsSonic3kPack(const std::string &path)
             configSize = size;
             encrypted = (flags >> 31) != 0;
         }
-        if (key == stageKey && size >= 6)
+        // Each required path must resolve unambiguously. A duplicate entry
+        // could otherwise pass inspection with one record and load another.
+        if (key == stageKey) {
+            if (stage || size < 6)
+                return false;
             stage = true;
-        if (key == sceneKey && size >= 24)
+        }
+        if (key == sceneKey) {
+            if (scene || size < 24)
+                return false;
             scene = true;
+        }
     }
     if (!configSize || !stage || !scene || std::fseek(file.get(), static_cast<long>(configOffset), SEEK_SET))
         return false;

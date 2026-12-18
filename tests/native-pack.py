@@ -14,7 +14,7 @@ def string(value):
     return bytes([len(value)]) + value
 
 
-def fixture(folder=b'3K_AIZ1'):
+def fixture(folder=b'3K_AIZ1', duplicate=None):
     # Minimal metadata only. The sample contains no real scene or artwork.
     cfg = (b'CFG\0' + bytes(3 + 3 + 1 + 16 + 1) + struct.pack('<HB', 1, 1)
            + string(b'Test') + bytes([1]) + string(b'Example') + string(folder)
@@ -22,6 +22,8 @@ def fixture(folder=b'3K_AIZ1'):
     items = [('Data/Game/GameConfig.bin', cfg),
              ('Data/Stages/3K_AIZ1/StageConfig.bin', bytes(6)),
              ('Data/Stages/3K_AIZ1/Scene1.bin', bytes(24))]
+    if duplicate is not None:
+        items.append(items[duplicate])
     header = b'RSDKv5' + struct.pack('<H', len(items))
     offset = 8 + len(items) * 24
     for name, data in items:
@@ -64,6 +66,11 @@ int main(int argc, char **argv)
     assert(RsdkPack::IsSonic3kPack(argv[1]));
     assert(!RsdkPack::IsSonic3kPack("wrong"));
     assert(!RsdkPack::IsSonic3kPack("truncated"));
+    for (const char *bad : {"duplicate-config", "duplicate-stage", "duplicate-scene",
+                            "short-table", "header-offset", "outside-file", "overflow-offset"}) {
+        assert(!RsdkPack::IsSonic3kPack(bad));
+        assert(RetroLibrary::Inspect(bad, nullptr, true) == PackState::Invalid);
+    }
     assert(RetroLibrary::Inspect(argv[1], nullptr) == PackState::Invalid);
     fs::copy_file(argv[1], usb);
     auto games = library.Scan();
@@ -78,6 +85,8 @@ int main(int argc, char **argv)
     assert(found && library.NativePackState() == PackState::Ready);
     assert(!storage.HasValidDataPack() && !library.AnyPlayable());
     fs::copy_file("truncated", tv.string() + ".pending");
+    assert(library.ApplyPendingPacks() == 0 && fs::exists(usb) && !fs::exists(tv));
+    fs::copy_file("duplicate-stage", tv.string() + ".pending");
     assert(library.ApplyPendingPacks() == 0 && fs::exists(usb) && !fs::exists(tv));
     fs::copy_file(argv[1], tv.string() + ".pending");
     assert(library.ApplyPendingPacks() == 1 && !fs::exists(usb) && fs::exists(tv));
@@ -94,6 +103,14 @@ with tempfile.TemporaryDirectory() as working:
     (tmp / 'sample').write_bytes(fixture())
     (tmp / 'wrong').write_bytes(fixture(b'Other'))
     (tmp / 'truncated').write_bytes(fixture()[:-1])
+    for index, name in enumerate(('duplicate-config', 'duplicate-stage', 'duplicate-scene')):
+        (tmp / name).write_bytes(fixture(duplicate=index))
+    (tmp / 'short-table').write_bytes(fixture()[:79])
+    for name, offset in (('header-offset', 8), ('outside-file', len(fixture())),
+                         ('overflow-offset', 0xFFFFFFFF)):
+        malformed = bytearray(fixture())
+        struct.pack_into('<I', malformed, 8 + 16, offset)
+        (tmp / name).write_bytes(malformed)
     (tmp / 'test.cpp').write_text(harness)
     flags = ['-Wall', '-Wextra', '-Werror', '-DSWM_TARGET_WEBOS=1']
     subprocess.run(['cc', '-std=c11', *flags, '-c', src / 'v5/config.c', '-o', 'config.o'],

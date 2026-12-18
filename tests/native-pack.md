@@ -8,7 +8,8 @@ The Mania upload rejects the identified Sonic 3 pack, including renamed copies.
 The Windows executable is not required or packaged.
 
 The native reader checks archive bounds, the initial stage and scene keys and the
-decoded GameConfig scene list. It does not validate all assets. The C parser is
+decoded GameConfig scene list. Duplicate required entries and out-of-bounds
+table entries are rejected. It does not validate all assets. The C parser is
 from the feature/sonic3k-origins preview at 4ff5f5b. The application stores no
 decoded assets. To run host tests with synthetic metadata or with your own pack:
 
