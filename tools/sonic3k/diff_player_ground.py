@@ -86,7 +86,8 @@ class Emu:
         lo, hi = CODE_LO, CODE_HI
         mu.mem_map(lo, hi - lo, UC_PROT_ALL)
         mu.mem_write(lo, data[CODE_FILE + lo - CODE_VA:CODE_FILE + hi - CODE_VA])
-        for va in (0x142e70000, 0x143db5000, 0x144000000):  # globals read by the routines
+        # globals used by the routines; 0x142e8c000 holds the debug state-name pointer they store
+        for va in (0x142e70000, 0x142e8c000, 0x143db5000, 0x144000000):
             mu.mem_map(va, 0x1000, UC_PROT_ALL)
         for va, size in ((self.PLAYER, 0x1000), (self.API, 0x1000), (self.STUBS, 0x1000),
                          (self.SCENE + 0x4c3000, 0x1000), (self.ZONE, 0x1000), (self.RET, 0x1000),
@@ -107,12 +108,13 @@ class Emu:
         table = SIN if address == self.STUBS else COS
         mu.reg_write(UC_X86_REG_RAX, table[a] & 0xffffffff)
 
-    def run(self, entry, values, floor_mode, skid_block):
+    def run(self, entry, values, floor_mode, skid_block, fields=None, pre=None, post=None):
         mu = self.mu
+        fields = fields or F
         raw = bytearray(0x400)
         for n, v in values.items():
-            off, fmt = F[n]
-            struct.pack_into('<' + fmt, raw, off, v if fmt == 'i' else v & 0xff)
+            off, fmt = fields[n]
+            struct.pack_into('<' + fmt, raw, off, v if fmt in 'iI' else v & ((1 << 8 * struct.calcsize(fmt)) - 1))
         mu.mem_write(self.PLAYER, bytes(raw))
         mu.mem_write(self.SCENE + 0x4c34ac, bytes([floor_mode]))
         mu.mem_write(self.ZONE + 0x220, struct.pack('<i', skid_block))
@@ -120,9 +122,13 @@ class Emu:
         mu.mem_write(sp, struct.pack('<Q', self.RET))
         mu.reg_write(UC_X86_REG_RSP, sp)
         mu.reg_write(UC_X86_REG_RCX, self.PLAYER)
+        if pre:
+            pre(mu)
         mu.emu_start(entry, self.RET, count=5000)
         out = bytes(mu.mem_read(self.PLAYER, 0x400))
-        return {n: struct.unpack_from('<' + F[n][1], out, F[n][0])[0] for n in NAMES}
+        if post:
+            post(mu)
+        return {n: struct.unpack_from('<' + fields[n][1], out, fields[n][0])[0] for n in fields}
 
 
 def rnd_state(r, kind, gm=0):
