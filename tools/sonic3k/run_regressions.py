@@ -253,6 +253,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_player_roll_spindash')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_crouch_lookup.cpp', '-o', build / 'test_player_crouch_lookup')
         run(build / 'test_player_crouch_lookup')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_abilities.cpp', '-o', build / 'test_player_abilities')
+        run(build / 'test_player_abilities')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')
