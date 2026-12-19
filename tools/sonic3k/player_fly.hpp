@@ -15,7 +15,7 @@
 namespace s3k_player {
 
 constexpr std::uint64_t kStateFlyBoss = 0x1e8540;       // State_FlyBoss
-constexpr std::uint64_t kStateFlyToPlayer = 0x1e89f0;   // State_FlyToPlayer
+constexpr std::uint64_t kStateFlyToPlayer = 0x1e89e0;   // State_FlyToPlayer
 constexpr std::uint64_t kStateCarried = 0x1e69b0;       // State_Carried
 constexpr std::int32_t kFlyDuration = 0x1e0;            // 480 updates
 
@@ -52,16 +52,16 @@ inline bool fly_rising(std::int32_t vy, std::uint8_t fm) {
     return (vy<0&&fm==0)||(vy>0&&fm==2);
 }
 
-template <class Leader>
-inline std::uint16_t fly_tired_animation(const FlyPlayer& p, const Leader& leader) {
+template <class Player, class Leader>
+inline std::uint16_t fly_tired_animation(const Player& p, const Leader& leader) {
     const bool carrying = leader.state.callback==kStateCarried;
     if (p.underwater==0) return carrying ? 0x4f : 0x4c;
     return carrying ? 0x52 : 0x51;
 }
 
-// 0x1e80b0: State_Fly.
-template <class Engine>
-inline void state_fly(FlyPlayer& p, const FlyScene& s, Engine& e) {
+// 0x1e80b0: State_Fly (any player type with the FlyPlayer fields).
+template <class Player, class Engine>
+inline void state_fly(Player& p, const FlyScene& s, Engine& e) {
     e.air_control(p);
     if (p.on_ground!=0) {
         state_set(p.state, kStateGround);

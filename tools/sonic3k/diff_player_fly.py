@@ -30,7 +30,7 @@ from diff_player_state_air import Log
 FLY = 0x1401e80b0
 CARRY = 0x1401db2d0
 LEADER = 0x3e0000000
-STATES = [0x1e80b0, 0x1e8540, 0x1e89f0, 0x1ea160, 0]
+STATES = [0x1e80b0, 0x1e8540, 0x1e89e0, 0x1ea160, 0]
 LEADER_STATES = [0x1e69b0, 0x1e69b0, 0x1ea160, 0x1e63a0, 0]
 CTYPE = {'i': 'std::int32_t', 'B': 'std::uint8_t', 'H': 'std::uint16_t', 'Q': 'std::uint64_t'}
 LAYOUT = [('y', 'i', 0xc), ('vy', 'i', 0x1c), ('on_ground', 'i', 0x50), *slot('state', 0xf0),
