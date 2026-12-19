@@ -40,7 +40,7 @@ int main() {
     p = ready();p.ability_timer = 5;p.jump_hold = 0;action_dbljump_sonic(p,s,e);assert(p.ability_timer==5);
     // Shields: bubble bounce down, fire dash forward, lightning jump up.
     e = Engine();p = ready();p.shield = 2;p.vx = 0x30000;action_dbljump_sonic(p,s,e);
-    assert(p.vy==0x80000&&p.vx==0&&p.state.callback==kStateBubbleBounce&&e.shield.state.callback==kShieldBubbleBounce);
+    assert(p.vy==0x80000&&p.vx==0&&p.state.callback==kStateBubbleBounce&&e.shield.state.callback==kShieldBubbleDrop);
     assert(e.shield.anim2.animation==7&&e.shield.anim.animation==8&&p.ability_timer==1);
     e = Engine();p = ready();p.shield = 3;p.flags = 1;p.vy = 0x10000;p.has_linked = true;p.linked_state.callback = 5;
     action_dbljump_sonic(p,s,e);

@@ -28,7 +28,7 @@ constexpr std::uint64_t kStateFly = 0x1e80b0;           // State_Fly
 constexpr std::uint64_t kStateGlideLeft = 0x1e9290;     // State_GlideLeft
 constexpr std::uint64_t kStateGlideRight = 0x1e9930;    // State_GlideRight
 constexpr std::uint64_t kStateHammerDrop = 0x1ea5e0;    // Amy's hammer drop (no debug name)
-constexpr std::uint64_t kShieldBubbleBounce = 0x1f3820; // Shield State_BubbleBounce
+constexpr std::uint64_t kShieldBubbleDrop = 0x1f3820;   // Shield State_BubbleDrop
 constexpr std::uint64_t kShieldFireDash = 0x1f3a10;     // Shield State_FireDash
 constexpr std::uint64_t kShieldInsta = 0x1f3ac0;        // Shield State_Insta
 constexpr std::uint64_t kShieldLightning = 0x1f3c40;    // Shield State_LightningSparks
@@ -261,7 +261,7 @@ inline void action_dbljump_sonic(AbilityPlayer& p, const AbilityScene& s, Engine
         state_set(p.air_state, 0);
         engine.set_animation(shield.anim2, s.shield_frames, 7, true, 0);
         engine.set_animation(shield.anim, s.shield_frames, 8, true, 0);
-        state_set(shield.state, kShieldBubbleBounce);
+        state_set(shield.state, kShieldBubbleDrop);
         engine.play_sfx(s.sfx_bubble);
         return;
     case 3: {   // fire dash: 8px forward, no fall
