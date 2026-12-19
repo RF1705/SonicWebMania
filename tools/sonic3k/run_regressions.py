@@ -283,6 +283,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_object_collision')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_object_collision.cpp', '-o', build / 'test_player_object_collision')
         run(build / 'test_player_object_collision')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_hurt.cpp', '-o', build / 'test_player_hurt')
+        run(build / 'test_player_hurt')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_current_transport.cpp', '-o', build / 'test_current_transport')
         run(build / 'test_current_transport')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_moving_wall.cpp', '-o', build / 'test_moving_wall')

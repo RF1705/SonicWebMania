@@ -1,0 +1,151 @@
+#pragma once
+// Sonic 3 & Knuckles (Sonic Origins) player damage, reconstructed from the behaviour of
+// SonicOrigins.exe:
+//   0x1e3360 Player_Hurt(player, force_kill)
+//   0x1e36a0 Player_Hurt(player)            (force_kill 0)
+//   0x1de910 Player_CheckHit(player, entity) (knock-back direction, then Player_Hurt)
+//
+// Engine requirements (template parameter):
+//   std::uint16_t entity_slot();                         // API +0x40 on the player
+//   std::uint16_t entity_class(std::uint16_t slot);      // API +0x38, then the entity's class (+0x3e)
+//   void reset_entity(std::uint16_t slot);               // API +0x60 (class 0, no data)
+//   void set_animation(std::uint16_t ani_frames, std::uint16_t animation, bool force, std::int32_t frame);
+//   void lose_rings(bool hyper, std::int32_t rings, std::uint8_t field_59, std::uint8_t field_57);
+//                                                        // 0x1ee8c0 (hyper ring) or 0x1eea60
+//   void play_sfx(std::uint16_t sfx);                    // API +0x4d0 with loop 0 and priority 0xff
+#include <cstdint>
+#include "player_state_air.hpp"
+
+namespace s3k_player_hurt {
+
+using s3k_player::StateSlot;
+using s3k_player::state_set;
+
+// State callbacks (RVAs) the routines set or test.
+constexpr std::uint64_t STATE_HURT = 0x1eaa20, STATE_DEATH = 0x1e7ac0, STATE_DROWN = 0x1e7f80,
+                        STATE_INPUT = 0x1e31d0;
+constexpr std::uint16_t ANI_HURT = 0x16;
+
+struct Player {
+    std::int32_t x = 0;                 // +0x8
+    std::int32_t vx = 0, vy = 0;        // +0x18, +0x1c
+    std::int32_t tile_collisions = 0;   // +0x48
+    std::int32_t on_ground = 0;         // +0x50
+    std::uint8_t field_57 = 0;          // +0x57 (passed to the ring loss)
+    std::uint8_t field_59 = 0;          // +0x59 (passed to the ring loss)
+    std::int32_t rings = 0;             // +0xd0
+    std::int32_t ring_extra_life = 0;   // +0xdc
+    std::int32_t hyper_ring = 0;        // +0xe4
+    std::int8_t shield = 0;             // +0xe8
+    std::uint8_t field_e9 = 0;          // +0xe9
+    StateSlot state;                    // +0xf0
+    StateSlot next_air_state;           // +0x100
+    StateSlot next_ground_state;        // +0x110
+    StateSlot state_input;              // +0x120
+    std::uint16_t ani_frames = 0;       // +0x190
+    std::uint16_t player_id = 0;        // +0x196
+    std::int32_t invincible_timer = 0;  // +0x1c4
+    std::int32_t blink_timer = 0;       // +0x1cc
+    std::int32_t underwater = 0;        // +0x1dc
+    std::int32_t sidekick = 0;          // +0x20c
+    std::uint8_t death_flag = 0;        // +0x2fc
+};
+
+struct Context {
+    std::uint16_t player_count = 0;     // Player static +0x1174 (the shields follow the players)
+    std::int32_t* got_hit = nullptr;    // Player static +0x1298, by player id
+    std::uint16_t shield_class = 0;     // the Shield class id (*0x143db5a70)
+    std::uint16_t sfx_lose_rings = 0;   // Player static +0x125a
+    std::uint16_t sfx_hurt = 0;         // Player static +0x125c
+    std::int32_t game_mode = 0;         // scene +0
+    std::int32_t* cool_bonus = nullptr; // scene +0xc33c4, by player id
+    std::int32_t air_tile_collisions = 0;   // scene +0x4c34a8
+    std::uint8_t floor_mode = 0;        // scene +0x4c34ac (0 floor, 2 ceiling)
+};
+
+namespace detail {
+inline void knock_up(Player& p, const Context& c) {
+    if (c.floor_mode==0) p.vy = -0x40000;
+    else if (c.floor_mode==2) p.vy = 0x40000;
+    p.on_ground = 0;
+    p.tile_collisions = c.air_tile_collisions;
+    p.blink_timer = 120;
+    if (p.underwater) {
+        p.vx >>= 1;
+        p.vy >>= 1;
+    }
+}
+}  // namespace detail
+
+// 0x1e3360. The damage kind: a sidekick, or a player with a shield, only gets knocked back
+// (kind 1); without one it loses its rings (2), or dies with none (3); force_kill makes it 3.
+// Shield values from 5 up are reduced modulo 5 (kind 1); otherwise a Shield entity in the slot
+// after the players is removed (kind 1). Not for a sidekick: the player's "got hit" flag is set.
+template <class Engine>
+inline void hurt(Player& p, bool force_kill, const Context& c, Engine& engine) {
+    int kind;
+    if (p.sidekick) {
+        kind = 1;
+    } else {
+        const std::uint16_t slot = static_cast<std::uint16_t>(c.player_count+engine.entity_slot());
+        const std::uint16_t cls = engine.entity_class(slot);   // looked up before the shield test
+        if (p.shield>=5) {
+            p.shield = static_cast<std::int8_t>(p.shield%5);
+            kind = 1;
+        } else if (cls==c.shield_class) {
+            p.shield = 0;
+            engine.reset_entity(slot);
+            kind = 1;
+        } else {
+            kind = p.rings<=0 ? 3 : 2;
+        }
+        if (c.got_hit[p.player_id]==0) c.got_hit[p.player_id] = 1;
+    }
+    state_set(p.next_air_state, 0, 0);
+    state_set(p.next_ground_state, 0, 0);
+    std::int32_t& bonus = c.cool_bonus[p.player_id];
+    if (bonus>0) bonus -= 1000;
+    if (force_kill) kind = 3;
+    switch (kind) {
+    case 1:
+        state_set(p.state, STATE_HURT, 0);
+        engine.set_animation(p.ani_frames, ANI_HURT, false, 0);
+        detail::knock_up(p, c);
+        engine.play_sfx(c.sfx_hurt);
+        break;
+    case 2:
+        state_set(p.state, STATE_HURT, 0);
+        engine.set_animation(p.ani_frames, ANI_HURT, false, 0);
+        detail::knock_up(p, c);
+        engine.lose_rings(p.hyper_ring!=0, p.rings, p.field_59, p.field_57);
+        p.hyper_ring = 0;
+        p.rings = 0;
+        p.ring_extra_life = 100;
+        if (c.game_mode==3) p.field_e9 = 0;
+        engine.play_sfx(c.sfx_lose_rings);
+        break;
+    default:
+        p.death_flag = 1;
+        break;
+    }
+    state_set(p.state_input, STATE_INPUT, 0);
+}
+
+// 0x1e36a0.
+template <class Engine>
+inline void hurt(Player& p, const Context& c, Engine& engine) {
+    hurt(p, false, c, engine);
+}
+
+// 0x1de910: unless hurt, dead, drowning, invincible or blinking, the player is knocked away from
+// the entity (2px/frame, to the left when at or left of it) and hurt; returns whether it was.
+template <class Engine>
+inline bool check_hit(Player& p, std::int32_t entity_x, const Context& c, Engine& engine) {
+    const std::uint64_t s = p.state.callback;
+    if (s==STATE_HURT||s==STATE_DEATH||s==STATE_DROWN||p.invincible_timer||p.blink_timer) return false;
+    p.vx = p.x<=entity_x ? -0x20000 : 0x20000;
+    hurt(p, false, c, engine);
+    return true;
+}
+
+}  // namespace s3k_player_hurt
