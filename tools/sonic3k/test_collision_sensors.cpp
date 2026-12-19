@@ -20,7 +20,7 @@ struct World {
         w.info = info.data();
         w.entity = &entity;
         w.tolerance = 14;
-        w.grip_tolerance = 14<<16;
+        w.minimum_distance = 14<<16;
         w.floor_angle_tolerance = w.wall_angle_tolerance = w.roof_angle_tolerance = 0x20;
         for (int l = 0; l < 2; ++l) {   // 4x4 tiles, two padding rows above and below
             grid[l].assign(4*8, 0xffff);
@@ -59,25 +59,25 @@ int main() {
     t.put(0, 1, 2, 0xf001);
     t.put(0, 2, 1, 0xf002);
     t.put(0, 0, 0, 0xf003);
-    {   // Air floor: three tiles from one above; within the tolerance and the angle window.
+    {   // Find floor position: three tiles from one above; within the tolerance and the angle window.
         CollisionSensor s = at(20, 36);
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.collided==1&&s.y==40<<16&&s.angle==0);
         s = at(20, 36, 0x80);
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.collided==0);
         s = at(20, 36, 0xf0);   // 0x10 from the tile's angle 0 across the full turn
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.collided==1);
         t.w.tolerance = 3;
         s = at(20, 36);
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.collided==0);
         t.w.tolerance = 14;
         t.entity.tile_collisions = 1;   // floor bit 0x1000 only
         t.put(0, 1, 2, 0x2001);
         s = at(20, 36);
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.collided==0);
         t.put(0, 1, 2, 0xf001);
         t.entity.tile_collisions = 0;
@@ -86,60 +86,60 @@ int main() {
         t.put(1, 1, 2, 0xf004);
         t.entity.collision_layers = 3;
         CollisionSensor s = at(20, 36, 0x08);
-        sensor_floor(t.w, s);
+        find_floor_position(t.w, s);
         assert(s.y==36<<16&&s.angle==0x10);
         s = at(20, 44);
-        grip_floor(t.w, s);   // the highest floor of both layers
+        floor_collision(t.w, s);   // the highest floor of both layers
         assert(s.collided==1&&s.y==36<<16&&s.angle==0x10);
         t.entity.collision_layers = 1;
     }
-    {   // Grip floor: only a surface at or above the sensor, at most the grip tolerance away.
+    {   // Floor collision: only a surface at or above the sensor, at most the minimum distance away.
         CollisionSensor s = at(20, 44);
-        grip_floor(t.w, s);
+        floor_collision(t.w, s);
         assert(s.collided==1&&s.y==40<<16);
         s = at(20, 38);
-        grip_floor(t.w, s);
+        floor_collision(t.w, s);
         assert(s.collided==0&&s.y==38<<16);
-        t.w.grip_tolerance = 3<<16;
+        t.w.minimum_distance = 3<<16;
         s = at(20, 44);
-        grip_floor(t.w, s);
+        floor_collision(t.w, s);
         assert(s.collided==0);
-        t.w.grip_tolerance = 14<<16;
+        t.w.minimum_distance = 14<<16;
     }
     {   // Walls: the masks of the column/row, mirrored searches.
         CollisionSensor s = at(38, 20, 0xc0);
-        sensor_lwall(t.w, s);
+        find_lwall_position(t.w, s);
         assert(s.collided==1&&s.x==36<<16&&s.angle==0xc0);
         s = at(40, 20, 0x40);
-        sensor_rwall(t.w, s);
+        find_rwall_position(t.w, s);
         assert(s.collided==1&&s.x==43<<16&&s.angle==0x40);
         s = at(38, 20, 0x40);
-        sensor_lwall(t.w, s);
+        find_lwall_position(t.w, s);
         assert(s.collided==0);
         s = at(38, 20);
-        grip_lwall(t.w, s);
+        lwall_collision(t.w, s);
         assert(s.collided==1&&s.x==36<<16&&s.angle==0xc0);
         s = at(34, 20);   // the wall is right of the sensor: not a left wall
-        grip_lwall(t.w, s);
+        lwall_collision(t.w, s);
         assert(s.collided==0);
         s = at(40, 20);
-        grip_rwall(t.w, s);
+        rwall_collision(t.w, s);
         assert(s.collided==1&&s.x==43<<16);
         t.entity.collision_plane = 1;   // plane 1 masks are empty
         s = at(40, 20);
-        grip_rwall(t.w, s);
+        rwall_collision(t.w, s);
         assert(s.collided==0);
         t.entity.collision_plane = 0;
     }
     {   // Roof.
         CollisionSensor s = at(8, 10, 0x80);
-        sensor_roof(t.w, s);
+        find_roof_position(t.w, s);
         assert(s.collided==1&&s.y==12<<16&&s.angle==0x80);
         s = at(8, 8);
-        grip_roof(t.w, s);
+        roof_collision(t.w, s);
         assert(s.collided==1&&s.y==12<<16&&s.angle==0x80);
-        s = at(8, 14);   // below the roof: not gripped
-        grip_roof(t.w, s);
+        s = at(8, 14);   // below the roof: not found
+        roof_collision(t.w, s);
         assert(s.collided==0);
     }
     std::cout << "collision_sensors ok\n";

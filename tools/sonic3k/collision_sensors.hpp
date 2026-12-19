@@ -2,11 +2,12 @@
 // Sonic Origins engine (RSDK) tile collision sensors, reconstructed from the behaviour of
 // SonicOrigins.exe. ProcessObjectMovement (API +0x440, 0x0dfcc0) and its air and path-grip passes
 // probe the tile layers through these eight routines:
-//   0x0e1a10 floor, 0x0e1c80 left wall, 0x0e1e90 right wall, 0x0e20a0 roof   (air collision)
-//   0x0e22e0 floor, 0x0e2500 left wall, 0x0e2700 right wall, 0x0e2900 roof   (finding the surface
-//   while gripping it)
-// Engine globals: the collision entity 0x143363150, the collision tolerance 0x14336316c, the grip
-// tolerance 0x14285656c, the angle tolerances 0x142856578 (floor), 0x142856579 (walls) and
+//   0x0e1a10 floor, 0x0e1c80 left wall, 0x0e1e90 right wall, 0x0e20a0 roof   (Find*Position: the
+//   path-grip pass on the ground, with angle checks)
+//   0x0e22e0 floor, 0x0e2500 left wall, 0x0e2700 right wall, 0x0e2900 roof   (*Collision: the air
+//   passes and the ground pass's wall sensor, with the minimum distance)
+// Engine globals: the collision entity 0x143363150, the collision tolerance 0x14336316c, the
+// minimum distance 0x14285656c, the angle tolerances 0x142856578 (floor), 0x142856579 (walls) and
 // 0x14285657a (roof), the tile layers 0x143d97160 (8 of 0x3458 bytes), the collision masks
 // 0x1432d3150 ([2][0x1000] of 64 bytes) and the tile info 0x143353150 ([2][0x1000] of 8 bytes).
 #include <cstdint>
@@ -46,7 +47,7 @@ struct CollisionWorld {
     const TileInfo* info = nullptr;         // [plane * 0x1000 + tile]
     const CollisionEntity* entity = nullptr;
     std::int32_t tolerance = 0;             // 0x14336316c
-    std::int32_t grip_tolerance = 0;        // 0x14285656c
+    std::int32_t minimum_distance = 0;        // 0x14285656c
     std::uint8_t floor_angle_tolerance = 0; // 0x142856578
     std::uint8_t wall_angle_tolerance = 0;  // 0x142856579
     std::uint8_t roof_angle_tolerance = 0;  // 0x14285657a
@@ -74,7 +75,7 @@ inline std::uint16_t roof_solid(const CollisionEntity& e) {
     return e.collision_plane ? 0x4000 : 0x1000;
 }
 inline std::uint16_t wall_solid(const CollisionEntity& e) { return e.collision_plane ? 0xc000 : 0x3000; }
-inline std::uint16_t grip_wall_solid(const CollisionEntity& e) { return e.collision_plane ? 0x8000 : 0x2000; }
+inline std::uint16_t collision_wall_solid(const CollisionEntity& e) { return e.collision_plane ? 0x8000 : 0x2000; }
 
 inline const std::uint16_t* tile_at(const TileLayer& l, std::int32_t row_px, std::int32_t col_px) {
     const std::uint32_t row = static_cast<std::uint32_t>(row_px>>4)<<(l.width_shift&31);
@@ -101,7 +102,7 @@ inline bool floor_angle_ok(std::uint8_t sensor, std::uint8_t tile, std::uint8_t 
 
 // 0x0e1a10: up to three tiles from one above the sensor downward; the first acceptable floor of a
 // layer wins there, and later layers only replace it with a surface at least as high.
-inline void sensor_floor(const CollisionWorld& w, CollisionSensor& s) {
+inline void find_floor_position(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = floor_solid(e);
@@ -136,7 +137,7 @@ inline void sensor_floor(const CollisionWorld& w, CollisionSensor& s) {
 }
 
 // 0x0e1c80: the left-wall masks, from one tile left of the sensor rightward.
-inline void sensor_lwall(const CollisionWorld& w, CollisionSensor& s) {
+inline void find_lwall_position(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = wall_solid(e);
@@ -171,7 +172,7 @@ inline void sensor_lwall(const CollisionWorld& w, CollisionSensor& s) {
 }
 
 // 0x0e1e90: the right-wall masks, from one tile right of the sensor leftward.
-inline void sensor_rwall(const CollisionWorld& w, CollisionSensor& s) {
+inline void find_rwall_position(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = wall_solid(e);
@@ -206,7 +207,7 @@ inline void sensor_rwall(const CollisionWorld& w, CollisionSensor& s) {
 }
 
 // 0x0e20a0: the roof masks, from one tile below the sensor upward.
-inline void sensor_roof(const CollisionWorld& w, CollisionSensor& s) {
+inline void find_roof_position(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = roof_solid(e);
@@ -243,8 +244,8 @@ inline void sensor_roof(const CollisionWorld& w, CollisionSensor& s) {
 // 0x0e22e0: the highest floor over all layers within two tiles: the sensor's tile, then (if it has
 // no floor) the one below, or (if its floor is not the highest so far) the one above. The layout
 // pointer moves one row down per step either way, as in the original. The surface is taken when it
-// is at or above the sensor by at most the grip tolerance.
-inline void grip_floor(const CollisionWorld& w, CollisionSensor& s) {
+// is at or above the sensor by at most the minimum distance.
+inline void floor_collision(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = floor_solid(e);
@@ -280,17 +281,17 @@ inline void grip_floor(const CollisionWorld& w, CollisionSensor& s) {
     }
     if (best>=0x7fffffff) return;
     const std::int32_t b = fixed(best);
-    if (s.y<b||wrap(static_cast<std::int64_t>(s.y)-b)>w.grip_tolerance) return;
+    if (s.y<b||wrap(static_cast<std::int64_t>(s.y)-b)>w.minimum_distance) return;
     s.collided = 1;
     s.angle = angle;
     s.y = b;
 }
 
 // 0x0e2500: left wall within 14px at or left of the sensor; any layer may replace an earlier one.
-inline void grip_lwall(const CollisionWorld& w, CollisionSensor& s) {
+inline void lwall_collision(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
-    const std::uint16_t bits = grip_wall_solid(e);
+    const std::uint16_t bits = collision_wall_solid(e);
     const std::int32_t px = s.x>>16, py = s.y>>16;
     for (int l = 0; l < 8; ++l) {
         if ((e.collision_layers&(1u<<l))==0) continue;
@@ -315,10 +316,10 @@ inline void grip_lwall(const CollisionWorld& w, CollisionSensor& s) {
 }
 
 // 0x0e2700: right wall within 14px at or right of the sensor.
-inline void grip_rwall(const CollisionWorld& w, CollisionSensor& s) {
+inline void rwall_collision(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
-    const std::uint16_t bits = grip_wall_solid(e);
+    const std::uint16_t bits = collision_wall_solid(e);
     const std::int32_t px = s.x>>16, py = s.y>>16;
     for (int l = 0; l < 8; ++l) {
         if ((e.collision_layers&(1u<<l))==0) continue;
@@ -344,8 +345,8 @@ inline void grip_rwall(const CollisionWorld& w, CollisionSensor& s) {
 
 // 0x0e2900: the lowest roof over all layers within two tiles (from one tile below the sensor:
 // that tile, then the one above it, or the one below if its roof is not the lowest so far; the
-// pointer moves one row up per step). Taken when at or below the sensor by at most the grip tolerance.
-inline void grip_roof(const CollisionWorld& w, CollisionSensor& s) {
+// pointer moves one row up per step). Taken when at or below the sensor by at most the minimum distance.
+inline void roof_collision(const CollisionWorld& w, CollisionSensor& s) {
     using namespace detail;
     const CollisionEntity& e = *w.entity;
     const std::uint16_t bits = roof_solid(e);
@@ -381,7 +382,7 @@ inline void grip_roof(const CollisionWorld& w, CollisionSensor& s) {
     }
     if (best<=-1) return;
     const std::int32_t b = fixed(best);
-    if (s.y>b||wrap(static_cast<std::int64_t>(s.y)-b)< -w.grip_tolerance) return;
+    if (s.y>b||wrap(static_cast<std::int64_t>(s.y)-b)< -w.minimum_distance) return;
     s.collided = 1;
     s.angle = angle;
     s.y = b;

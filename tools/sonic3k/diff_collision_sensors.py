@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Differential test of collision_sensors.hpp against the engine's eight tile sensors.
 
-The original routines (0x0e1a10, 0x0e1c80, 0x0e1e90, 0x0e20a0 for air collision and 0x0e22e0,
-0x0e2500, 0x0e2700, 0x0e2900 for gripping) run in the Unicorn emulator on random tile layers
+The original routines (0x0e1a10, 0x0e1c80, 0x0e1e90, 0x0e20a0 finding the path position and
+0x0e22e0, 0x0e2500, 0x0e2700, 0x0e2900 for air collision) run in the Unicorn emulator on random tile layers
 (sizes, width shifts, positions, padded layouts), collision masks, tile info, collision entity and
 tolerances in test memory; the core runs on the same data. Every sensor field is compared.
 
@@ -22,12 +22,12 @@ from unicorn.x86_const import UC_X86_REG_RCX, UC_X86_REG_RSP
 
 ROOT = Path(__file__).resolve().parent
 CODE_VA, CODE_FILE = 0x140001000, 0x600
-ROUTINES = {'sensor_floor': 0x1400e1a10, 'sensor_lwall': 0x1400e1c80, 'sensor_rwall': 0x1400e1e90,
-            'sensor_roof': 0x1400e20a0, 'grip_floor': 0x1400e22e0, 'grip_lwall': 0x1400e2500,
-            'grip_rwall': 0x1400e2700, 'grip_roof': 0x1400e2900}
+ROUTINES = {'find_floor_position': 0x1400e1a10, 'find_lwall_position': 0x1400e1c80, 'find_rwall_position': 0x1400e1e90,
+            'find_roof_position': 0x1400e20a0, 'floor_collision': 0x1400e22e0, 'lwall_collision': 0x1400e2500,
+            'rwall_collision': 0x1400e2700, 'roof_collision': 0x1400e2900}
 LAYERS, LAYER_SIZE = 0x143d97160, 0x3458
 MASKS, INFO, ENTITY_PTR, TOLERANCE = 0x1432d3150, 0x143353150, 0x143363150, 0x14336316c
-GRIP_TOLERANCE, ANGLE_TOLERANCES = 0x14285656c, 0x142856578
+MIN_DISTANCE, ANGLE_TOLERANCES = 0x14285656c, 0x142856578
 TEST, SENSOR, ENTITY, LAYOUT, STACK, DONE = 0x3f0000000, 0x3f0000000, 0x3f0000100, 0x3f0001000, 0x3f0040000, 0x3f003f000
 TILES = list(range(24)) + [0x7ff, 0xfff]
 STACKED = (24, 25)   # fixed tiles: a low surface above a high one (a second hit after the first)
@@ -50,20 +50,20 @@ extern "C" void step(int which, long long* v, const int* lp, const unsigned shor
     w.entity = &e;
     w.masks = reinterpret_cast<const CollisionMask*>(masks);
     w.info = reinterpret_cast<const TileInfo*>(info);
-    w.tolerance = g[3]; w.grip_tolerance = g[4];
+    w.tolerance = g[3]; w.minimum_distance = g[4];
     w.floor_angle_tolerance = (unsigned char)g[5]; w.wall_angle_tolerance = (unsigned char)g[6];
     w.roof_angle_tolerance = (unsigned char)g[7];
     CollisionSensor s;
     s.x = (int)v[0]; s.y = (int)v[1]; s.collided = (int)v[2]; s.angle = (unsigned char)v[3];
     switch (which) {
-    case 0: sensor_floor(w, s); break;
-    case 1: sensor_lwall(w, s); break;
-    case 2: sensor_rwall(w, s); break;
-    case 3: sensor_roof(w, s); break;
-    case 4: grip_floor(w, s); break;
-    case 5: grip_lwall(w, s); break;
-    case 6: grip_rwall(w, s); break;
-    default: grip_roof(w, s); break;
+    case 0: find_floor_position(w, s); break;
+    case 1: find_lwall_position(w, s); break;
+    case 2: find_rwall_position(w, s); break;
+    case 3: find_roof_position(w, s); break;
+    case 4: floor_collision(w, s); break;
+    case 5: lwall_collision(w, s); break;
+    case 6: rwall_collision(w, s); break;
+    default: roof_collision(w, s); break;
     }
     v[0] = s.x; v[1] = s.y; v[2] = s.collided; v[3] = s.angle;
 }
@@ -206,7 +206,7 @@ def main(exe, iterations):
             mu.mem_write(ENTITY + 0x48, struct.pack('<i', g[0]))
             mu.mem_write(ENTITY + 0x58, bytes([g[1], g[2]]))
             mu.mem_write(TOLERANCE, struct.pack('<i', g[3]))
-            mu.mem_write(GRIP_TOLERANCE, struct.pack('<i', g[4]))
+            mu.mem_write(MIN_DISTANCE, struct.pack('<i', g[4]))
             mu.mem_write(ANGLE_TOLERANCES, bytes(g[5:8]))
             lp = (ctypes.c_int * 40)(*[v for layer in layers for v in layer])
             cw = (ctypes.c_ushort * len(words))(*words)
