@@ -19,8 +19,6 @@ namespace s3k_player {
 
 constexpr std::uint64_t kStateCrouch = 0x1e74e0;   // State_Crouch
 constexpr std::uint64_t kStateLookUp = 0x1eb2f0;   // State_LookUp
-constexpr std::uint64_t kStateRollCb = 0x1eba50;   // State_Roll
-constexpr std::uint64_t kStateAirCb = 0x1e63a0;    // State_Air
 
 struct GroundStatePlayer {
     std::int32_t angle = 0;            // +0x28
@@ -65,7 +63,7 @@ inline bool ground_level_for_floor(std::int32_t angle, std::uint8_t floor_mode) 
 template <class P, class Engine>
 inline void state_ground(P& p, std::uint8_t floor_mode, std::uint16_t sfx_roll, Engine& engine) {
     if (p.on_ground==0) {   // left the ground: airborne state and gravity
-        state_set(p.state, kStateAirCb);
+        state_set(p.state, kStateAir);
         state_set(p.gravity_state, kGravityTrue);
         return;
     }
@@ -152,7 +150,7 @@ inline void roll_start(RollPlayer& p, Engine& engine) {
     default: break;
     }
     p.push = 0;
-    state_set(p.state, kStateRollCb);
+    state_set(p.state, kStateRoll);
 }
 
 }  // namespace s3k_player

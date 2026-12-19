@@ -11,9 +11,6 @@
 #include "player_state_air.hpp"
 namespace s3k_player {
 
-constexpr std::uint64_t kStateAir = 0x1e63a0;   // State_Air
-constexpr std::uint64_t kStateRoll = 0x1eba50;  // State_Roll
-
 struct JumpPlayer {
     std::int32_t y = 0;                // +0xc position y (16.16)
     std::int32_t vx = 0, vy = 0;       // +0x18, +0x1c

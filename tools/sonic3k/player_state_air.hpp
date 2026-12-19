@@ -19,6 +19,8 @@ enum : std::uint64_t {
     kStateSpindash = 0x1ebb40,  // State_Spindash
     kGravityTrue = 0x1e31e0,    // Gravitytrue: airborne update (air_update)
     kGravityFalse = 0x1e31a0,   // Gravityfalse: grounded update
+    kStateAir = 0x1e63a0,       // State_Air
+    kStateRoll = 0x1eba50,      // State_Roll
 };
 
 // 16-byte state slot: callback, timer at +8, priority byte at +0xf.

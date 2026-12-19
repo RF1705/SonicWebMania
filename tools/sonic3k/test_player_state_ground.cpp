@@ -27,7 +27,7 @@ int main() {
     // Leaving the ground: State_Air with Gravitytrue, nothing else runs.
     Engine e;GroundStatePlayer p = base();p.on_ground = 0;
     state_ground(p,0,9,e);
-    assert(p.state.callback==kStateAirCb&&p.gravity_state.callback==kGravityTrue&&e.calls.empty());
+    assert(p.state.callback==kStateAir&&p.gravity_state.callback==kGravityTrue&&e.calls.empty());
     // Normal update: rotation, movement, Gravityfalse, ground animation.
     e = Engine();p = base();state_ground(p,0,9,e);
     assert(e.calls=="rma"&&p.gravity_state.callback==kGravityFalse);
@@ -52,7 +52,7 @@ int main() {
     assert(ground_level_for_floor(0x40,1)&&!ground_level_for_floor(0x20,1)&&ground_level_for_floor(0x80,2));
     // Roll start: the ball drops by the jump offset toward the surface.
     RollPlayer r;r.jump_offset = 0x50000;r.has_linked = true;roll_start(r,e);
-    assert(r.y==0x50000&&r.linked_c4==0x50000&&r.state.callback==kStateRollCb&&r.animation==kAnimJump);
+    assert(r.y==0x50000&&r.linked_c4==0x50000&&r.state.callback==kStateRoll&&r.animation==kAnimJump);
     r = RollPlayer();r.jump_offset = 0x50000;r.collision_mode = 3;roll_start(r,e);assert(r.x==-0x50000&&r.y==0);
     std::cout << "player state ground ok\n";
 }
