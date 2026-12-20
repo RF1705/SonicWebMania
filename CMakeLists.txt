@@ -207,7 +207,8 @@ set(SWM_S3K_CORES
     player_create.hpp:s3k_player_create::CreatePlayer
     player_physics.hpp:s3k_player_physics::PhysicsPlayer
     player_roll_spindash.hpp:s3k_player::RollStatePlayer,s3k_player::RollMovePlayer,s3k_player::SpindashPlayer
-    player_crouch_lookup.hpp:s3k_player::CrouchPlayer)
+    player_crouch_lookup.hpp:s3k_player::CrouchPlayer
+    player_late_update.hpp:s3k_player_late_update::LatePlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)

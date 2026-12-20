@@ -10,8 +10,8 @@
 // run by Dispatch(). A state no core implements yet is reported once in the log, never skipped silently.
 //
 // Not reconstructed yet, so stand-ins here (each marked "Stand-in"): Player_StageLoad (0x1e5b90),
-// Player_LateUpdate (0x1e4730, of which only the gravity slot and the animation run here), Player_Draw,
-// the Camera object (the screen follows the player), the dust entities, the shield and the music.
+// Player_Draw, the Camera object (the screen follows the player), the dust entities, the shield, the
+// super transformation, the gravity flip of debug mode and the music.
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
@@ -22,6 +22,7 @@
 #include "player_ground_logic.hpp"
 #include "player_input.hpp"
 #include "player_jump_logic.hpp"
+#include "player_late_update.hpp"
 #include "player_physics.hpp"
 #include "player_roll_spindash.hpp"
 #include "player_state_air.hpp"
@@ -48,7 +49,12 @@ constexpr std::uint64_t kInputP1 = 0x1e42a0;
 constexpr std::size_t kAnimator = 0x140 - offsetof(Animator, frameID);
 static_assert(offsetof(Animator, animationID) - offsetof(Animator, frameID) == 4 && offsetof(Animator, speed) - offsetof(Animator, frameID) == 8,
               "the animator must match the original's");
+// Tails' tail animator +0x158 (frame +0x160), laid out the same way.
+constexpr std::size_t kTailAnimator = 0x160 - offsetof(Animator, frameID);
 constexpr std::size_t kGravity2c4 = 0x2c4; // cleared by Gravityfalse
+// Player static +0x1174, the number of players: the shields' entity slots follow them. Stand-in for
+// the stage load 0x1e5b90, with the one player of these scenes in slot 0.
+constexpr std::uint16_t kPlayerCount = 1;
 
 /** The spindash charge's pitch per charge count (Player static +0x1128, written by 0x1dab50): 2^(n/12). */
 constexpr float kSpindashPitch[13] = { 1.0f,       1.0614005f, 1.1255310f, 1.1926451f, 1.2630343f, 1.3370349f, 1.4150375f,
@@ -74,6 +80,7 @@ struct Glue {
     explicit Glue(EntityPlayer *player) : self(player), e(reinterpret_cast<uint8 *>(player)) { ground.floor_mode = floorMode; }
 
     Animator *animator() { return reinterpret_cast<Animator *>(e + kAnimator); }
+    Animator *tailAnimator() { return reinterpret_cast<Animator *>(e + kTailAnimator); }
 
     /** Runs @p f on the entity as core struct @p To, keeping @p from (another core's struct) in step. */
     template <class To, class From, class F> void as(From &from, F f)
@@ -108,6 +115,20 @@ struct Glue {
     }
     template <class P> void set_animation(P &p, std::uint16_t frames, std::uint16_t anim) { set_animation(p, frames, anim, true, 0); }
     void set_animation(sp::SpindashDust &, std::uint16_t, std::uint16_t, bool, std::int32_t) {} // Stand-in: no Dust class yet.
+    template <class P> void set_tail_animation(P &p, std::uint16_t frames, int anim)
+    {
+        onEntity(p, [&] {
+            RSDK.SetSpriteAnimation(frames, static_cast<uint16>(anim), tailAnimator(), false, 0);
+            return 0;
+        });
+    }
+    template <class P> void process_tail_animation(P &p)
+    {
+        onEntity(p, [&] {
+            RSDK.ProcessAnimation(tailAnimator());
+            return 0;
+        });
+    }
     template <class P> void process_animation(P &p)
     {
         onEntity(p, [&] {
@@ -127,7 +148,10 @@ struct Glue {
     float spindash_pitch(std::int32_t count) { return kSpindashPitch[count < 0 ? 0 : count > 12 ? 12 : count]; }
     void music(int, int) {} // Stand-in: the Music object.
 
+    void clear_time() { SceneInfo->timeEnabled = false; }
+
     // --- Maths ---
+    std::int32_t atan2(std::int32_t x, std::int32_t y) { return RSDK.ATan2(x, y); }
     std::int32_t sin256(std::int32_t angle) { return RSDK.Sin256(angle); }
     std::int32_t cos256(std::int32_t angle) { return RSDK.Cos256(angle); }
 
@@ -175,6 +199,12 @@ struct Glue {
         as<s3k_player_physics::PhysicsPlayer>(p, [&](s3k_player_physics::PhysicsPlayer &f) { s3k_player_physics::update_physics_state(f, context); });
     }
     template <class P> void restore_shield(P &) {} // Stand-in: the Shield object.
+    template <class P> void try_transform(P &) {}  // Stand-in: the super transformation 0x1de520 needs the emeralds.
+    void flip_gravity() {}                         // Stand-in: debug mode's gravity flip 0x1db770.
+    // Stand-in: no Shield class yet, so no player has an insta-shield to end on landing.
+    s3k_player_late_update::LateShield scratchShield;
+    s3k_player_late_update::LateShield &shield(std::uint16_t) { return scratchShield = {}, scratchShield; }
+    void set_shield_animation(std::uint16_t, int, s3k_player_late_update::LateShield &, bool, int) {}
     template <class P> void super_form(P &) {}     // The super form (player_super.hpp) needs the emeralds: not yet.
     bool hammer_allowed() { return false; }        // Amy's super hammer: not yet.
     void hammer_queue() {}
@@ -249,6 +279,17 @@ struct Glue {
     void assign_controller(std::uint8_t controller, std::int32_t device) { assign_input(controller, device); }
     bool controller_connected(std::uint8_t) { return true; }
     void api_b0(bool) {}
+    void api_b0(int) {} // API +0xb0 with 3 when the leader dies: not identified yet.
+    template <class P> bool in_range(P &p)
+    {
+        return onEntity(p, [&] { return RSDK.CheckOnScreen(self, &self->updateRange) != 0; });
+    }
+    void clear_210(std::uint16_t slot)
+    {
+        EntityPlayer *leader = static_cast<EntityPlayer *>(RSDK.GetEntity(slot));
+        if (leader->classID == Player->classID)
+            std::memset(reinterpret_cast<uint8 *>(leader) + 0x210, 0, 4);
+    }
     void copy_frame(std::uint16_t, std::uint16_t, std::int32_t, std::uint16_t, std::int32_t) {} // Only with scene +0xc2cb4 bit 2.
 
     // --- State slots ---
@@ -369,36 +410,37 @@ void Player_LateUpdate(void)
     EntityPlayer *self = reinterpret_cast<EntityPlayer *>(SceneInfo->entity);
     Glue glue(self);
 
-    // Stand-in for 0x1e4730: of the original, only the gravity slot (+0x120) and the body animation. As there,
-    // a nonzero +0x1f0 (set when an object moved the player this frame, or by the jump) is cleared instead of
-    // running the gravity slot once.
-    sp::StateSlot gravity;
-    s3k_layout::detail::load_slot(gravity, glue.e + 0x120);
-    int32 skipGravity = 0;
-    std::memcpy(&skipGravity, glue.e + 0x1f0, 4);
-    if (skipGravity != 0) {
-        std::memset(glue.e + 0x1f0, 0, 4);
-    }
-    else {
-        if (gravity.timer != 0) {
-            --gravity.timer;
-            s3k_layout::detail::store_slot(gravity, glue.e + 0x120);
-        }
-        if (gravity.callback)
-            glue.Dispatch(gravity.callback);
-    }
-    RSDK.ProcessAnimation(glue.animator());
+    s3k_player_late_update::LateContext context;
+    context.game_mode     = glue.gameMode;
+    context.floor_mode    = glue.floorMode;
+    static const std::int32_t kNoTop[8] = { -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1,
+                                            -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1 };
+    context.zone_top      = kNoTop; // Stand-in for Zone static +0x1b0 (the players' top bounds): none.
+    context.zone_draw_group = 2;    // Zone static +0x261
+    context.shield_base   = kPlayerCount;
+    context.sfx_hurt      = Player->sfxHurt;
+    context.sfx_drown     = Player->sfxDrown;
+    context.shield_class  = 0xffff; // no Shield class yet
+    context.debug_setting = 0;
+    context.buttons       = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo);
+    RunCore<s3k_player_late_update::LatePlayer>(glue.e, [&](s3k_player_late_update::LatePlayer &p) {
+        const std::uint16_t id = p.player_id; // the top bounds are per player id: one of eight here
+        p.player_id &= 7;
+        s3k_player_late_update::late_update(p, context, glue);
+        p.player_id = id;
+    });
 
     // SWM_S3K_TRACE=1: the player's position, speeds, states and animation every 10 frames, in the log.
     static const bool trace = std::getenv("SWM_S3K_TRACE") != nullptr;
     static int32 frames = 0;
     if (trace && ++frames % 10 == 0) {
-        std::uint64_t state = 0;
+        std::uint64_t state = 0, gravity = 0;
         std::memcpy(&state, glue.e + 0xf0, 8);
+        std::memcpy(&gravity, glue.e + 0x120, 8);
         RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d",
                       frames, self->position.x >> 16, self->position.y >> 16, self->velocity.x, self->velocity.y,
                       self->groundVel, self->onGround, self->collisionMode, self->angle, static_cast<unsigned long long>(state),
-                      static_cast<unsigned long long>(gravity.callback), glue.animator()->animationID);
+                      static_cast<unsigned long long>(gravity), glue.animator()->animationID);
     }
 
     // Stand-in for the Camera object: the screen follows player 1, inside the stage.
@@ -473,6 +515,8 @@ void Player_StageLoad(void)
     Player->sfxSkid        = RSDK.GetSfx("Global/Skidding.wav");
     Player->sfxCharge      = RSDK.GetSfx("Global/Charge.wav");
     Player->sfxRelease     = RSDK.GetSfx("Global/Release.wav");
+    Player->sfxHurt        = RSDK.GetSfx("Global/Hurt.wav");
+    Player->sfxDrown       = RSDK.GetSfx("Stage/Drown.wav");
     Player->leaderSlot     = -1;
     // As the original does: the scene's player becomes player 1, in the first slot (its controller is slot + 1).
     EntityPlayer *spawn = nullptr;

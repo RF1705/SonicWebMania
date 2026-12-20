@@ -34,6 +34,8 @@ struct ObjectPlayer {
     uint16 sfxSkid;
     uint16 sfxCharge;
     uint16 sfxRelease;
+    uint16 sfxHurt;  // Player static +0x125c
+    uint16 sfxDrown; // the Water static's +0xaa (no Water class yet)
     int32 leaderSlot;     // the entity slot of player 1 (the screen follows it)
     int32 offscreenTimer; // +0x1218: a sidekick's frames off screen
     int32 idleTimer;      // +0x121c: a second player's frames without input
