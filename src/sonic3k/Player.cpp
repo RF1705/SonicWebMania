@@ -10,7 +10,7 @@
 // run by Dispatch(). A state no core implements yet is reported once in the log, never skipped silently.
 //
 // Not reconstructed yet, so stand-ins here (each marked "Stand-in"): Player_StageLoad (0x1e5b90),
-// Player_Draw, the Camera object (the screen follows the player), the dust entities, the shield, the
+// Player_Draw, the dust entities, the shield, the
 // super transformation, the gravity flip of debug mode and the music.
 #include "Objects.hpp"
 
@@ -36,6 +36,8 @@
 #include "player_update.hpp"
 
 #include <set>
+#include <tuple>
+#include <type_traits>
 
 namespace s3k {
 
@@ -58,6 +60,7 @@ static_assert(offsetof(Animator, animationID) - offsetof(Animator, frameID) == 4
 // Tails' tail animator +0x158 (frame +0x160), laid out the same way.
 constexpr std::size_t kTailAnimator = 0x160 - offsetof(Animator, frameID);
 constexpr std::size_t kGravity2c4 = 0x2c4; // cleared by Gravityfalse
+constexpr std::size_t kCamera = 0x130;     // the player's camera: a pointer (player 1's, else null)
 // Player static +0x1174, the number of players: the shields' entity slots follow them. Stand-in for
 // the stage load 0x1e5b90, with the one player of these scenes in slot 0.
 constexpr std::uint16_t kPlayerCount = 1;
@@ -81,6 +84,170 @@ constexpr float kSpindashPitch[13] = { 1.0f,       1.0614005f, 1.1255310f, 1.192
 
 int Sin256(int angle) { return RSDK.Sin256(angle); }
 int Cos256(int angle) { return RSDK.Cos256(angle); }
+
+// --- The player's camera (+0x130) ---
+// The cores name the camera's fields they use as fields of their own (has_linked, linked_state, camera_offset,
+// ...; not in the player entity) or as a small struct behind a pointer (camera). CameraLink fills them from the
+// camera entity while a core runs, and writes back what the core changed, byte by byte, so that a change made in
+// between by another core (a state the core runs) is kept.
+#define S3K_HAS_MEMBER(name)                                                                                                   \
+    template <class T, class = void> struct Has_##name : std::false_type {};                                                   \
+    template <class T> struct Has_##name<T, std::void_t<decltype(std::declval<T &>().name)>> : std::true_type {};
+S3K_HAS_MEMBER(air)
+S3K_HAS_MEMBER(has_linked)
+S3K_HAS_MEMBER(has_camera)
+S3K_HAS_MEMBER(linked_state)
+S3K_HAS_MEMBER(camera_state)
+S3K_HAS_MEMBER(linked_b8)
+S3K_HAS_MEMBER(linked_bc)
+S3K_HAS_MEMBER(linked_c4)
+S3K_HAS_MEMBER(camera_bc)
+S3K_HAS_MEMBER(camera_offset)
+S3K_HAS_MEMBER(camera_screen)
+S3K_HAS_MEMBER(camera)
+#undef S3K_HAS_MEMBER
+
+// The camera entity's fields the players use (s3k_camera::CameraEntity): its state slot +0x60, the screen +0x78,
+// the vertical look offset +0xb0, the vertical dead zone +0xb8 and its hold +0xbc, the target's lift +0xc4.
+constexpr std::size_t kCamState = 0x60, kCamScreen = 0x78, kCamLook = 0xb0, kCamB8 = 0xb8, kCamBc = 0xbc, kCamC4 = 0xc4;
+
+template <class T> void CamGet(T &v, const uint8 *cam, std::size_t at) { std::memcpy(&v, cam + at, sizeof(v)); }
+template <class T> void CamPut(const T &v, uint8 *cam, std::size_t at) { std::memcpy(cam + at, &v, sizeof(v)); }
+void CamGet(sp::StateSlot &v, const uint8 *cam, std::size_t at)
+{
+    CamGet(v.callback, cam, at);
+    CamGet(v.timer, cam, at + 8);
+    CamGet(v.priority, cam, at + 0xf);
+}
+void CamPut(const sp::StateSlot &v, uint8 *cam, std::size_t at)
+{
+    CamPut(v.callback, cam, at);
+    CamPut(v.timer, cam, at + 8);
+    CamPut(v.priority, cam, at + 0xf);
+}
+void CamGet(s3k_player_update::UpdateCamera &c, const uint8 *cam, std::size_t)
+{
+    CamGet(c.state, cam, kCamState);
+    CamGet(c.look_offset, cam, kCamLook);
+}
+void CamPut(const s3k_player_update::UpdateCamera &c, uint8 *cam, std::size_t)
+{
+    CamPut(c.state, cam, kCamState);
+    CamPut(c.look_offset, cam, kCamLook);
+}
+void CamGet(s3k_player_late_update::LateCamera &c, const uint8 *cam, std::size_t)
+{
+    CamGet(c.state, cam, kCamState);
+    CamGet(c.field_c4, cam, kCamC4);
+}
+void CamPut(const s3k_player_late_update::LateCamera &c, uint8 *cam, std::size_t)
+{
+    CamPut(c.state, cam, kCamState);
+    CamPut(c.field_c4, cam, kCamC4);
+}
+void CamGet(sp::BubbleCamera &c, const uint8 *cam, std::size_t)
+{
+    CamGet(c.field_b8, cam, kCamB8);
+    CamGet(c.field_bc, cam, kCamBc);
+}
+void CamPut(const sp::BubbleCamera &c, uint8 *cam, std::size_t)
+{
+    CamPut(c.field_b8, cam, kCamB8);
+    CamPut(c.field_bc, cam, kCamBc);
+}
+
+template <class P> class CameraLink
+{
+public:
+    CameraLink(P &p, uint8 *player) : p_(p)
+    {
+        std::memcpy(&cam_, player + kCamera, sizeof(cam_));
+        if (cam_)
+            std::memcpy(snap_, cam_, sizeof(snap_));
+        Read(p_);
+    }
+    ~CameraLink()
+    {
+        if (!cam_)
+            return;
+        uint8 after[kCameraEntitySize];
+        std::memcpy(after, snap_, sizeof(after));
+        Write(p_, after);
+        for (std::size_t i = 0; i < sizeof(after); ++i) {
+            if (after[i] != snap_[i])
+                cam_[i] = after[i];
+        }
+    }
+    CameraLink(const CameraLink &)            = delete;
+    CameraLink &operator=(const CameraLink &) = delete;
+
+private:
+    template <class Q> void Read(Q &q)
+    {
+        if constexpr (Has_air<Q>::value)
+            Read(q.air);
+        if constexpr (Has_has_linked<Q>::value)
+            q.has_linked = cam_ != nullptr;
+        if constexpr (Has_has_camera<Q>::value)
+            q.has_camera = cam_ != nullptr;
+        if constexpr (Has_camera<Q>::value)
+            q.camera = nullptr;
+        if (!cam_)
+            return;
+        if constexpr (Has_linked_state<Q>::value)
+            CamGet(q.linked_state, cam_, kCamState);
+        if constexpr (Has_camera_state<Q>::value)
+            CamGet(q.camera_state, cam_, kCamState);
+        if constexpr (Has_camera_screen<Q>::value)
+            CamGet(q.camera_screen, cam_, kCamScreen);
+        if constexpr (Has_camera_offset<Q>::value)
+            CamGet(q.camera_offset, cam_, kCamLook);
+        if constexpr (Has_linked_b8<Q>::value)
+            CamGet(q.linked_b8, cam_, kCamB8);
+        if constexpr (Has_linked_bc<Q>::value)
+            CamGet(q.linked_bc, cam_, kCamBc);
+        if constexpr (Has_camera_bc<Q>::value)
+            CamGet(q.camera_bc, cam_, kCamBc);
+        if constexpr (Has_linked_c4<Q>::value)
+            CamGet(q.linked_c4, cam_, kCamC4);
+        if constexpr (Has_camera<Q>::value) {
+            using Linked = std::remove_pointer_t<decltype(q.camera)>;
+            Linked &linked = std::get<Linked>(linked_);
+            CamGet(linked, cam_, 0);
+            q.camera = &linked;
+        }
+    }
+    template <class Q> void Write(const Q &q, uint8 *cam)
+    {
+        if constexpr (Has_air<Q>::value)
+            Write(q.air, cam);
+        if constexpr (Has_linked_state<Q>::value)
+            CamPut(q.linked_state, cam, kCamState);
+        if constexpr (Has_camera_state<Q>::value)
+            CamPut(q.camera_state, cam, kCamState);
+        if constexpr (Has_camera_screen<Q>::value)
+            CamPut(q.camera_screen, cam, kCamScreen);
+        if constexpr (Has_camera_offset<Q>::value)
+            CamPut(q.camera_offset, cam, kCamLook);
+        if constexpr (Has_linked_b8<Q>::value)
+            CamPut(q.linked_b8, cam, kCamB8);
+        if constexpr (Has_linked_bc<Q>::value)
+            CamPut(q.linked_bc, cam, kCamBc);
+        if constexpr (Has_camera_bc<Q>::value)
+            CamPut(q.camera_bc, cam, kCamBc);
+        if constexpr (Has_linked_c4<Q>::value)
+            CamPut(q.linked_c4, cam, kCamC4);
+        if constexpr (Has_camera<Q>::value) {
+            if (q.camera)
+                CamPut(*q.camera, cam, 0);
+        }
+    }
+
+    P &p_;
+    uint8 *cam_ = nullptr;
+    uint8 snap_[kCameraEntitySize];
+    std::tuple<s3k_player_update::UpdateCamera, s3k_player_late_update::LateCamera, sp::BubbleCamera> linked_;
+};
 
 /** The engine side of every core: the entity, the scene's values, and what the cores call. */
 struct Glue {
@@ -107,7 +274,10 @@ struct Glue {
         store(from, e);
         To to;
         load(to, e);
-        f(to);
+        {
+            CameraLink<To> link(to, e);
+            f(to);
+        }
         store(to, e);
         load(from, e);
     }
@@ -249,7 +419,7 @@ struct Glue {
     template <class P> void reset_entity(sp::ShieldEntity &, std::uint16_t, P &) {}
     void report_stat(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {} // API +0x608: Origins' statistics.
     template <class P> void super_dash(P &) {} // Stand-in: the super dash 0x1dd9f0 needs the super form.
-    void camera_shake(std::int32_t, int, int, int, int) {} // Stand-in: the Camera object's shake 0x1c1f30.
+    void camera_shake(std::int32_t screen, int x, int y, int periodX, int periodY) { Camera_ShakeScreen(screen, x, y, periodX, periodY); }
     std::int32_t cos512(std::int32_t angle) { return RSDK.Cos512(angle); }
     FlyLeader flyLeader;
     FlyLeader &leader_entity(std::uint16_t slot)
@@ -411,7 +581,10 @@ template <class P, class F> void RunCore(uint8 *e, F f)
 {
     P p;
     load(p, e);
-    f(p);
+    {
+        CameraLink<P> link(p, e);
+        f(p);
+    }
     store(p, e);
 }
 
@@ -580,9 +753,14 @@ void Glue::Dispatch(std::uint64_t callback)
             break;
         }
         case sp::kGravityTrue: RunCore<sp::AirPlayer>(e, [&](sp::AirPlayer &p) { sp::air_update(p, floorMode); }); break;
-        case sp::kGravityFalse: // 0x1e31a0: clears the camera's +0xbc (no camera yet) and the player's +0x2c4.
+        case sp::kGravityFalse: { // 0x1e31a0: clears the camera's +0xbc and the player's +0x2c4.
+            uint8 *camera = nullptr;
+            std::memcpy(&camera, e + kCamera, sizeof(camera));
+            if (camera)
+                std::memset(camera + kCamBc, 0, 4);
             std::memset(e + kGravity2c4, 0, 4);
             break;
+        }
         case s3k_player_update::STATE_GRAVITY_NULL: break; // 0x1e31d0: nothing to do.
         default: ReportMissingState(callback); break;
     }
@@ -619,9 +797,13 @@ void Player_LateUpdate(void)
     s3k_player_late_update::LateContext context;
     context.game_mode     = glue.gameMode;
     context.floor_mode    = glue.floorMode;
-    static const std::int32_t kNoTop[8] = { -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1,
-                                            -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1, -0x7fffffff - 1 };
-    context.zone_top      = kNoTop; // Stand-in for Zone static +0x1b0 (the players' top bounds): none.
+    // Zone static +0x1b0, read per player id: the players' top bounds, followed by the bottom ones.
+    std::int32_t zoneTop[8] = { kNoTopBound, kNoTopBound, kNoTopBound, kNoTopBound, kNoBottomBound, kNoBottomBound, kNoBottomBound, kNoBottomBound };
+    if (Zone) {
+        std::memcpy(zoneTop, Zone->playerBoundsT, sizeof(Zone->playerBoundsT));
+        std::memcpy(zoneTop + 4, Zone->playerBoundsB, sizeof(Zone->playerBoundsB));
+    }
+    context.zone_top      = zoneTop;
     context.zone_draw_group = 2;    // Zone static +0x261
     context.shield_base   = kPlayerCount;
     context.sfx_hurt      = Player->sfxHurt;
@@ -636,7 +818,7 @@ void Player_LateUpdate(void)
         p.player_id = id;
     });
 
-    // SWM_S3K_TRACE=1: the player's position, speeds, states and animation every 10 frames, in the log.
+    // SWM_S3K_TRACE=1: the player's position, speeds, states, animation and the screen every 10 frames, in the log.
     static const bool trace = std::getenv("SWM_S3K_TRACE") != nullptr;
     static int32 frames = 0;
     if (trace && ++frames % 10 == 0) {
@@ -646,24 +828,13 @@ void Player_LateUpdate(void)
         int32 invincible = 0, ability = 0;
         std::memcpy(&invincible, glue.e + 0x1c4, 4);
         std::memcpy(&ability, glue.e + 0x2c4, 4);
-        RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d invincible=%d ability=%d",
+        RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d invincible=%d ability=%d screen=%d,%d",
                       frames, self->position.x >> 16, self->position.y >> 16, self->velocity.x, self->velocity.y,
                       self->groundVel, self->onGround, self->collisionMode, self->angle, static_cast<unsigned long long>(state),
-                      static_cast<unsigned long long>(gravity), glue.animator()->animationID, invincible, ability);
+                      static_cast<unsigned long long>(gravity), glue.animator()->animationID, invincible, ability,
+                      ScreenInfo->position.x, ScreenInfo->position.y);
     }
 
-    // Stand-in for the Camera object: the screen follows player 1, inside the stage.
-    if (RSDK.GetEntitySlot(self) != Player->leaderSlot)
-        return;
-    TileLayer *layer = RSDK.GetTileLayer(RSDK.GetTileLayerID("FG Low"));
-    const int32 width  = layer ? (layer->width << 4) : 0x7fff;
-    const int32 height = layer ? (layer->height << 4) : 0x7fff;
-    int32 x = (self->position.x >> 16) - ScreenInfo->center.x;
-    int32 y = (self->position.y >> 16) - ScreenInfo->center.y;
-    x = x < 0 ? 0 : x > width - ScreenInfo->size.x ? width - ScreenInfo->size.x : x;
-    y = y < 0 ? 0 : y > height - ScreenInfo->size.y ? height - ScreenInfo->size.y : y;
-    ScreenInfo->position.x = x;
-    ScreenInfo->position.y = y;
 }
 
 void Player_StaticUpdate(void) {}
@@ -744,6 +915,12 @@ void Player_StageLoad(void)
     EntityPlayer *spawn = nullptr;
     if (RSDK.GetAllEntities(Player->classID, reinterpret_cast<void **>(&spawn)) && RSDK.GetEntitySlot(spawn) != 0)
         RSDK.CopyEntity(RSDK.GetEntity(0), spawn, true);
+    // As 0x1e5d76: player 1's camera (+0x130) is the first screen's, following it.
+    EntityPlayer *player1 = static_cast<EntityPlayer *>(RSDK.GetEntity(0));
+    if (player1->classID == Player->classID) {
+        EntityCamera *camera = Camera ? Camera_SetTargetEntity(0, player1) : nullptr;
+        std::memcpy(reinterpret_cast<uint8 *>(player1) + kCamera, &camera, sizeof(camera));
+    }
     Player->offscreenTimer = 0;
     Player->idleTimer      = 0;
     Player->flag12cc       = 0;
@@ -765,6 +942,7 @@ void RegisterObjects()
 {
     TitleSeq_Register();
     Zone_Register();
+    Camera_Register();
     Player_Register();
 }
 

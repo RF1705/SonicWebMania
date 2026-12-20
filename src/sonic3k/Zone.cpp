@@ -32,7 +32,9 @@ void PlayZoneMusic()
 void Zone_Update(void) {}
 void Zone_LateUpdate(void) {}
 
-void Zone_StaticUpdate(void) {}
+// The zone's timer (static +0x14c), as the zone update 0x1401ff770 counts it: every frame, kept to 15 bits.
+// The cameras' bounds step with it.
+void Zone_StaticUpdate(void) { Zone->timer = (Zone->timer + 1) & 0x7fff; }
 
 void Zone_Draw(void) {}
 void Zone_Create(void *data) { (void)data; }
@@ -47,6 +49,23 @@ void Zone_StageLoad(void)
         Zone->fgLayers |= 1 << low;
     if (high < LAYER_COUNT)
         Zone->fgLayers |= 1 << high;
+
+    // Stand-in for the original's bounds: the whole foreground for every screen's camera, and the same for
+    // the players (16.16). The original narrows them with BoundsMarker objects (not implemented yet).
+    TileLayer *layer   = low < LAYER_COUNT ? RSDK.GetTileLayer(low) : nullptr;
+    const int32 width  = layer ? layer->width << 4 : 0x7fff;
+    const int32 height = layer ? layer->height << 4 : 0x7fff;
+    Zone->timer        = 0;
+    for (int32 i = 0; i < 4; ++i) {
+        Zone->cameraBoundsL[i] = 0;
+        Zone->cameraBoundsR[i] = width;
+        Zone->cameraBoundsT[i] = 0;
+        Zone->cameraBoundsB[i] = height;
+        Zone->playerBoundsL[i] = 0;
+        Zone->playerBoundsR[i] = width << 16;
+        Zone->playerBoundsT[i] = 0;
+        Zone->playerBoundsB[i] = height << 16;
+    }
     PlayZoneMusic();
 }
 

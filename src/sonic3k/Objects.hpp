@@ -62,10 +62,40 @@ struct EntityZone {
 struct ObjectZone {
     RSDK_OBJECT
     uint8 fgLayers; // the foreground layers, as a mask of layer IDs (FG Low, FG High)
+    // The original static's camera part (+0x14c..+0x1cc): the timer, the zone's camera bounds per screen
+    // (pixels) and the players' bounds the cameras write (16.16), in its order.
+    int32 timer;
+    int32 cameraBoundsL[4], cameraBoundsR[4], cameraBoundsT[4], cameraBoundsB[4];
+    int32 playerBoundsL[4], playerBoundsR[4], playerBoundsT[4], playerBoundsB[4];
 };
 extern ObjectZone *Zone;
 
 void Zone_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Camera: one per screen (entity slots 60 on), following its target (player 1's camera is the
+// player's +0x130). The entity has the original's layout, as the Player's.
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kCameraEntitySize = 0x108;
+
+struct EntityCamera {
+    RSDK_ENTITY
+    uint8 body[kCameraEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityCamera, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectCamera {
+    RSDK_OBJECT
+    int32 maxX, maxY;         // +0x4, +0x8: the follow speed limits now
+    int32 defaultX, defaultY; // +0xc, +0x10: their usual values
+};
+extern ObjectCamera *Camera;
+
+void Camera_Register();
+/** SetTargetEntity 0x1c2000: the first camera of @p screen follows @p target; returns that camera, or null. */
+EntityCamera *Camera_SetTargetEntity(int32 screen, void *target);
+/** ShakeScreen 0x1c1f30: the first camera of @p screen shakes. */
+void Camera_ShakeScreen(int32 screen, int32 x, int32 y, int32 periodX, int32 periodY);
 
 // ---------------------------------------------------------------------------------------------------
 // TitleSeq: the title screen's sequence. Not the original yet: there is no title screen, so the title
