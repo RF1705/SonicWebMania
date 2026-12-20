@@ -243,7 +243,7 @@ const USB_MARGIN_BYTES = 8 * 1024 * 1024;
 const RETRO_HINTS = {
   sonic1: { origins: 'Sonic1u.rsdk from Sonic Origins', classic: 'Data.rsdk of the 2013 release (Android: Data.rsdk.xmf in the APK)' },
   sonic2: { origins: 'Sonic2u.rsdk from Sonic Origins', classic: 'Data.rsdk of the 2013 release (Android: Data.rsdk.xmf in the APK)' },
-  sonic3: { origins: 'Sonic3ku.rsdk from Sonic Origins (its music and sounds are not played yet)', classic: '' },
+  sonic3: { origins: 'Sonic3ku.rsdk from Sonic Origins (its sound: STH3_sfx and Music03_S3K under Sonic Origins audio)', classic: '' },
   soniccd: { origins: 'SonicCDu.rsdk from Sonic Origins',
     classic: 'Mobile release: Data.rsdk.xmf in the APK (plays on its own). Steam: Data.rsdk (sound only). Converted on the TV' },
 };
@@ -1262,9 +1262,10 @@ const ORIGINS_SECTIONS = {
     folder: 'image/x64/raw/sound',
     accept: '.acb,.awb',
     converted: 'Sonic Origins audio',
-    sizes: 'The files are about 380 MB and the converted packs about 340 MB',
+    sizes: 'The files are about 520 MB and the converted packs about 480 MB',
     /** @param {string} name @returns {string} */
-    game: (name) => ({ HITE: 'all three games', STH1: 'Sonic 1 (and three of Sonic 2\'s jingles)', STH2: 'Sonic 2', SCD: 'Sonic CD' })[name.split('_')[0]] || '',
+    game: (name) => ({ HITE: 'all four games', STH1: 'Sonic 1 (and three of Sonic 2\'s jingles)', STH2: 'Sonic 2', SCD: 'Sonic CD',
+      STH3: 'Sonic 3 & Knuckles', Music03: 'Sonic 3 & Knuckles' })[name.split('_')[0]] || '',
   },
   videos: {
     prefix: 'videos',

@@ -51,7 +51,7 @@ std::string RetroGame::ModeDescription() const
     const bool hasOrigins = origins.state == PackState::Ready;
     const bool hasClassic = classic.state == PackState::Ready;
     if (info.v5)
-        return hasOrigins ? "Sonic Origins (game logic in progress; sound from Sonic Mania, if installed)" : "Not installed";
+        return hasOrigins ? "Sonic Origins (game logic in progress; sound from Sonic Origins audio, once converted)" : "Not installed";
     if (hasOrigins && hasClassic)
         return "Sonic Origins, sound from the classic release";
     if (hasOrigins)

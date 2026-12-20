@@ -127,7 +127,7 @@ the first-run screen is done as soon as a retro game can be played.
 
 | Pack | Where it comes from |
 |---|---|
-| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` for Sonic 3 & Knuckles, whose game logic is still being reconstructed (so far Sonic in Angel Island Zone 1, without Origins' own sound; see `tools/sonic3k/README.md`) |
+| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` for Sonic 3 & Knuckles, whose game logic is still being reconstructed (so far Sonic in Angel Island Zone 1; its sound comes from Sonic Origins audio, see `tools/sonic3k/README.md`) |
 | Earlier release | Sonic 1 and 2 (2013): `Data.rsdk` (Android: `Data.rsdk.xmf` in the APK). Sonic CD (2011): `Data.rsdk.xmf` from the mobile app's APK, or `Data.rsdk` from Steam |
 
 How each game plays depends on what you upload:
@@ -143,7 +143,8 @@ How each game plays depends on what you upload:
   its own, not from its packs. On the transfer page, **Sonic Origins audio** takes them from
   its `image/x64/raw/sound` folder (choose them all at once; the page keeps the ones it
   needs: `HITE_sfx.acb`, and `STH1`, `STH2`, `SCD` `_sfx.acb`, `_music.acb`, `_music.awb`,
-  about 380 MB in all) and **Convert** has the TV write one pack per game,
+  and for Sonic 3 & Knuckles `STH3_sfx.acb`, `Music03_S3K.acb`, `Music03_S3K.awb`, about
+  520 MB in all) and **Convert** has the TV write one pack per game,
   `<game>-origins-audio.rsdk` (about 30, 70 and 250 MB), next to the files (the section has its own choice of the TV or a USB drive, which
   starts as "Store packs and mods on"). The Plus menu's Settings can convert too. A
   retro game being played restarts when it is done; the uploaded files can then be
