@@ -188,6 +188,55 @@ target_include_directories(${GAME_NAME} PRIVATE "${SWM_GAME_DIR}" "${SWM_GAME_DI
 set_target_properties(${GAME_NAME} PROPERTIES OUTPUT_NAME Game)
 
 # ---------------------------------------------------------------------------
+# Sonic 3 & Knuckles game logic (src/sonic3k), linked next to Sonic Mania's.
+# The launcher hands the engine the one of the game chosen in the Plus menu's
+# Games page (Sonic 3 & Knuckles plays from Sonic Origins' Sonic3ku.rsdk).
+# Its player runs the cores reconstructed in tools/sonic3k; their adapters to
+# the engine's entities are generated from the cores' declared offsets.
+# ---------------------------------------------------------------------------
+set(SWM_S3K_GENERATED "${SWM_GENERATED_DIR}/sonic3k/EntityLayout.hpp")
+set(SWM_S3K_CORES
+    player_air_logic.hpp:s3k_player::AirPlayer
+    player_state_air.hpp:s3k_player::AirStatePlayer
+    player_state_ground.hpp:s3k_player::GroundStatePlayer,s3k_player::RollPlayer
+    player_ground_logic.hpp:s3k_player::GroundPlayer
+    player_jump_logic.hpp:s3k_player::JumpPlayer
+    player_ground_animation.hpp:s3k_player::GroundAnimPlayer
+    player_input.hpp:s3k_player_input::InputPlayer
+    player_update.hpp:s3k_player_update::UpdatePlayer
+    player_create.hpp:s3k_player_create::CreatePlayer
+    player_physics.hpp:s3k_player_physics::PhysicsPlayer
+    player_roll_spindash.hpp:s3k_player::RollStatePlayer,s3k_player::RollMovePlayer,s3k_player::SpindashPlayer
+    player_crouch_lookup.hpp:s3k_player::CrouchPlayer)
+set(_s3k_core_args "")
+set(_s3k_core_files "")
+foreach(core IN LISTS SWM_S3K_CORES)
+    string(REGEX REPLACE ":.*" "" _file "${core}")
+    list(APPEND _s3k_core_args "${SWM_ROOT}/tools/sonic3k/${core}")
+    list(APPEND _s3k_core_files "${SWM_ROOT}/tools/sonic3k/${_file}")
+endforeach()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(
+    OUTPUT "${SWM_S3K_GENERATED}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${SWM_GENERATED_DIR}/sonic3k"
+    COMMAND Python3::Interpreter "${SWM_ROOT}/tools/sonic3k/gen_entity_layout.py" "${SWM_S3K_GENERATED}" ${_s3k_core_args}
+    DEPENDS "${SWM_ROOT}/tools/sonic3k/gen_entity_layout.py" ${_s3k_core_files}
+    COMMENT "Generating the Sonic 3 & Knuckles entity adapters"
+)
+add_library(swm_sonic3k STATIC
+    src/sonic3k/Game.cpp
+    src/sonic3k/Player.cpp
+    src/sonic3k/TitleSeq.cpp
+    src/sonic3k/Zone.cpp
+    "${SWM_S3K_GENERATED}"
+)
+target_compile_features(swm_sonic3k PUBLIC cxx_std_17)
+target_include_directories(swm_sonic3k
+    PUBLIC "${SWM_ROOT}/src/sonic3k"
+    PRIVATE "${SWM_GAME_DIR}" "${SWM_ROOT}/tools/sonic3k" "${SWM_GENERATED_DIR}/sonic3k")
+target_compile_options(swm_sonic3k PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
+
+# ---------------------------------------------------------------------------
 # The engine. Its CMakeLists includes platforms/${PLATFORM}.cmake; this
 # relative path leads from its platforms/ folder to our platform file.
 # ---------------------------------------------------------------------------
@@ -213,6 +262,7 @@ set(PLUS_THEORA_ENCODER_LINKED ON CACHE BOOL "" FORCE)
 add_subdirectory("${SWM_RSDK_DIR}" rsdk)
 
 target_link_libraries(RetroEngine ${GAME_NAME})
+target_link_libraries(RetroEngine swm_sonic3k)
 # Our launcher and port headers use C++17.
 set_target_properties(RetroEngine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 

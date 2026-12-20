@@ -1,0 +1,93 @@
+diff --git a/RSDKv5/RSDK/Plus/PlusPacks.cpp b/RSDKv5/RSDK/Plus/PlusPacks.cpp
+--- a/RSDKv5/RSDK/Plus/PlusPacks.cpp
++++ b/RSDKv5/RSDK/Plus/PlusPacks.cpp
+@@ -28,7 +28,7 @@
+     PACK_MISSING,   ///< No file.
+     PACK_READY,     ///< An RSDKv3/v4 pack the legacy cores open.
+     PACK_OLDFORMAT, ///< Sonic CD's 2011 format (converted when found).
+-    PACK_INVALID,   ///< Not a legacy pack (Sonic Mania's RSDKv5) or damaged.
++    PACK_INVALID,   ///< Not a pack of the game's format (legacy, or RSDKv5 for an RSDKv5 game) or damaged.
+ };
+ 
+ /** One pack of a retro game. */
+@@ -41,8 +41,9 @@
+ 
+ /** A game the Plus menu offers. */
+ struct GameInfo {
+-    const char *id;    ///< "mania", "sonic1", "sonic2", "soniccd".
++    const char *id;    ///< "mania", "sonic1", "sonic2", "sonic3", "soniccd".
+     const char *title; ///< Shown in the menu.
++    bool v5 = false;   ///< An RSDKv5U game with its own game logic (Sonic 3 & Knuckles), not a legacy core's.
+ };
+ 
+ /** Sonic Mania's id in Plus.ini and the menu. */
+@@ -52,6 +53,9 @@
+ const GameInfo kRetroGames[] = {
+     { "sonic1", "Sonic the Hedgehog" },
+     { "sonic2", "Sonic the Hedgehog 2" },
++    // Sonic Origins' Sonic3ku.rsdk, an RSDKv5U pack: played with the port's own Sonic 3 & Knuckles
++    // game logic, linked next to Sonic Mania's (the launcher picks it by CurrentGameId()).
++    { "sonic3", "Sonic 3 & Knuckles", true },
+     { "soniccd", "Sonic CD" },
+ };
+ 
+@@ -76,6 +80,8 @@
+     std::string Description() const
+     {
+         const bool hasOrigins = origins.state == PACK_READY;
++        if (info.v5)
++            return hasOrigins ? "Sonic Origins (game logic in progress; sound from Sonic Mania, if enabled)" : "Not installed";
+         if (hasOrigins && HasOriginsAudio())
+             return HasSoundPack() ? "Sonic Origins, with its own sound (the earlier release fills gaps)" : "Sonic Origins, with its own sound";
+         if (hasOrigins && HasSoundPack())
+@@ -436,8 +442,8 @@
+ // Finding the packs
+ // ---------------------
+ 
+-/** Classifies the pack at @p relative (inside the user folder). */
+-Pack InspectPack(const std::string &relative)
++/** Classifies the pack at @p relative (inside the user folder): a legacy pack, or for an RSDKv5 game (@p v5) an RSDKv5 one. */
++Pack InspectPack(const std::string &relative, bool v5 = false)
+ {
+     Pack pack;
+     pack.path              = relative;
+@@ -457,6 +463,12 @@
+         pack.state = LooksLikeOldV3Pack(full) ? PACK_OLDFORMAT : PACK_INVALID;
+         return pack;
+     }
++    if (v5) {
++        pack.state      = header[4] == 'v' && header[5] == '5' ? PACK_READY : PACK_INVALID;
++        pack.version    = '5';
++        pack.standalone = pack.state == PACK_READY;
++        return pack;
++    }
+     if (header[4] != 'v' || (header[5] != '3' && header[5] != '4' && header[5] != 'B')) {
+         pack.state = PACK_INVALID; // 'v5' is Sonic Mania's format.
+         return pack;
+@@ -508,11 +520,11 @@
+ }
+ 
+ /** A game's pack: from the user folder's "retro" folder, else from the first added folder that has it. */
+-Pack FindPack(const char *gameId, bool origins)
++Pack FindPack(const char *gameId, bool origins, bool v5 = false)
+ {
+-    Pack pack = InspectPack(PackPath(gameId, origins));
++    Pack pack = InspectPack(PackPath(gameId, origins), v5);
+     for (size_t f = 0; pack.state == PACK_MISSING && f < extraPackFolders.size(); ++f)
+-        pack = InspectPack(extraPackFolders[f] + PackFileName(gameId, origins));
++        pack = InspectPack(extraPackFolders[f] + PackFileName(gameId, origins), v5);
+     if (pack.state == PACK_MISSING)
+         pack.path = PackPath(gameId, origins); // Where the menu says it goes.
+     return pack;
+@@ -529,8 +541,9 @@
+     for (const GameInfo &info : kRetroGames) {
+         RetroGame game;
+         game.info    = info;
+-        game.origins = FindPack(info.id, true);
+-        game.classic = FindPack(info.id, false);
++        game.origins = FindPack(info.id, true, info.v5);
++        if (!info.v5) // An RSDKv5 game has only its Sonic Origins pack.
++            game.classic = FindPack(info.id, false);
+         if (game.classic.state == PACK_OLDFORMAT)
+             game.classic = ConvertInPlace(game.classic.path);
+         game.originsAudio = FindOriginsAudioPack(info.id);

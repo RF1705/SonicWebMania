@@ -1,0 +1,505 @@
+// Sonic 3 & Knuckles Player: the engine glue around the reconstructed cores (tools/sonic3k).
+//
+// The Player entity has the original's layout (Objects.hpp). Each core declares the fields it uses as a
+// small struct; EntityLayout.hpp (generated) copies them from and to the entity at their original
+// offsets. A core runs on its struct; whatever it calls (another core, an engine function) is reached
+// through the Glue below, which writes the struct back to the entity first and reads it again after, so
+// every core always sees the entity as the original would.
+//
+// The states are identified by their original addresses, as the slots of the original hold them, and
+// run by Dispatch(). A state no core implements yet is reported once in the log, never skipped silently.
+//
+// Not reconstructed yet, so stand-ins here (each marked "Stand-in"): Player_StageLoad (0x1e5b90),
+// Player_LateUpdate (0x1e4730, of which only the gravity slot and the animation run here), Player_Draw,
+// the Camera object (the screen follows the player), the dust entities, the shield and the music.
+#include "Objects.hpp"
+
+#include "EntityLayout.hpp"
+#include "player_air_logic.hpp"
+#include "player_crouch_lookup.hpp"
+#include "player_create.hpp"
+#include "player_ground_animation.hpp"
+#include "player_ground_logic.hpp"
+#include "player_input.hpp"
+#include "player_jump_logic.hpp"
+#include "player_physics.hpp"
+#include "player_roll_spindash.hpp"
+#include "player_state_air.hpp"
+#include "player_state_ground.hpp"
+#include "player_update.hpp"
+
+#include <set>
+
+namespace s3k {
+
+ObjectPlayer *Player = nullptr;
+
+namespace {
+
+namespace sp = s3k_player;
+using s3k_layout::load;
+using s3k_layout::store;
+
+// Original state addresses not named by the cores' headers.
+constexpr std::uint64_t kInputP1 = 0x1e42a0;
+
+// The body animator: the original's at +0x138 (frame +0x140, animation +0x144, speed +0x148). The engine's
+// Animator starts with a pointer, so with 32-bit pointers it starts 4 bytes later for its frame to be at +0x140.
+constexpr std::size_t kAnimator = 0x140 - offsetof(Animator, frameID);
+static_assert(offsetof(Animator, animationID) - offsetof(Animator, frameID) == 4 && offsetof(Animator, speed) - offsetof(Animator, frameID) == 8,
+              "the animator must match the original's");
+constexpr std::size_t kGravity2c4 = 0x2c4; // cleared by Gravityfalse
+
+/** The spindash charge's pitch per charge count (Player static +0x1128, written by 0x1dab50): 2^(n/12). */
+constexpr float kSpindashPitch[13] = { 1.0f,       1.0614005f, 1.1255310f, 1.1926451f, 1.2630343f, 1.3370349f, 1.4150375f,
+                                       1.4974997f, 1.5849625f, 1.6780719f, 1.7776076f, 1.8845228f, 2.0f };
+
+int Sin256(int angle) { return RSDK.Sin256(angle); }
+int Cos256(int angle) { return RSDK.Cos256(angle); }
+
+/** The engine side of every core: the entity, the scene's values, and what the cores call. */
+struct Glue {
+    EntityPlayer *self;
+    uint8 *e;
+
+    // Scene values (the original's scene and statics); the defaults of a normal stage.
+    uint8 floorMode   = 0; // scene +0x4c34ac: 0 floor, 2 reversed gravity
+    int32 tileMode    = 1; // scene +0x4c34a8: the player's tile collision mode (1: down)
+    int32 gameMode    = 0; // scene +0: 0 normal, 3 competition
+    sp::GroundContext ground;
+    sp::Trig trig{ Sin256, Cos256 };
+    sp::StateSlot scratchSlot; // a dust entity's state slot, until the Dust class exists
+    sp::SpindashDust scratchDust;
+
+    explicit Glue(EntityPlayer *player) : self(player), e(reinterpret_cast<uint8 *>(player)) { ground.floor_mode = floorMode; }
+
+    Animator *animator() { return reinterpret_cast<Animator *>(e + kAnimator); }
+
+    /** Runs @p f on the entity as core struct @p To, keeping @p from (another core's struct) in step. */
+    template <class To, class From, class F> void as(From &from, F f)
+    {
+        store(from, e);
+        To to;
+        load(to, e);
+        f(to);
+        store(to, e);
+        load(from, e);
+    }
+    /** Runs @p f on the entity itself (an engine call), keeping @p p in step. */
+    template <class P, class F> auto onEntity(P &p, F f)
+    {
+        store(p, e);
+        auto result = f();
+        load(p, e);
+        return result;
+    }
+
+    // --- Animation (SetSpriteAnimation, API +0x388; ProcessAnimation, +0x3c8) ---
+    template <class P> void set_animation(P &p, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+    {
+        onEntity(p, [&] {
+            RSDK.SetSpriteAnimation(frames, anim, animator(), force, frame);
+            return 0;
+        });
+    }
+    template <class P> void set_animation(std::uint16_t frames, std::uint16_t anim, P &p, bool force, std::int32_t frame)
+    {
+        set_animation(p, frames, anim, force, frame);
+    }
+    template <class P> void set_animation(P &p, std::uint16_t frames, std::uint16_t anim) { set_animation(p, frames, anim, true, 0); }
+    void set_animation(sp::SpindashDust &, std::uint16_t, std::uint16_t, bool, std::int32_t) {} // Stand-in: no Dust class yet.
+    template <class P> void process_animation(P &p)
+    {
+        onEntity(p, [&] {
+            RSDK.ProcessAnimation(animator());
+            return 0;
+        });
+    }
+
+    // --- Sound (no music or sound effects in this game's pack: Sonic Origins keeps them apart) ---
+    std::int32_t play_sfx(std::uint16_t sfx) { return RSDK.PlaySfx(sfx, 0, 0xff); }
+    void stop_sfx(std::uint16_t sfx) { RSDK.StopSfx(sfx); }
+    void set_channel_attributes(std::int32_t channel, float volume, float pan, float speed)
+    {
+        if (channel >= 0)
+            RSDK.SetChannelAttributes(static_cast<uint8>(channel), volume, pan, speed);
+    }
+    float spindash_pitch(std::int32_t count) { return kSpindashPitch[count < 0 ? 0 : count > 12 ? 12 : count]; }
+    void music(int, int) {} // Stand-in: the Music object.
+
+    // --- Maths ---
+    std::int32_t sin256(std::int32_t angle) { return RSDK.Sin256(angle); }
+    std::int32_t cos256(std::int32_t angle) { return RSDK.Cos256(angle); }
+
+    // --- The other cores ---
+    template <class P> void smooth_rotation(P &p)
+    {
+        as<sp::GroundPlayer>(p, [&](sp::GroundPlayer &g) { sp::smooth_rotation(g, ground); });
+    }
+    template <class P> void ground_movement(P &p)
+    {
+        as<sp::GroundPlayer>(p, [&](sp::GroundPlayer &g) { sp::ground_movement(g, ground, trig); });
+    }
+    template <class P> void leave_ground(P &p)
+    {
+        as<sp::GroundPlayer>(p, [&](sp::GroundPlayer &g) { sp::leave_ground(g, ground, trig); });
+    }
+    template <class P> void ground_animation(P &p)
+    {
+        sp::GroundAnimScene scene;
+        scene.floor_mode = floorMode;
+        scene.sfx_skid   = Player->sfxSkid;
+        as<sp::GroundAnimPlayer>(p, [&](sp::GroundAnimPlayer &a) { sp::ground_animation(a, scene, *this); });
+    }
+    template <class P> void jump_start(P &p)
+    {
+        as<sp::JumpPlayer>(p, [&](sp::JumpPlayer &j) { sp::jump_start(j, floorMode, Player->sfxJump, *this); });
+    }
+    template <class P> void roll_start(P &p)
+    {
+        as<sp::RollPlayer>(p, [&](sp::RollPlayer &r) { sp::roll_start(r, *this); });
+    }
+    template <class P> void roll_movement(P &p)
+    {
+        as<sp::RollMovePlayer>(p, [&](sp::RollMovePlayer &m) { sp::roll_movement(m, floorMode, *this); });
+    }
+    template <class P> void state_ground(P &p)
+    {
+        as<sp::GroundStatePlayer>(p, [&](sp::GroundStatePlayer &g) { sp::state_ground(g, floorMode, Player->sfxRoll, *this); });
+    }
+    template <class P> void update_physics(P &p)
+    {
+        s3k_player_physics::PhysicsContext context;
+        context.game_mode  = gameMode;
+        context.floor_mode = floorMode;
+        as<s3k_player_physics::PhysicsPlayer>(p, [&](s3k_player_physics::PhysicsPlayer &f) { s3k_player_physics::update_physics_state(f, context); });
+    }
+    template <class P> void restore_shield(P &) {} // Stand-in: the Shield object.
+    template <class P> void super_form(P &) {}     // The super form (player_super.hpp) needs the emeralds: not yet.
+    bool hammer_allowed() { return false; }        // Amy's super hammer: not yet.
+    void hammer_queue() {}
+
+    // --- Dust (Stand-in: no Dust class yet, so its state goes nowhere) ---
+    template <class P> sp::StateSlot &spawn_dust(P &, std::uint16_t, std::int32_t, std::int32_t) { return scratchSlot = {}, scratchSlot; }
+    template <class P> sp::SpindashDust &spawn_spindash_dust(P &, std::uint16_t, std::int32_t, std::int32_t)
+    {
+        scratchDust = {};
+        return scratchDust;
+    }
+    template <class F> void for_each_entity(std::uint16_t, F) {}
+
+    // --- Tiles and movement ---
+    template <class P>
+    std::int32_t tile_grip(P &p, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo, std::int32_t tolerance)
+    {
+        return onEntity(p, [&] { return RSDK.ObjectTileGrip(e, layers, mode, plane, xo, yo, tolerance); });
+    }
+    template <class P> bool tile_collision(P &p, std::uint16_t layers, std::int32_t xo, std::int32_t yo)
+    {
+        return onEntity(p, [&] { return RSDK.ObjectTileCollision(e, layers, self->collisionMode, self->collisionPlane, xo, yo, false) != 0; });
+    }
+    template <class P> void move(P &p, std::int32_t dx, std::int32_t dy)
+    {
+        onEntity(p, [&] {
+            self->position.x += dx;
+            self->position.y += dy;
+            return 0;
+        });
+    }
+    template <class P> const s3k_player_update::Hitbox *hitbox(P &p, std::uint8_t id)
+    {
+        static const s3k_player_update::Hitbox kNone{};
+        const Hitbox *box = onEntity(p, [&] { return RSDK.GetHitbox(animator(), id); });
+        return box ? reinterpret_cast<const s3k_player_update::Hitbox *>(box) : &kNone;
+    }
+    template <class P> void process_movement(P &p, const s3k_player_update::Hitbox *outer, const s3k_player_update::Hitbox *inner, bool)
+    {
+        static_assert(sizeof(s3k_player_update::Hitbox) == sizeof(Hitbox), "the hitboxes must match the engine's");
+        onEntity(p, [&] {
+            RSDK.ProcessObjectMovement(e, reinterpret_cast<Hitbox *>(const_cast<s3k_player_update::Hitbox *>(outer)),
+                                       reinterpret_cast<Hitbox *>(const_cast<s3k_player_update::Hitbox *>(inner)));
+            return 0;
+        });
+    }
+    s3k_player_update::TileLayer &tile_layer(std::uint16_t)
+    {
+        static s3k_player_update::TileLayer none;
+        return none; // Only reached with the Zone's moving collision layers, which this logic has none of yet.
+    }
+
+    // --- Entities and input ---
+    std::uint16_t entity_class(std::uint16_t slot) { return static_cast<EntityPlayer *>(RSDK.GetEntity(slot))->classID; }
+    template <class F> void for_each_player(std::uint16_t classID, F f)
+    {
+        EntityPlayer *other = nullptr;
+        while (RSDK.GetAllEntities(classID, reinterpret_cast<void **>(&other))) {
+            if (other == self && updating) { // this player as Player_Update holds it now, not as last stored
+                f(*updating);
+                continue;
+            }
+            s3k_player_update::UpdatePlayer p;
+            load(p, reinterpret_cast<uint8 *>(other));
+            f(p);
+        }
+    }
+    const s3k_player_update::UpdatePlayer *updating = nullptr; // set while Player_Update runs
+    template <class P> std::uint16_t entity_slot(P &) { return static_cast<std::uint16_t>(RSDK.GetEntitySlot(self)); }
+    void reset_entity(std::uint16_t slot) { RSDK.ResetEntitySlot(slot, 0, nullptr); }
+    void assign_input(std::uint8_t controller, std::int32_t device) { RSDK.AssignInputSlotToDevice(controller, static_cast<uint32>(device)); }
+    void assign_controller(std::uint8_t controller, std::int32_t device) { assign_input(controller, device); }
+    bool controller_connected(std::uint8_t) { return true; }
+    void api_b0(bool) {}
+    void copy_frame(std::uint16_t, std::uint16_t, std::int32_t, std::uint16_t, std::int32_t) {} // Only with scene +0xc2cb4 bit 2.
+
+    // --- State slots ---
+    void Dispatch(std::uint64_t callback);
+    template <class P> void run_state(P &p, std::uint64_t callback)
+    {
+        store(p, e);
+        Dispatch(callback);
+        load(p, e);
+    }
+    template <class P> void run_state(std::uint64_t callback, P *owner)
+    {
+        if (!owner)
+            return; // The music slot: the Music object is a stand-in.
+        run_state(*owner, callback);
+    }
+};
+
+void ReportMissingState(std::uint64_t callback)
+{
+    static std::set<std::uint64_t> reported;
+    if (reported.insert(callback).second)
+        RSDK.PrintLog(PRINT_NORMAL, "[Sonic 3 & Knuckles] Player state 0x%llx is not reconstructed yet", static_cast<unsigned long long>(callback));
+}
+
+template <class P, class F> void RunCore(uint8 *e, F f)
+{
+    P p;
+    load(p, e);
+    f(p);
+    store(p, e);
+}
+
+void Glue::Dispatch(std::uint64_t callback)
+{
+    switch (callback) {
+        case kInputP1:
+        case s3k_player_input::STATE_INPUT_PARKED: {
+            s3k_player_input::InputContext context;
+            context.buttons      = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo);
+            context.sticks       = reinterpret_cast<const std::int32_t(*)[18]>(AnalogStickInfoL);
+            context.game_mode    = gameMode;
+            context.floor_mode   = floorMode;
+            context.player_class = Player->classID;
+            context.idle_timer   = &Player->idleTimer;
+            context.flag_12cc    = &Player->flag12cc;
+            context.debug_flag   = &Player->debugFlag;
+            RunCore<s3k_player_input::InputPlayer>(e, [&](s3k_player_input::InputPlayer &p) {
+                if (callback == kInputP1)
+                    s3k_player_input::input_p1(p, context, *this);
+                else
+                    s3k_player_input::input_parked(p, context, *this);
+            });
+            break;
+        }
+        case sp::kStateGround:
+            RunCore<sp::GroundStatePlayer>(e, [&](sp::GroundStatePlayer &p) { sp::state_ground(p, floorMode, Player->sfxRoll, *this); });
+            break;
+        case sp::kStateAir: RunCore<sp::AirStatePlayer>(e, [&](sp::AirStatePlayer &p) { sp::state_air(p, tileMode, floorMode, *this); }); break;
+        case sp::kStateRoll: RunCore<sp::RollStatePlayer>(e, [&](sp::RollStatePlayer &p) { sp::state_roll(p, *this); }); break;
+        case sp::kStateSpindash: {
+            sp::SpindashScene scene;
+            scene.scene_0     = gameMode;
+            scene.sfx_charge  = Player->sfxCharge;
+            scene.sfx_release = Player->sfxRelease;
+            RunCore<sp::SpindashPlayer>(e, [&](sp::SpindashPlayer &p) { sp::state_spindash(p, scene, *this); });
+            break;
+        }
+        case sp::kStateCrouch:
+        case sp::kStateLookUp: {
+            sp::CrouchScene scene;
+            scene.floor_mode = floorMode;
+            scene.look_delay = 0x3c; // Player static +0x12c4, written by its stage load 0x1e5b90
+            scene.look_limit = 0x60; // Player static +0x12c6
+            scene.sfx_charge = Player->sfxCharge;
+            RunCore<sp::CrouchPlayer>(e, [&](sp::CrouchPlayer &p) {
+                if (callback == sp::kStateCrouch)
+                    sp::state_crouch(p, scene, *this);
+                else
+                    sp::state_lookup(p, scene, *this);
+            });
+            break;
+        }
+        case sp::kGravityTrue: RunCore<sp::AirPlayer>(e, [&](sp::AirPlayer &p) { sp::air_update(p, floorMode); }); break;
+        case sp::kGravityFalse: // 0x1e31a0: clears the camera's +0xbc (no camera yet) and the player's +0x2c4.
+            std::memset(e + kGravity2c4, 0, 4);
+            break;
+        case s3k_player_update::STATE_GRAVITY_NULL: break; // 0x1e31d0: nothing to do.
+        default: ReportMissingState(callback); break;
+    }
+}
+
+void Player_Update(void)
+{
+    EntityPlayer *self = reinterpret_cast<EntityPlayer *>(SceneInfo->entity);
+    Glue glue(self);
+
+    s3k_player_update::UpdateContext context;
+    context.game_mode    = glue.gameMode;
+    context.floor_mode   = glue.floorMode;
+    context.player_class = Player->classID;
+    context.screen_x     = ScreenInfo->position.x;
+    context.screen_y     = ScreenInfo->position.y;
+    context.screen_w     = ScreenInfo->size.x;
+    context.screen_cx    = ScreenInfo->center.x;
+    context.screen_cy    = ScreenInfo->center.y;
+    context.buttons      = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo);
+    context.offscreen_timer = Player->offscreenTimer;
+    RunCore<s3k_player_update::UpdatePlayer>(glue.e, [&](s3k_player_update::UpdatePlayer &p) {
+        glue.updating = &p;
+        s3k_player_update::update(p, context, glue);
+    });
+    Player->offscreenTimer = context.offscreen_timer;
+}
+
+void Player_LateUpdate(void)
+{
+    EntityPlayer *self = reinterpret_cast<EntityPlayer *>(SceneInfo->entity);
+    Glue glue(self);
+
+    // Stand-in for 0x1e4730: of the original, only the gravity slot (+0x120) and the body animation. As there,
+    // a nonzero +0x1f0 (set when an object moved the player this frame, or by the jump) is cleared instead of
+    // running the gravity slot once.
+    sp::StateSlot gravity;
+    s3k_layout::detail::load_slot(gravity, glue.e + 0x120);
+    int32 skipGravity = 0;
+    std::memcpy(&skipGravity, glue.e + 0x1f0, 4);
+    if (skipGravity != 0) {
+        std::memset(glue.e + 0x1f0, 0, 4);
+    }
+    else {
+        if (gravity.timer != 0) {
+            --gravity.timer;
+            s3k_layout::detail::store_slot(gravity, glue.e + 0x120);
+        }
+        if (gravity.callback)
+            glue.Dispatch(gravity.callback);
+    }
+    RSDK.ProcessAnimation(glue.animator());
+
+    // SWM_S3K_TRACE=1: the player's position, speeds, states and animation every 10 frames, in the log.
+    static const bool trace = std::getenv("SWM_S3K_TRACE") != nullptr;
+    static int32 frames = 0;
+    if (trace && ++frames % 10 == 0) {
+        std::uint64_t state = 0;
+        std::memcpy(&state, glue.e + 0xf0, 8);
+        RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d",
+                      frames, self->position.x >> 16, self->position.y >> 16, self->velocity.x, self->velocity.y,
+                      self->groundVel, self->onGround, self->collisionMode, self->angle, static_cast<unsigned long long>(state),
+                      static_cast<unsigned long long>(gravity.callback), glue.animator()->animationID);
+    }
+
+    // Stand-in for the Camera object: the screen follows player 1, inside the stage.
+    if (RSDK.GetEntitySlot(self) != Player->leaderSlot)
+        return;
+    TileLayer *layer = RSDK.GetTileLayer(RSDK.GetTileLayerID("FG Low"));
+    const int32 width  = layer ? (layer->width << 4) : 0x7fff;
+    const int32 height = layer ? (layer->height << 4) : 0x7fff;
+    int32 x = (self->position.x >> 16) - ScreenInfo->center.x;
+    int32 y = (self->position.y >> 16) - ScreenInfo->center.y;
+    x = x < 0 ? 0 : x > width - ScreenInfo->size.x ? width - ScreenInfo->size.x : x;
+    y = y < 0 ? 0 : y > height - ScreenInfo->size.y ? height - ScreenInfo->size.y : y;
+    ScreenInfo->position.x = x;
+    ScreenInfo->position.y = y;
+}
+
+void Player_StaticUpdate(void) {}
+
+void Player_Draw(void)
+{
+    // Stand-in for the original Draw: the body sprite, flipped and rotated as the entity says.
+    EntityPlayer *self = reinterpret_cast<EntityPlayer *>(SceneInfo->entity);
+    RSDK.DrawSprite(reinterpret_cast<Animator *>(reinterpret_cast<uint8 *>(self) + kAnimator), nullptr, false);
+}
+
+void Player_Create(void *data)
+{
+    (void)data;
+    EntityPlayer *self = reinterpret_cast<EntityPlayer *>(SceneInfo->entity);
+    if (SceneInfo->inEditor)
+        return;
+    Glue glue(self);
+    uint8 *e = glue.e;
+
+    // Stand-in for the stage load's choice of character: the scene's, else Sonic.
+    int32 character = 0;
+    std::memcpy(&character, e + 0x1a8, 4);
+    if (character != 1 && character != 2 && character != 4 && character != 8)
+        character = 1;
+    std::memcpy(e + 0x1a8, &character, 4);
+
+    s3k_player_create::CreateContext context;
+    context.game_mode       = glue.gameMode;
+    context.scene_4c34a8    = glue.tileMode;
+    context.zone_240        = Zone ? Zone->fgLayers : 0;
+    context.zone_260        = 2; // Zone static +0x260: the players' draw group
+    context.sprite_sonic    = Player->sonicFrames;
+    context.sprite_tails    = Player->sonicFrames; // Stand-in: Sonic's sprites for every character until 0x1e5b90 loads theirs.
+    context.sprite_tails_tail = Player->sonicFrames;
+    context.sprite_knuckles = Player->sonicFrames;
+    context.sprite_amy      = Player->sonicFrames;
+    context.saved_lives     = 3;
+    context.saved_1228      = 100;
+    context.sticks          = reinterpret_cast<std::int32_t(*)[18]>(AnalogStickInfoL);
+    RunCore<s3k_player_create::CreatePlayer>(e, [&](s3k_player_create::CreatePlayer &p) { s3k_player_create::create(p, context, glue); });
+
+    self->active        = ACTIVE_NORMAL;
+    self->updateRange.x = 0x800000;
+    self->updateRange.y = 0x800000;
+    self->tileCollisions = TILECOLLISION_DOWN;
+    self->collisionLayers = Zone ? Zone->fgLayers : 0;
+    if (Player->leaderSlot < 0)
+        Player->leaderSlot = RSDK.GetEntitySlot(self);
+}
+
+void Player_StageLoad(void)
+{
+    // Stand-in for 0x1e5b90.
+    Player->sonicFrames    = RSDK.LoadSpriteAnimation("3K_Players/Sonic.bin", SCOPE_STAGE);
+    Player->sfxJump        = RSDK.GetSfx("Global/Jump.wav");
+    Player->sfxRoll        = RSDK.GetSfx("Global/Roll.wav");
+    Player->sfxSkid        = RSDK.GetSfx("Global/Skidding.wav");
+    Player->sfxCharge      = RSDK.GetSfx("Global/Charge.wav");
+    Player->sfxRelease     = RSDK.GetSfx("Global/Release.wav");
+    Player->leaderSlot     = -1;
+    // As the original does: the scene's player becomes player 1, in the first slot (its controller is slot + 1).
+    EntityPlayer *spawn = nullptr;
+    if (RSDK.GetAllEntities(Player->classID, reinterpret_cast<void **>(&spawn)) && RSDK.GetEntitySlot(spawn) != 0)
+        RSDK.CopyEntity(RSDK.GetEntity(0), spawn, true);
+    Player->offscreenTimer = 0;
+    Player->idleTimer      = 0;
+    Player->flag12cc       = 0;
+    Player->debugFlag      = 0;
+}
+
+void Player_Serialize(void) { RSDK.SetEditableVar(VAR_INT32, "characterID", static_cast<uint8>(Player->classID), 0x1a8); }
+
+} // namespace
+
+void Player_Register()
+{
+    RSDK.RegisterObject(reinterpret_cast<void **>(&Player), "Player", sizeof(EntityPlayer), sizeof(ObjectPlayer), Player_Update,
+                        Player_LateUpdate, Player_StaticUpdate, Player_Draw, Player_Create, Player_StageLoad, nullptr, nullptr,
+                        Player_Serialize, nullptr);
+}
+
+void RegisterObjects()
+{
+    TitleSeq_Register();
+    Zone_Register();
+    Player_Register();
+}
+
+} // namespace s3k

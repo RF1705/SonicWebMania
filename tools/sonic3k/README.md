@@ -1,9 +1,12 @@
 # Sonic 3 & Knuckles (Origins) research
 
-Experimental research only. Sonic 3 & Knuckles is not yet playable. No changes
-to the production game selector, engine, existing game logic or CMake build
-are made by this work. Do not copy the Windows executable, original game
-assets or generated binary analysis data into the repository.
+Research and reconstruction of the Origins game logic. Sonic 3 & Knuckles is
+listed in the Plus menu's Games page after Sonic 2 and starts in Angel Island
+Zone 1, where Sonic walks, runs, rolls and jumps on the engine's own
+collision; the rest of the game is not reconstructed yet (see **Engine
+integration** at the end). Sonic Mania's logic and the other games are
+unchanged. Do not copy the Windows executable, original game assets or
+generated binary analysis data into the repository.
 
 ## Reproduce the callback inventory
 
@@ -2352,3 +2355,15 @@ Static local disassembly of SonicOrigins.exe; portable core `player_super.hpp`. 
   - Tails', Knuckles' and Amy's timer runs in every state, Sonic's only in states 2 and 4.
 
 `diff_player_super.py` runs the handler (with the original palette cycles and slot setter) and each palette cycle in both modes in the Unicorn emulator, with the shield restore, physics and both music routines patched to return and the entity iteration, SetSpriteAnimation and SetPaletteEntry stubbed, on random players (characters, every super state, palette positions and timers on their limits and negative, the hyper flag, rings and ring timers around 0 and 1, shields, animations, ability slot priorities), other players, settings, music, both objects, random colour tables and palette indices (garbage in the upper bytes), comparing the player and the order and arguments of all calls: 100000/100000 identical for each of the nine, 620 of 621 instructions reached (the other one handles a missing Player static). Of 94 deliberately changed constants, conditions and statements, 93 are detected; the other one, the byte add written as a plain int addition, cannot change the result (the narrowing to a signed byte wraps the same way). `test_player_super.cpp` covers the main cases synthetically. No original executable or assets committed.
+
+## Engine integration (Angel Island Zone 1)
+
+The reconstructed Player cores now run inside the real engine, as the game logic of the pack `retro/sonic3-origins.rsdk` (Sonic Origins' `Sonic3ku.rsdk`, uploaded on the transfer page under the retro games).
+
+- **Game selection.** `patches/sonic3-game.patch` (applied to the engine's build overlay by `cmake/Sonic3GamePatch.cmake`, the submodule stays untouched) adds `sonic3` to the Plus module's game list right after Sonic 2. It is an RSDKv5 game: the pack is accepted with a v5 header, needs no earlier release and is played standalone. `src/port/RetroGames.*`, the transfer server and `web/index.html` know it as such (Origins pack only). `src/main.cpp` links the logic per game: `sonic3` links `s3k::LinkGameLogic` (`src/sonic3k`), every other game Sonic Mania's logic as before.
+- **Entity layout.** The engine's Entity and Animator have the Origins x64 layout (header up to +0x5f, animator +0x138, frame +0x140). `gen_entity_layout.py` reads the `// +0xNN` comments of the cores' structs and generates `EntityLayout.hpp` (at build time), with `load`/`store` between an entity's bytes and each core struct. With 32-bit pointers (webOS on ARM) the header is 4 bytes shorter: `host()` maps the original's header offsets, and the animator sits 4 bytes later so its frame is still at +0x140; everything after the header keeps the original offsets.
+- **Glue.** `src/sonic3k/Player.cpp` implements the cores' engine calls on the RSDK API (animations, sounds, tile grip and collision, ProcessObjectMovement, hitboxes, input, entity iteration) and dispatches the state slots by their original addresses: the input 0x1e42a0, ground, air, roll, spindash, crouch and look-up, and the gravity slots 0x1e31a0/0x1e31d0/0x1e31e0. A state that is not reconstructed yet is reported once in the log (for example the ability state 0x1dbdc0 after a jump).
+- **Stand-ins** (not the original routines yet): the title scene goes straight to AIZ1 (`TitleSeq.cpp`); `Zone.cpp` only sets the FG layer mask; Player_LateUpdate (0x1e4730) only does its +0x1f0/gravity part, then the animation; the camera follows the leader within the layer; the sprite is drawn unrotated; StageLoad (0x1e5b90) loads Sonic's sprites and five sounds and moves the scene's player to slot 0; dust, shields, the hammer and music do nothing. FXAniTiles is missing, so the animated background tiles show their placeholders.
+- **Trace.** With `SWM_S3K_TRACE=1` the player's position, speeds, ground flag, mode, angle, state, gravity slot and animation are logged every 10 frames (`[S3K trace]`).
+
+Next: Player_LateUpdate 0x1e4730, the ability dispatch, the camera, FXAniTiles, the original StageLoad and Draw.

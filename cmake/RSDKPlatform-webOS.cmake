@@ -54,3 +54,6 @@ endif()
 
 # Origins sound extension compatibility; can share the audio test overlay.
 include(OriginsSfxExtensionPatch)
+
+# Sonic 3 & Knuckles in the Games page (after the SFX patch, sharing its overlay).
+include(Sonic3GamePatch)

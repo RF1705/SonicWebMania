@@ -1,0 +1,77 @@
+#pragma once
+// The object classes of the Sonic 3 & Knuckles logic. Only the classes listed here exist; the engine
+// reports every other class of the game's configuration as unimplemented and creates none of them.
+#include "S3KLink.hpp"
+
+namespace s3k {
+
+/** Registers every implemented class with the engine. */
+void RegisterObjects();
+
+// ---------------------------------------------------------------------------------------------------
+// Player. Its entity is laid out as the original's: the reconstructed cores read and write their
+// fields at the original offsets (generated/EntityLayout.hpp), so the entity is the engine header
+// followed by the rest of the original Player entity.
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kPlayerEntitySize = 0x460;
+
+struct EntityPlayer {
+    RSDK_ENTITY
+    uint8 body[kPlayerEntitySize - 0x5f];   // the original's +0x5f onwards, at the same offsets
+};
+// The engine's header is the original's, 4 bytes shorter with 32-bit pointers (s3k_layout::host() maps it).
+constexpr std::size_t kHeaderShift = 8 - sizeof(void *);
+static_assert(offsetof(EntityPlayer, position) == 0x8 - kHeaderShift, "the entity header must match the original layout");
+static_assert(offsetof(EntityPlayer, onGround) == 0x50 - kHeaderShift, "the entity header must match the original layout");
+static_assert(offsetof(EntityPlayer, collisionMode) == 0x5a - kHeaderShift, "the entity header must match the original layout");
+static_assert(offsetof(EntityPlayer, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectPlayer {
+    RSDK_OBJECT
+    uint16 sonicFrames;   // 3K_Players/Sonic.bin (the original's static +0x123c)
+    uint16 sfxJump;       // +0x124c and on in the original static
+    uint16 sfxRoll;
+    uint16 sfxSkid;
+    uint16 sfxCharge;
+    uint16 sfxRelease;
+    int32 leaderSlot;     // the entity slot of player 1 (the screen follows it)
+    int32 offscreenTimer; // +0x1218: a sidekick's frames off screen
+    int32 idleTimer;      // +0x121c: a second player's frames without input
+    int32 flag12cc;       // +0x12cc
+    uint8 debugFlag;      // DebugMode static +0x2230
+};
+extern ObjectPlayer *Player;
+
+void Player_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Zone: the stage's collision layers (not the original object yet).
+// ---------------------------------------------------------------------------------------------------
+struct EntityZone {
+    RSDK_ENTITY
+};
+
+struct ObjectZone {
+    RSDK_OBJECT
+    uint8 fgLayers; // the foreground layers, as a mask of layer IDs (FG Low, FG High)
+};
+extern ObjectZone *Zone;
+
+void Zone_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// TitleSeq: the title screen's sequence. Not the original yet: there is no title screen, so the title
+// scene goes straight on to Angel Island Act 1.
+// ---------------------------------------------------------------------------------------------------
+struct EntityTitleSeq {
+    RSDK_ENTITY
+};
+
+struct ObjectTitleSeq {
+    RSDK_OBJECT
+};
+extern ObjectTitleSeq *TitleSeq;
+
+void TitleSeq_Register();
+
+} // namespace s3k

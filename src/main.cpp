@@ -30,6 +30,17 @@
 #include <GameMain.h>
 #undef EngineInfo
 
+// Sonic 3 & Knuckles' logic (src/sonic3k), linked next to Sonic Mania's.
+#include "sonic3k/Sonic3K.hpp"
+
+namespace RSDK
+{
+namespace Plus
+{
+const std::string &CurrentGameId(); // The game the Plus module runs now (Plus.cpp).
+} // namespace Plus
+} // namespace RSDK
+
 #include "port/IniEdit.h"
 #include "port/ModLibrary.h"
 #include "port/NetInfo.h"
@@ -252,9 +263,21 @@ void ConfigurePlus(const swm::RetroLibrary &retro, const swm::TransferServer *se
 }
 
 /** Same as RSDK_main() in RSDKv5/main.cpp: link the game logic and run the engine loop. */
+/**
+ * The engine links the game logic each time it starts an RSDKv5 game: at start and after each switch in
+ * the Plus menu's Games page. Sonic 3 & Knuckles gets its own logic; every other game Sonic Mania's.
+ */
+void LinkChosenGameLogic(RSDK::EngineInfo *info)
+{
+    if (RSDK::Plus::CurrentGameId() == s3k::kGameId)
+        s3k::LinkGameLogic(info);
+    else
+        LinkGameLogicDLL(info);
+}
+
 int32 RunEngine(int32 argc, char **argv)
 {
-    RSDK::linkGameLogic = (RSDK::LogicLinkHandle)LinkGameLogicDLL;
+    RSDK::linkGameLogic = (RSDK::LogicLinkHandle)LinkChosenGameLogic;
 
     RSDK::InitCoreAPI();
     const int32 exitCode = RSDK::RunRetroEngine(argc, argv);

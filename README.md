@@ -127,7 +127,7 @@ the first-run screen is done as soon as a retro game can be played.
 
 | Pack | Where it comes from |
 |---|---|
-| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`) |
+| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` for Sonic 3 & Knuckles, whose game logic is still being reconstructed (so far Sonic in Angel Island Zone 1, without Origins' own sound; see `tools/sonic3k/README.md`) |
 | Earlier release | Sonic 1 and 2 (2013): `Data.rsdk` (Android: `Data.rsdk.xmf` in the APK). Sonic CD (2011): `Data.rsdk.xmf` from the mobile app's APK, or `Data.rsdk` from Steam |
 
 How each game plays depends on what you upload:

@@ -13,10 +13,8 @@
 //   std::int32_t play_sfx(std::uint16_t sfx);   // API +0x4d0 (loop 0, priority 0xff)
 #include <cstdint>
 #include "player_roll_spindash.hpp"
+#include "player_state_ground.hpp"   // kStateCrouch, kStateLookUp
 namespace s3k_player {
-
-constexpr std::uint64_t kStateCrouch = 0x1e74e0;   // State_Crouch
-constexpr std::uint64_t kStateLookUp = 0x1eb2f0;   // State_LookUp
 
 struct CrouchPlayer {
     std::int32_t x = 0, y = 0;         // +0x8, +0xc
