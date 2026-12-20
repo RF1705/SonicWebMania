@@ -36,6 +36,12 @@ struct ObjectPlayer {
     uint16 sfxRelease;
     uint16 sfxHurt;  // Player static +0x125c
     uint16 sfxDrown; // the Water static's +0xaa (no Water class yet)
+    // The abilities' sounds, at their original static offsets: Player static +0x1256 PeelRelease (super
+    // drop dash), +0x1258 DropDash, +0x1262 Grab, +0x1274 Land, +0x1276 Slide, +0x1288 Earthquake,
+    // +0x128a HammerJump, +0x128c HammerDash; Shield static +0xe InstaShield, +0x10 BubbleBounce,
+    // +0x12 FireDash, +0x14 LightningJump.
+    uint16 sfxPeelRelease, sfxDropDash, sfxGrab, sfxLand, sfxSlide, sfxEarthquake, sfxHammerJump, sfxHammerDash;
+    uint16 sfxInstaShield, sfxBubbleBounce, sfxFireDash, sfxLightningJump;
     int32 leaderSlot;     // the entity slot of player 1 (the screen follows it)
     int32 offscreenTimer; // +0x1218: a sidekick's frames off screen
     int32 idleTimer;      // +0x121c: a second player's frames without input

@@ -15,11 +15,17 @@
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
+#include "player_abilities.hpp"
 #include "player_air_logic.hpp"
+#include "player_bubble_bounce.hpp"
+#include "player_climb.hpp"
 #include "player_crouch_lookup.hpp"
 #include "player_create.hpp"
+#include "player_drop_dash.hpp"
+#include "player_fly.hpp"
 #include "player_ground_animation.hpp"
 #include "player_ground_logic.hpp"
+#include "player_hammer.hpp"
 #include "player_input.hpp"
 #include "player_jump_logic.hpp"
 #include "player_late_update.hpp"
@@ -55,6 +61,19 @@ constexpr std::size_t kGravity2c4 = 0x2c4; // cleared by Gravityfalse
 // Player static +0x1174, the number of players: the shields' entity slots follow them. Stand-in for
 // the stage load 0x1e5b90, with the one player of these scenes in slot 0.
 constexpr std::uint16_t kPlayerCount = 1;
+
+// Scene +0xc2cb4, Origins' options: 8 (bit 3, the insta-shield; bit 4 clear, the drop dash), the value
+// the scene's reset 0x1403a8710 sets.
+constexpr std::uint32_t kSceneOptions = 8;
+// Zone static +0x1b0 / +0x1c0, the players' top and bottom bounds: stand-in, none (no Zone object yet).
+constexpr std::int32_t kNoTopBound = -0x7fffffff - 1, kNoBottomBound = 0x7fffffff;
+
+/** The fields State_Fly reads of the leading player (GetEntity(0)). */
+struct FlyLeader {
+    sp::StateSlot state;    // +0xf0
+    std::int32_t field_1e8; // +0x1e8
+    std::int32_t field_30c; // +0x30c
+};
 
 /** The spindash charge's pitch per charge count (Player static +0x1128, written by 0x1dab50): 2^(n/12). */
 constexpr float kSpindashPitch[13] = { 1.0f,       1.0614005f, 1.1255310f, 1.1926451f, 1.2630343f, 1.3370349f, 1.4150375f,
@@ -208,6 +227,79 @@ struct Glue {
     template <class P> void super_form(P &) {}     // The super form (player_super.hpp) needs the emeralds: not yet.
     bool hammer_allowed() { return false; }        // Amy's super hammer: not yet.
     void hammer_queue() {}
+
+    // --- The abilities (player_abilities.hpp and the states they start) ---
+    template <class P> void air_control(P &p)
+    {
+        as<sp::AirPlayer>(p, [&](sp::AirPlayer &a) { sp::air_control(a, floorMode); });
+    }
+    template <class P> void gravity_true(P &p)
+    {
+        as<sp::AirPlayer>(p, [&](sp::AirPlayer &a) { sp::air_update(a, floorMode); });
+    }
+    std::int32_t character_at(std::uint16_t slot)
+    {
+        std::int32_t character = 0;
+        std::memcpy(&character, reinterpret_cast<uint8 *>(RSDK.GetEntity(slot)) + 0x1a8, 4);
+        return character;
+    }
+    // Stand-in: no Shield class yet, so the shield entity the abilities set up is a scratch one.
+    sp::ShieldEntity scratchShieldEntity;
+    sp::ShieldEntity &shield_at(std::uint16_t) { return scratchShieldEntity = {}, scratchShieldEntity; }
+    template <class P> void reset_entity(sp::ShieldEntity &, std::uint16_t, P &) {}
+    void report_stat(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {} // API +0x608: Origins' statistics.
+    template <class P> void super_dash(P &) {} // Stand-in: the super dash 0x1dd9f0 needs the super form.
+    void camera_shake(std::int32_t, int, int, int, int) {} // Stand-in: the Camera object's shake 0x1c1f30.
+    std::int32_t cos512(std::int32_t angle) { return RSDK.Cos512(angle); }
+    FlyLeader flyLeader;
+    FlyLeader &leader_entity(std::uint16_t slot)
+    {
+        const uint8 *leader = reinterpret_cast<const uint8 *>(RSDK.GetEntity(slot));
+        s3k_layout::detail::load_slot(flyLeader.state, leader + 0xf0);
+        std::memcpy(&flyLeader.field_1e8, leader + 0x1e8, 4);
+        std::memcpy(&flyLeader.field_30c, leader + 0x30c, 4);
+        return flyLeader;
+    }
+    template <class P> void carry(P &, FlyLeader &) {} // Stand-in: carrying (0x1db2d0) needs a second player.
+    template <class P>
+    std::int32_t tile_collision(P &p, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo, bool setPos)
+    {
+        return onEntity(p, [&] { return RSDK.ObjectTileCollision(e, layers, mode, plane, xo, yo, setPos) ? 1 : 0; });
+    }
+    template <class P> sp::Hitbox get_hitbox(P &p, std::uint8_t id)
+    {
+        sp::Hitbox box;
+        const Hitbox *engine = onEntity(p, [&] { return RSDK.GetHitbox(animator(), id); });
+        if (engine)
+            box = { engine->left, engine->top, engine->right, engine->bottom };
+        return box;
+    }
+    // Stand-in for the collision-checked move 0x2d61d0: ProcessObjectMovement with (vx, vy) as the velocity.
+    template <class P> void move_with_hitbox(P &p, const sp::Hitbox &outer, const sp::Hitbox &inner, std::int32_t vx, std::int32_t vy)
+    {
+        onEntity(p, [&] {
+            const Vector2 velocity = self->velocity;
+            const int32 onGround   = self->onGround;
+            Hitbox o{ outer.left, outer.top, outer.right, outer.bottom }, i{ inner.left, inner.top, inner.right, inner.bottom };
+            self->velocity.x = vx;
+            self->velocity.y = vy;
+            RSDK.ProcessObjectMovement(e, &o, &i);
+            self->velocity = velocity;
+            self->onGround = onGround;
+            return 0;
+        });
+    }
+    const sp::Hitbox *hitbox(sp::DropDashPlayer &p, std::uint8_t id)
+    {
+        static_assert(sizeof(sp::Hitbox) == sizeof(Hitbox), "the hitboxes must match the engine's");
+        static const sp::Hitbox kNone{};
+        const Hitbox *box = onEntity(p, [&] { return RSDK.GetHitbox(animator(), id); });
+        return box ? reinterpret_cast<const sp::Hitbox *>(box) : &kNone;
+    }
+    void set_animation(sp::AbilityAnimator &, std::uint16_t, std::uint16_t, bool, std::int32_t) {} // the scratch shield's
+    sp::DropDashDust scratchDropDust;
+    sp::DropDashDust &spawn_dust(sp::DropDashPlayer &, std::uint16_t, std::int32_t, std::int32_t) { return scratchDropDust = {}, scratchDropDust; }
+    void set_dust_animation(sp::DropDashDust &, std::uint16_t, std::uint16_t, bool, std::int32_t) {}
 
     // --- Dust (Stand-in: no Dust class yet, so its state goes nowhere) ---
     template <class P> sp::StateSlot &spawn_dust(P &, std::uint16_t, std::int32_t, std::int32_t) { return scratchSlot = {}, scratchSlot; }
@@ -373,6 +465,120 @@ void Glue::Dispatch(std::uint64_t callback)
             });
             break;
         }
+        case s3k_player_create::ABILITY_SONIC:
+        case s3k_player_create::ABILITY_TAILS:
+        case s3k_player_create::ABILITY_KNUCKLES:
+        case s3k_player_create::ABILITY_AMY: {
+            sp::AbilityScene scene;
+            scene.floor_mode       = floorMode;
+            scene.scene_0          = gameMode;
+            scene.flags_c2cb4      = kSceneOptions;
+            scene.shield_slot_base = kPlayerCount;
+            scene.sfx_drop_dash    = Player->sfxDropDash;
+            scene.sfx_hammer       = Player->sfxHammerJump;
+            scene.shield_class     = 0xffff; // no Shield class yet
+            scene.sfx_insta        = Player->sfxInstaShield;
+            scene.sfx_bubble       = Player->sfxBubbleBounce;
+            scene.sfx_fire         = Player->sfxFireDash;
+            scene.sfx_lightning    = Player->sfxLightningJump;
+            // The transform press: +0x64 of the player's controller state (index +0x2a0, stride 0x90).
+            std::int32_t controller = 0;
+            std::memcpy(&controller, e + 0x2a0, 4);
+            if (controller >= 0 && controller < PLAYER_COUNT + 1)
+                scene.transform_button = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo)[controller][25];
+            RunCore<sp::AbilityPlayer>(e, [&](sp::AbilityPlayer &p) {
+                switch (callback) {
+                    case s3k_player_create::ABILITY_SONIC: sp::action_dbljump_sonic(p, scene, *this); break;
+                    case s3k_player_create::ABILITY_TAILS: sp::action_dbljump_tails(p, scene, *this); break;
+                    case s3k_player_create::ABILITY_KNUCKLES: sp::action_dbljump_knux(p, scene, *this); break;
+                    default: sp::action_dbljump_amy(p, scene, *this); break;
+                }
+            });
+            break;
+        }
+        case sp::kStateDropDash: {
+            sp::DropDashScene scene;
+            scene.floor_mode        = floorMode;
+            scene.sfx_charge        = Player->sfxDropDash;
+            scene.sfx_release       = Player->sfxRelease;
+            scene.sfx_release_super = Player->sfxPeelRelease;
+            RunCore<sp::DropDashPlayer>(e, [&](sp::DropDashPlayer &p) { sp::state_drop_dash(p, scene, *this); });
+            break;
+        }
+        case sp::kStateBubbleBounce: {
+            sp::BubbleScene scene;
+            scene.floor_mode       = floorMode;
+            scene.shield_slot_base = kPlayerCount;
+            scene.sfx_bounce       = Player->sfxBubbleBounce;
+            RunCore<sp::BubblePlayer>(e, [&](sp::BubblePlayer &p) { sp::state_bubble_bounce(p, scene, *this); });
+            break;
+        }
+        case sp::kStateFly: {
+            sp::FlyScene scene;
+            scene.floor_mode = floorMode;
+            scene.scene_0    = gameMode;
+            scene.slot       = static_cast<std::uint16_t>(RSDK.GetEntitySlot(self) & 3);
+            for (int i = 0; i < 4; ++i) {
+                scene.bounds_top[i]    = kNoTopBound;
+                scene.bounds_bottom[i] = kNoBottomBound;
+            }
+            RunCore<sp::FlyPlayer>(e, [&](sp::FlyPlayer &p) { sp::state_fly(p, scene, *this); });
+            break;
+        }
+        case sp::kStateGlideLeft:
+        case sp::kStateGlideRight:
+        case sp::kStateGlideDrop:
+        case sp::kStateGlideSlide: {
+            sp::GlideScene scene;
+            scene.floor_mode     = floorMode;
+            scene.bounds_top     = kNoTopBound;
+            scene.bounds_bottom  = kNoBottomBound;
+            scene.sfx_charge     = Player->sfxCharge;
+            scene.sfx_grab       = Player->sfxGrab;
+            scene.sfx_land       = Player->sfxLand;
+            scene.sfx_slide      = Player->sfxSlide;
+            scene.sfx_super_grab = Player->sfxEarthquake;
+            RunCore<sp::GlidePlayer>(e, [&](sp::GlidePlayer &p) {
+                switch (callback) {
+                    case sp::kStateGlideLeft: sp::glide_state(p, scene, false, *this); break;
+                    case sp::kStateGlideRight: sp::glide_state(p, scene, true, *this); break;
+                    case sp::kStateGlideDrop: sp::state_glide_drop(p, scene, *this); break;
+                    default: sp::state_glide_slide(p, scene, *this); break;
+                }
+            });
+            break;
+        }
+        case sp::kStateClimb:
+        case sp::kStateLedgePullup: {
+            sp::ClimbScene scene;
+            scene.floor_mode    = floorMode;
+            scene.scene_4c34a8  = tileMode;
+            scene.bounds_top    = kNoTopBound;
+            scene.bounds_bottom = kNoBottomBound;
+            scene.sfx_jump      = Player->sfxJump;
+            RunCore<sp::ClimbPlayer>(e, [&](sp::ClimbPlayer &p) {
+                if (callback == sp::kStateClimb)
+                    sp::state_climb(p, scene, *this);
+                else
+                    sp::state_ledge_pullup(p, scene, *this);
+            });
+            break;
+        }
+        case sp::kStateHammerDrop:
+        case sp::kStateHammerRush: {
+            sp::HammerScene scene;
+            scene.floor_mode  = floorMode;
+            scene.flags_c2cb4 = kSceneOptions;
+            scene.sfx_charge  = Player->sfxDropDash;
+            scene.sfx_slam    = Player->sfxHammerDash;
+            RunCore<sp::HammerPlayer>(e, [&](sp::HammerPlayer &p) {
+                if (callback == sp::kStateHammerDrop)
+                    sp::state_hammer_drop(p, scene, *this);
+                else
+                    sp::state_hammer_rush(p, scene, *this);
+            });
+            break;
+        }
         case sp::kGravityTrue: RunCore<sp::AirPlayer>(e, [&](sp::AirPlayer &p) { sp::air_update(p, floorMode); }); break;
         case sp::kGravityFalse: // 0x1e31a0: clears the camera's +0xbc (no camera yet) and the player's +0x2c4.
             std::memset(e + kGravity2c4, 0, 4);
@@ -437,10 +643,13 @@ void Player_LateUpdate(void)
         std::uint64_t state = 0, gravity = 0;
         std::memcpy(&state, glue.e + 0xf0, 8);
         std::memcpy(&gravity, glue.e + 0x120, 8);
-        RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d",
+        int32 invincible = 0, ability = 0;
+        std::memcpy(&invincible, glue.e + 0x1c4, 4);
+        std::memcpy(&ability, glue.e + 0x2c4, 4);
+        RSDK.PrintLog(PRINT_NORMAL, "[S3K trace] t=%d pos=%d,%d vel=%d,%d gvel=%d ground=%d mode=%d angle=%d state=%llx gravity=%llx anim=%d invincible=%d ability=%d",
                       frames, self->position.x >> 16, self->position.y >> 16, self->velocity.x, self->velocity.y,
                       self->groundVel, self->onGround, self->collisionMode, self->angle, static_cast<unsigned long long>(state),
-                      static_cast<unsigned long long>(gravity), glue.animator()->animationID);
+                      static_cast<unsigned long long>(gravity), glue.animator()->animationID, invincible, ability);
     }
 
     // Stand-in for the Camera object: the screen follows player 1, inside the stage.
@@ -517,6 +726,19 @@ void Player_StageLoad(void)
     Player->sfxRelease     = RSDK.GetSfx("Global/Release.wav");
     Player->sfxHurt        = RSDK.GetSfx("Global/Hurt.wav");
     Player->sfxDrown       = RSDK.GetSfx("Stage/Drown.wav");
+    Player->sfxPeelRelease = RSDK.GetSfx("Global/PeelRelease.wav");
+    Player->sfxDropDash    = RSDK.GetSfx("Global/DropDash.wav");
+    Player->sfxGrab        = RSDK.GetSfx("Global/Grab.wav");
+    Player->sfxLand        = RSDK.GetSfx("Global/Land.wav");
+    Player->sfxSlide       = RSDK.GetSfx("Global/Slide.wav");
+    Player->sfxEarthquake  = RSDK.GetSfx("Global/Earthquake.wav");
+    Player->sfxHammerJump  = RSDK.GetSfx("Global/HammerJump.wav");
+    Player->sfxHammerDash  = RSDK.GetSfx("Global/HammerDash.wav");
+    // The Shield object's stage load 0x1f3550 loads these into its static (no Shield class yet).
+    Player->sfxInstaShield   = RSDK.GetSfx("Global/InstaShield.wav");
+    Player->sfxBubbleBounce  = RSDK.GetSfx("Global/BubbleBounce.wav");
+    Player->sfxFireDash      = RSDK.GetSfx("Global/FireDash.wav");
+    Player->sfxLightningJump = RSDK.GetSfx("Global/LightningJump.wav");
     Player->leaderSlot     = -1;
     // As the original does: the scene's player becomes player 1, in the first slot (its controller is slot + 1).
     EntityPlayer *spawn = nullptr;

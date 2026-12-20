@@ -208,7 +208,14 @@ set(SWM_S3K_CORES
     player_physics.hpp:s3k_player_physics::PhysicsPlayer
     player_roll_spindash.hpp:s3k_player::RollStatePlayer,s3k_player::RollMovePlayer,s3k_player::SpindashPlayer
     player_crouch_lookup.hpp:s3k_player::CrouchPlayer
-    player_late_update.hpp:s3k_player_late_update::LatePlayer)
+    player_late_update.hpp:s3k_player_late_update::LatePlayer
+    player_abilities.hpp:s3k_player::AbilityPlayer
+    player_drop_dash.hpp:s3k_player::DropDashPlayer
+    player_bubble_bounce.hpp:s3k_player::BubblePlayer
+    player_fly.hpp:s3k_player::FlyPlayer
+    player_glide.hpp:s3k_player::GlidePlayer
+    player_climb.hpp:s3k_player::ClimbPlayer
+    player_hammer.hpp:s3k_player::HammerPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)

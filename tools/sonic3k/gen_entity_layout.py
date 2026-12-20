@@ -50,7 +50,9 @@ def parse(path):
         names = [n.split('=')[0].strip() for n in names.split(',')]
         if any(not re.fullmatch(r'[\w\[\]]+', n) for n in names):
             continue
-        offs = [int(x, 16) for x in OFFSET.findall(comment.split('(')[0])]
+        # Only "// +0x.." itself: "// camera +0x60" is another entity's field, "// +0x130 non-null" a pointer test.
+        in_entity = comment.lstrip().startswith('+0x') and 'non-null' not in comment.split('(')[0]
+        offs = [int(x, 16) for x in OFFSET.findall(comment.split('(')[0])] if in_entity else []
         size = SIZES.get(ftype.replace('const ', ''))
         if offs and size and len(offs) < len(names):   # "a, b; // +0x10" or a "+0x10..+0x1b" range
             offs = [offs[0] + i * size for i in range(len(names))]
