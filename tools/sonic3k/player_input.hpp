@@ -61,6 +61,7 @@ struct InputContext {
     const std::int32_t (*buttons)[36] = nullptr;   // *0x142e70198, per controller id
     const std::int32_t (*sticks)[18] = nullptr;    // *0x142e701a0, per controller id
     std::int32_t game_mode = 0;          // scene +0
+    std::uint8_t floor_mode = 0;         // scene +0x4c34ac (player_sidekick.hpp)
     std::int32_t debug_setting = 0;      // *0x142e70188 +0x34 (1: debug mode allowed)
     std::int32_t flag_688_20 = 0;        // *0x143db5688 +0x20
     std::uint16_t player_class = 0;      // Player static +0
@@ -72,8 +73,9 @@ struct InputContext {
     std::uint8_t debug_draw_group = 0;   // Zone static +0x261
 };
 
-// 0x1df450
-inline bool can_act(const InputPlayer& p, const InputContext& c) {
+// 0x1df450 (any player type with class_id, field_2fc and state)
+template <class P>
+inline bool can_act(const P& p, const InputContext& c) {
     if (p.class_id!=c.player_class||p.field_2fc!=0) return false;
     for (std::uint64_t s : CANNOT_ACT)
         if (p.state==s) return false;
