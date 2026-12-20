@@ -28,6 +28,7 @@ constexpr std::uint64_t STATE_FLICKY_ATTACK = 0x317bf0;  // super flicky state: 
 struct Entity {
     ObjectEntity body;                  // +0x8.. (position, direction)
     std::uint16_t class_id = 0;         // +0x3e
+    std::uint8_t field_54 = 0;          // +0x54 (0xff once destroyed by Player_CheckBadnikBreak)
     std::uint64_t state_60 = 0;         // +0x60 (super flicky state)
     std::uint64_t state_68 = 0;         // +0x68 (Shield state)
     std::uint16_t hit_list[32] = {};    // +0x98 (hammer: slots already hit)
