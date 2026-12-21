@@ -866,9 +866,15 @@ void Glue::Dispatch(std::uint64_t callback)
             std::memset(e + kGravity2c4, 0, 4);
             break;
         }
-        case pd::kStateDeath: {
+        case pd::kStateDeath:
+        case pd::kStateDrown: {
             RefreshDeathContext();
-            RunCore<pd::DeathPlayer>(e, [&](pd::DeathPlayer &p) { pd::state_death(p, death, *this); });
+            RunCore<pd::DeathPlayer>(e, [&](pd::DeathPlayer &p) {
+                if (callback == pd::kStateDeath)
+                    pd::state_death(p, death, *this);
+                else
+                    pd::state_drown(p, death, *this);
+            });
             Player->offscreenTimer = death.field_1218;
             break;
         }

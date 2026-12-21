@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Differential test of player_death.hpp against the original death states, the death handling and the Zone fade.
 
-Runs Player State_Death 0x1e7ac0, State_DeathHold 0x1e7bf0, the death handling 0x1dc4f0, Zone_StartFadeOut
+Runs Player State_Death 0x1e7ac0, State_Drown 0x1e7f80, State_DeathHold 0x1e7bf0, the death handling 0x1dc4f0, Zone_StartFadeOut
 0x1fcde0, Zone State_Fade 0x1ff640 and Draw_Fade 0x1fcd50 (with the state-slot setter 0x1400ad920 and the bit
 index 0x1cf6c0) of your local SonicOrigins.exe in the Unicorn emulator. The engine API they use (GetEntity,
 GetEntitySlot, ResetEntity, ResetEntitySlot, CreateEntity, the active entity loop, SetSpriteAnimation, the stats
@@ -28,7 +28,7 @@ from unicorn.x86_const import (UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_
 
 ROOT = Path(__file__).resolve().parent
 BASE = 0x140000000
-ENTRIES = [0x1dc4f0, 0x1fcde0, 0x1ff640, 0x1fcd50, 0x1e7ac0, 0x1e7bf0]
+ENTRIES = [0x1dc4f0, 0x1fcde0, 0x1ff640, 0x1fcd50, 0x1e7ac0, 0x1e7bf0, 0x1e7f80]
 SCENE = 0x340000000
 API, STUBS, DONE, STACK = 0x310000000, 0x320000000, 0x360000000, 0x7ff00000
 PLAYER_CLASS, WATER_CLASS = 7, 23
@@ -194,7 +194,8 @@ extern "C" void run(int which, unsigned char** regions, int* fl, int vs_hook, in
     case 2: state_fade(zf, fs, e); break;
     case 3: draw_fade(zf, e); break;
     case 4: state_death(p, c, e); break;
-    default: state_death_hold(c); break;
+    case 5: state_death_hold(c); break;
+    default: state_drown(p, c, e); break;
     }
     %(ps)s
     %(cams)s
@@ -357,7 +358,7 @@ class DeathEmu:
         mu.mem_write(rsp, struct.pack('<Q', DONE))
         mu.reg_write(UC_X86_REG_RSP, rsp)
         entry = BASE + ENTRIES[which]
-        arg = {0: REGIONS['player'][0], 4: REGIONS['player'][0], 2: REGIONS['zent'][0], 3: REGIONS['zent'][0]}
+        arg = {0: REGIONS['player'][0], 4: REGIONS['player'][0], 6: REGIONS['player'][0], 2: REGIONS['zent'][0], 3: REGIONS['zent'][0]}
         if which == 1:
             mu.reg_write(UC_X86_REG_RCX, speed & 0xffffffff)
             mu.reg_write(UC_X86_REG_RDX, colour & 0xffffffff)
@@ -375,7 +376,7 @@ def put(buf, fmt, off, v):
 def scenario(r):
     """A random death: the player, the scene's values and the statics, mostly on the values the routines test."""
     regions = {n: bytearray(r.getrandbits(8) for _ in range(size)) for n, (_, size) in REGIONS.items()}
-    which = r.choice([0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 1, 2, 2, 3, 5])
+    which = r.choice([0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 6, 6, 6, 6, 1, 2, 2, 3, 5])
     p = regions['player']
     for off in (0x3e,):
         put(p, 'H', off, r.choice([PLAYER_CLASS] * 6 + [r.getrandbits(16)]))
@@ -398,7 +399,8 @@ def scenario(r):
     put(cam, 'i', 0x78, r.choice([0, 0, 1, 2, 3, r.randint(-40, 40)]))
     if r.random() < 0.4:   # the leader's fall on its limit
         cy, co = struct.unpack_from('<i', cam, 0xc)[0], struct.unpack_from('<i', cam, 0x88)[0]
-        put(p, 'i', 0xc, s32(cy - co + r.choice([0x1800000, -0x1800000]) + r.choice([-1, 0, 1])))
+        reach = 0x1000000 if which == 6 else 0x1800000
+        put(p, 'i', 0xc, s32(cy - co + r.choice([reach, -reach]) + r.choice([-1, 0, 1])))
     leader = regions['leader']
     put(leader, 'Q', 0xf0, BASE + r.choice(STATES))
     s0, sa, sc, s4 = regions['scene0'], regions['scenea2'], regions['scenec2'], regions['scene4c3']

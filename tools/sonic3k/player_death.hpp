@@ -4,6 +4,7 @@
 //   0x1e7ac0  Player State_Death: the body falls (no x speed, gravity added) in the death animation (0x17); the
 //             leader's fall is held 384 px below its camera (above it with reversed gravity) and its camera
 //             is stopped (+0x1d0 = 2); once falling faster than 16 px a frame the death is handled (0x1dc4f0)
+//   0x1e7f80  Player State_Drown: as State_Death in the drowning animation (0x18), held 256 px from the camera
 //   0x1e7bf0  Player State_DeathHold: only sets a global flag (0x143db5908 = 1)
 //   0x1dc4f0  the death handling: a life is lost and the act restarts, the game is over, or a sidekick
 //             comes back
@@ -55,7 +56,7 @@ using s3k_player::state_set;
 constexpr std::uint64_t kStateDeath = 0x1e7ac0, kStateDeathHold = 0x1e7bf0, kStateDrown = 0x1e7f80,
                         kStateRespawn = 0x1ea790, kStateRespawnInput = 0x1e2a80;
 constexpr std::uint64_t kZoneStateFade = 0x1ff640, kZoneDrawFade = 0x1fcd50;
-constexpr std::uint16_t kAniDeath = 0x17;
+constexpr std::uint16_t kAniDeath = 0x17, kAniDrown = 0x18;
 constexpr std::uint16_t kZoneSlot = 12, kGameOverSlot = 16;
 constexpr float kMusicFadeSpeed = 0.035f;
 
@@ -374,9 +375,10 @@ end:
     detail::reset_extras(p, c, vs_done, engine);
 }
 
-// 0x1e7ac0.
+namespace detail {
+// The common body of State_Death and State_Drown: the animation and the distance below the camera differ.
 template <class Engine>
-inline void state_death(DeathPlayer& p, DeathContext& c, Engine& engine) {
+inline void fall(DeathPlayer& p, DeathContext& c, Engine& engine, std::uint16_t animation, std::int32_t reach) {
     if (p.super_state==2) p.super_state = 3;
     if (p.blink_timer!=0) {
         p.blink_timer = 0;
@@ -384,14 +386,14 @@ inline void state_death(DeathPlayer& p, DeathContext& c, Engine& engine) {
     }
     p.vx = 0;
     p.vy = add32(p.vy, p.gravity);
-    engine.set_animation(p, p.ani_frames, kAniDeath, false, 0);
+    engine.set_animation(p, p.ani_frames, animation, false, 0);
     if (p.sidekick==0&&p.camera) {
         const std::int32_t top = sub32(p.camera->y, p.camera->offset_y);
         if (c.floor_mode==0) {
-            const std::int32_t lim = add32(top, 0x1800000);
+            const std::int32_t lim = add32(top, reach);
             if (p.y>lim) p.y = lim;
         } else if (c.floor_mode==2) {
-            const std::int32_t lim = add32(top, -0x1800000);
+            const std::int32_t lim = sub32(top, reach);
             if (p.y<lim) p.y = lim;
         }
         p.camera_lock = 2;
@@ -401,6 +403,20 @@ inline void state_death(DeathPlayer& p, DeathContext& c, Engine& engine) {
     } else if (c.floor_mode==2) {
         if (p.vy<-0x100000) handle_death(p, c, engine);
     }
+}
+}  // namespace detail
+
+// 0x1e7ac0.
+template <class Engine>
+inline void state_death(DeathPlayer& p, DeathContext& c, Engine& engine) {
+    detail::fall(p, c, engine, kAniDeath, 0x1800000);
+}
+
+// 0x1e7f80: as State_Death, in the drowning animation (0x18), held 256 px from the camera. The late update starts
+// it (+0x2fc 3) with no y speed and the gravity +0x240 0x1000, after the drowning sound.
+template <class Engine>
+inline void state_drown(DeathPlayer& p, DeathContext& c, Engine& engine) {
+    detail::fall(p, c, engine, kAniDrown, 0x1000000);
 }
 
 // 0x1e7bf0.

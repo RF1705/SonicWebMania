@@ -103,6 +103,25 @@ int main() {
         assert(has(e, "music") && has(e, "fade") && p.class_id==0);
         assert(!has(e, "bounds") && !has(e, "gameover16"));   // removed: no tail
     }
+    // Drowning: the same fall in the drowning animation, held 256 px below the camera's top.
+    {
+        DeathCamera cam;
+        cam.y = s3k_player_death::px(1000);
+        DeathPlayer p = leader(&cam);
+        p.gravity = 0x1000;
+        p.y = s3k_player_death::px(1500);
+        DeathContext c = game();
+        Eng e;
+        state_drown(p, c, e);
+        assert(p.vy==0x1000 && p.y==s3k_player_death::px(1256) && p.camera_lock==2);
+        assert(e.calls.size()==1 && e.calls[0]=="anim24");
+        int frames = 1;
+        while (p.lives==3) {
+            state_drown(p, c, e);
+            ++frames;
+        }
+        assert(frames==257 && p.lives==2 && has(e, "fade"));   // 0x1000 a frame: past 16 px after 257 frames
+    }
     // Reversed gravity: held 384 px above, dies rising faster than 16 px.
     {
         DeathCamera cam;
