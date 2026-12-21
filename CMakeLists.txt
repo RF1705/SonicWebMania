@@ -220,7 +220,8 @@ set(SWM_S3K_CORES
     bounds_marker.hpp:s3k_bounds::BoundsMarker,s3k_bounds::BoundsPlayer,s3k_bounds::BoundsCamera
     zone_bounds.hpp:s3k_zone_bounds::ZonePlayer
     player_death.hpp:s3k_player_death::DeathPlayer,s3k_player_death::ZoneFade
-    fx_ani_tiles.hpp:s3k_fx_ani_tiles::AniTiles)
+    fx_ani_tiles.hpp:s3k_fx_ani_tiles::AniTiles
+    water.hpp:s3k_water::WaterEntity,s3k_water::WaterPlayer,s3k_water::RunPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -243,6 +244,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Game.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
+    src/sonic3k/Water.cpp
     src/sonic3k/Zone.cpp
     "${SWM_S3K_GENERATED}"
 )

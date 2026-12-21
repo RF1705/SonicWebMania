@@ -2,6 +2,7 @@
 // The object classes of the Sonic 3 & Knuckles logic. Only the classes listed here exist; the engine
 // reports every other class of the game's configuration as unimplemented and creates none of them.
 #include "S3KLink.hpp"
+#include "water.hpp"
 
 namespace s3k {
 
@@ -39,7 +40,7 @@ struct ObjectPlayer {
     uint16 sfxCharge;
     uint16 sfxRelease;
     uint16 sfxHurt;  // Player static +0x125c
-    uint16 sfxDrown; // the Water static's +0xaa (no Water class yet)
+    uint16 sfxDrown; // Stage/Drown.wav, for when there is no Water static (its +0xaa)
     // The abilities' sounds, at their original static offsets: Player static +0x1256 PeelRelease (super
     // drop dash), +0x1258 DropDash, +0x1262 Grab, +0x1274 Land, +0x1276 Slide, +0x1288 Earthquake,
     // +0x128a HammerJump, +0x128c HammerDash; Shield static +0xe InstaShield, +0x10 BubbleBounce,
@@ -58,6 +59,8 @@ void Player_Register();
 /** A new game: the lives, score and next-life score the players start an act with (Player static +0x1230..+0x1238)
  * go back to 3 lives and no score. They outlive the reload of an act after a death. */
 void Player_NewGame();
+/** The bottom of a player's outer hitbox: its override (+0x198) or its animation's hitbox 0, else 0. */
+int16 Player_HitboxBottom(uint8 *player);
 
 // ---------------------------------------------------------------------------------------------------
 // Zone: the stage's collision layers (not the original object yet).
@@ -156,6 +159,30 @@ struct ObjectFXAniTiles {
 extern ObjectFXAniTiles *FXAniTiles;
 
 void FXAniTiles_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Water: the water level, the players under water and drowning, and the splashes (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kWaterEntitySize = 0x128;
+
+struct EntityWater {
+    RSDK_ENTITY
+    uint8 body[kWaterEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityWater, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectWater {
+    RSDK_OBJECT
+    s3k_water::WaterStatic body; // the reconstructed static (its own class ID and active flag included)
+    Animator wakeAnimator;       // the original's +0x4f0
+};
+extern ObjectWater *Water;
+
+void Water_Register();
+/** The water level (Water static +4), or null without the Water class. */
+std::int32_t *Water_Level();
+/** The level the water level's Create set (Water static +0xc). */
+std::int32_t Water_TargetLevel();
 
 // ---------------------------------------------------------------------------------------------------
 // TitleSeq: the title screen's sequence. Not the original yet: there is no title screen, so the title

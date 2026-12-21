@@ -418,6 +418,10 @@ struct Glue {
         context.floor_mode = floorMode;
         as<s3k_player_physics::PhysicsPlayer>(p, [&](s3k_player_physics::PhysicsPlayer &f) { s3k_player_physics::update_physics_state(f, context); });
     }
+    template <class P> std::int16_t hitbox_bottom(P &p)
+    {
+        return onEntity(p, [&] { return Player_HitboxBottom(e); });
+    }
     template <class P> void restore_shield(P &) {} // Stand-in: the Shield object.
     template <class P> void try_transform(P &) {}  // Stand-in: the super transformation 0x1de520 needs the emeralds.
     void flip_gravity() {}                         // Stand-in: debug mode's gravity flip 0x1db770.
@@ -602,7 +606,8 @@ struct Glue {
         death.screen_h        = ScreenInfo->size.y;
         death.vs_hook         = false;
         death.bounds_markers  = false;
-        death.water_level     = nullptr;
+        death.water_level     = Water_Level();
+        death.water_level_init = Water_TargetLevel();
     }
     bool has_stats() { return false; } // API +0x608: Origins' statistics, none here
     void stats(int, int, int, int) {}
@@ -656,8 +661,18 @@ struct Glue {
     template <class P> void competition_reset(P &) {} // 0x1de2c0, competition only
     void vs_lost(std::uint16_t) {}                    // 0x313310, with the global 0x143fba480 only
     template <class P> void bounds_apply_all(P &) {}  // 0x1bfb40: the context says no BoundsMarker static here
-    template <class F> void for_each_water(F) {}      // no Water class yet
-    void water_reset(int) {}
+    template <class F> void for_each_water(F f)
+    {
+        void *water = nullptr;
+        while (Water && RSDK.GetAllEntities(Water->classID, &water)) f(static_cast<uint8 *>(water)[0x80], static_cast<uint8 *>(water));
+    }
+    void water_reset(uint8 *) // Stand-in: the height trigger 0x1ba310 is not reconstructed.
+    {
+        static bool reported = false;
+        if (!reported)
+            RSDK.PrintLog(PRINT_NORMAL, "[Sonic 3 & Knuckles] Water height trigger 0x1ba310 is not reconstructed yet");
+        reported = true;
+    }
 
     // --- State slots ---
     void Dispatch(std::uint64_t callback);
@@ -715,6 +730,10 @@ void Glue::Dispatch(std::uint64_t callback)
             });
             break;
         }
+        case s3k_water::kPlayerRunOnWater: // 0x1b8d50, the Water object's
+            if (Water)
+                RunCore<s3k_water::RunPlayer>(e, [&](s3k_water::RunPlayer &p) { s3k_water::state_run_on_water(p, Water->body, *this); });
+            break;
         case sp::kStateGround:
             RunCore<sp::GroundStatePlayer>(e, [&](sp::GroundStatePlayer &p) { sp::state_ground(p, floorMode, Player->sfxRoll, *this); });
             break;
@@ -925,7 +944,7 @@ void Player_LateUpdate(void)
     context.zone_draw_group = 2;    // Zone static +0x261
     context.shield_base   = kPlayerCount;
     context.sfx_hurt      = Player->sfxHurt;
-    context.sfx_drown     = Player->sfxDrown;
+    context.sfx_drown     = Water ? Water->body.sfx_drown : Player->sfxDrown;
     context.shield_class  = 0xffff; // no Shield class yet
     context.debug_setting = 0;
     context.buttons       = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo);
@@ -1053,6 +1072,16 @@ void Player_Serialize(void) { RSDK.SetEditableVar(VAR_INT32, "characterID", stat
 
 void Player_NewGame() { death = NewGame(); }
 
+int16 Player_HitboxBottom(uint8 *player)
+{
+    // The override (+0x198, a pointer), else the body animation's hitbox 0, else the zero hitbox (0x144000218).
+    const Hitbox *box = nullptr;
+    std::memcpy(&box, player + 0x198, sizeof(box));
+    if (!box)
+        box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
+    return box ? box->bottom : 0;
+}
+
 void Player_Register()
 {
     RSDK.RegisterObject(reinterpret_cast<void **>(&Player), "Player", sizeof(EntityPlayer), sizeof(ObjectPlayer), Player_Update,
@@ -1067,6 +1096,7 @@ void RegisterObjects()
     Camera_Register();
     BoundsMarker_Register();
     FXAniTiles_Register();
+    Water_Register();
     Player_Register();
 }
 
