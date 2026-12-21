@@ -43,7 +43,13 @@ struct Eng {
     void play_sfx(std::uint16_t id) {calls.push_back("sfx "+std::to_string(id));}
     void reset(WaterShield&) {calls.push_back("reset shield");}
     void reset(WaterEntity& e) {calls.push_back("reset "+std::to_string(e.type)); e.type = 0xff;}
-    std::int32_t rand(std::int32_t, std::int32_t) {return 0;}
+    std::deque<std::int32_t> rands;   // the next Rand results (else 0)
+    std::int32_t rand(std::int32_t, std::int32_t) {
+        if (rands.empty()) return 0;
+        const std::int32_t v = rands.front();
+        rands.pop_front();
+        return v;
+    }
     std::uint32_t palette(std::uint8_t, std::uint8_t i) {return i;}
     void set_palette(std::uint8_t, std::uint8_t, std::uint32_t) {}
     void drown_jingle(int t) {calls.push_back("jingle "+std::to_string(t));}
@@ -52,7 +58,8 @@ struct Eng {
     std::int16_t hitbox_bottom(RunPlayer&) {return 20;}
     void air_control(RunPlayer&) {calls.push_back("air");}
     void jump_start(RunPlayer& p) {calls.push_back("jump"); p.jumping = 1;}
-    void process_animation(WaterEntity&) {}
+    int animated = 0;
+    void process_animation(WaterEntity&) {++animated;}
     std::int32_t pool_surface(std::uint64_t) {return 0;}
     std::int32_t frame_id(WaterEntity&) {return 0;}
     std::uint16_t frame_count(WaterEntity&) {return 1;}
@@ -87,7 +94,17 @@ struct Eng {
     void player2_field_2e8(std::int32_t) {}
     int touch_water(WaterEntity&, std::uint64_t, WaterEntity&) {return touching;}
     bool tile_collision(WaterEntity&, std::uint8_t, std::uint8_t, std::uint8_t, std::int32_t, std::int32_t) {return false;}
-    bool on_screen(WaterEntity&) {return true;}
+    int screen_answer = 1;
+    int on_screen(WaterEntity&) {return screen_answer;}
+    void set_water_animation(WaterEntity&, std::uint16_t, std::uint16_t anim, bool force, std::int32_t) {
+        calls.push_back("water anim " + std::to_string(anim) + (force ? " forced" : ""));
+    }
+    void draw_rect(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h, std::uint32_t color, std::int32_t alpha,
+                   std::int32_t ink, bool rel) {
+        calls.push_back("rect " + std::to_string(x>>16) + " " + std::to_string(y>>16) + " " + std::to_string(w>>16) + " " +
+                        std::to_string(h>>16) + " " + std::to_string(color) + " " + std::to_string(alpha) + " " +
+                        std::to_string(ink) + " " + std::to_string(rel));
+    }
     std::int16_t sprite_frame_id(WaterEntity&) {return sprite_id;}
     std::int32_t sin256(std::int32_t) {return 0;}
     void countdown_target(std::uint64_t, std::int32_t& x, std::int32_t& y) {x = cam_x; y = cam_y;}
@@ -417,6 +434,78 @@ int main() {
         w.run_x[1] = 0;
         static_update(w, c, e);
         assert(e.count("stop 9")==1&&w.skim_playing==0);
+    }
+    {
+        // StaticLoad: the bubble sizes, no sprites or sounds.
+        WaterStatic w;
+        w.level = 5;
+        static_load(w);
+        assert(w.level==0&&w.bubble_sizes[0]==2&&w.bubble_sizes[1]==4&&w.bubble_sizes[17]==2&&w.ani_frames==0xffff);
+        assert(w.wake_frames==0xffff&&w.sfx_splash==0xffff&&w.sfx_level_r==0xffff);
+    }
+    {
+        // A bubbler (type 4) below the level starts a round: Rand 0x83 is -125 as a byte, -5 bubbles left (remainder
+        // by 6) and row 0, so its size comes from just before the table (bubble_timer[3]: 4, animation 5 - 1); the
+        // rounds to a big one run out (numDuds again). The bubble pops, and with -5 left the round ends at once.
+        Eng e;
+        WaterStatic w = make_static();
+        static_load(w);
+        w.level = 100<<16;
+        w.bubble_timer[3] = 4;
+        WaterContext c;
+        WaterEntity b;
+        b.type = kBubbler4;
+        b.x = 50<<16;
+        b.y = 120<<16;
+        b.num_duds = 3;
+        e.rands = {0x83, 7, 3, 10, 2, 5};
+        state_bubbler(b, w, c, e);
+        assert(b.visible==1&&e.count("water 7")==1&&e.count("water anim 4 forced")==1&&e.animated==1);
+        const WaterEntity& n = e.made.back();
+        assert(n.x==(53<<16)&&n.y==(118<<16)&&n.popping==1&&n.pop_timer==0x10&&n.angle==20&&n.vy==-0x8800&&n.link_x==n.x);
+        assert(b.duds_left==3&&b.flags_96==0&&b.bubble_index==-6&&b.number==7+5+0x80&&b.size_offset==0);
+        // A round with a big bubble: the second Rand(0, 4) is 0.
+        b.number = 0;
+        b.flags_96 = 3;
+        b.bubble_index = 2;
+        b.size_offset = 4;
+        e.rands = {9, 0, 0, 0};
+        state_bubbler(b, w, c, e);
+        assert(e.count("water anim 3")==1&&e.made.back().field_44==1&&b.flags_96==7&&b.bubble_index==1&&b.number==9);
+        // Above the water and in no pool it is not seen: no bubble, but it animates.
+        b.y = 90<<16;
+        b.number = 0;
+        state_bubbler(b, w, c, e);
+        assert(b.visible==0&&b.number==0&&e.made.size()==2&&e.animated==3);
+        // In a pool it touches it is seen; off the screen it waits.
+        e.has_pool = true;
+        e.pool.type = kPool;
+        e.touching = 1;
+        e.screen_answer = 0;
+        state_bubbler(b, w, c, e);
+        assert(b.visible==1&&b.number==0);
+    }
+    {
+        // A pool: its waves animate with surfaceWaves; drawn along its top from its left, then its colour subtracted.
+        Eng e;
+        WaterEntity pool;
+        pool.type = kPool;
+        state_pool(pool, e);
+        assert(e.animated==0);
+        pool.surface_waves = 1;
+        state_pool(pool, e);
+        assert(e.animated==1);
+        pool.x = 200<<16;
+        pool.y = 300<<16;
+        pool.size_x = 64<<16;
+        pool.size_y = 40<<16;
+        pool.color_r = 0x10;
+        pool.color_g = 0x20;
+        pool.color_b = 0x30;
+        e.wave_width = 16;
+        draw_pool(pool, e);
+        assert(e.waves.size()==4&&e.waves[0]==(176<<16)&&e.waves[3]==(224<<16)&&e.drawn_y==(280<<16));
+        assert(e.count("rect 168 280 64 40 1056816 256 4 0")==1);
     }
     std::cout << "water: all checks pass\n";
 }

@@ -14,20 +14,22 @@
 // draws its surface waves across the screen and the wake of a player running on the water (Draw_Water 0x1b82e0);
 // the underwater palette's draw-group hooks (0x1bb320, 0x1b79e0) are here for the stage setups that register them
 // (S3K_HCZSetup, S3K_CNZSetup), none of which exists yet.
+// The bubblers let out rounds of bubbles below the level or in a pool (State_Bubbler 0x1b9c60); a pool animates its
+// waves (0x1ba550) and draws them and its colour, subtracted (0x1b81a0). StaticLoad (0x1b73d0: the bubble sizes, no
+// sprites or sounds) runs at the start of StageLoad.
 // StaticUpdate (0x1bb000) moves the base level to its target (HCZ's level sounds with it), animates the wake and
 // loops the skim sound while a player runs on the water. Nothing sets a target other than the level's own yet
 // (the height triggers are stand-ins), so in AIZ1 only the wake and its sound can show.
 //
 // Stand-ins:
-//  - the bubblers (0x1b9c60), the pools (0x1ba550, drawn by 0x1b81a0), the height triggers (0x1ba310) and the
-//    type 5 state (0x1b93d0) do nothing yet. Each logs once.
+//  - the height triggers (0x1ba310) and the type 5 state (0x1b93d0) do nothing yet. Each logs once.
 //  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
 //    flash state goes to a scratch slot.
 //  - the drowning jingle (0x1d50a0) and the music (0x1d6e70) belong to the Music object: none here.
 //  - the scene values: game mode 0, the S3K stage kind 4 (scene +0x4c3404), no competition (+0x4c34dc); the Zone
 //    static's draw groups are the values the original Zone's stage load (0x1fef16) sets: +0x25e 2, +0x260 4,
 //    +0x261 12, +0x262 14.
-// The editor callbacks (0x1b89c0, 0x1b73b0) and StaticLoad (0x1b73c0) are left out.
+// The editor callbacks (0x1b89c0, 0x1b73b0) are left out; StaticLoad (0x1b73c0) runs from StageLoad.
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
@@ -261,11 +263,23 @@ struct Glue {
     {
         return OnEntity(waters, water, [&](uint8 *e) { return RSDK.ObjectTileCollision(e, layers, mode, plane, xo, yo, false) != 0; });
     }
-    bool on_screen(sw::WaterEntity &water)
+    int on_screen(sw::WaterEntity &water)
     {
         return OnEntity(waters, water, [](uint8 *e) {
-            return RSDK.CheckOnScreen(e, &reinterpret_cast<Entity *>(e)->updateRange) != 0;
+            return static_cast<int>(RSDK.CheckOnScreen(e, &reinterpret_cast<Entity *>(e)->updateRange));
         });
+    }
+    void set_water_animation(sw::WaterEntity &water, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+    {
+        OnEntity(waters, water, [&](uint8 *e) {
+            RSDK.SetSpriteAnimation(frames, anim, animator(e), force, frame);
+            return 0;
+        });
+    }
+    void draw_rect(std::int32_t x, std::int32_t y, std::int32_t width, std::int32_t height, std::uint32_t color,
+                   std::int32_t alpha, std::int32_t ink, bool screenRelative)
+    {
+        RSDK.DrawRect(x, y, width, height, color, alpha, ink, screenRelative);
     }
     void draw_sprite(sw::WaterEntity &water, std::int32_t x, std::int32_t y)
     {
@@ -420,6 +434,8 @@ void Water_Update(void)
         case sw::kStateBubbleBreathed: sw::state_bubble_breathed(self, glue); break;
         case sw::kStateCountdown: sw::state_countdown(self, Water->body, glue); break;
         case sw::kStateCountdownEnd: sw::state_countdown_end(self, glue); break;
+        case sw::kStateBubbler: sw::state_bubbler(self, Water->body, c, glue); break;
+        case sw::kStatePool: sw::state_pool(self, glue); break;
         default: ReportStandIn(self.state.callback, "state"); break;
     }
 }
@@ -446,6 +462,11 @@ void Water_Draw(void)
         case sw::kDrawCountdown: {
             Glue glue(Water->body);
             sw::draw_countdown(glue.Self(e), Context(), glue);
+            break;
+        }
+        case sw::kDrawPool: {
+            Glue glue(Water->body);
+            sw::draw_pool(glue.Self(e), glue);
             break;
         }
         case sw::kDrawWater: {
@@ -484,7 +505,7 @@ void Water_Create(void *data)
 
 void Water_StageLoad(void)
 {
-    Water->body          = {};
+    sw::static_load(Water->body); // StaticLoad 0x1b73d0: the engine gives the class no other
     Water->body.class_id = Water->classID;
     Water->wakeAnimator  = {};
     Glue glue(Water->body);

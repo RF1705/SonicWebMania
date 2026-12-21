@@ -14,6 +14,7 @@ byte with the core, with every logged call.
     python3 diff_water.py /path/to/SonicOrigins.exe [iterations]
 """
 import ctypes
+import os
 import random
 import struct
 import subprocess
@@ -28,7 +29,7 @@ from unicorn.x86_const import (UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_
 ROOT = Path(__file__).resolve().parent
 BASE = 0x140000000
 ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50, 0x1b93e0, 0x1b9b40, 0x1ba020, 0x1ba240, 0x1b80d0,
-           0x1b82e0, 0x1bb320, 0x1b79e0, 0x1bb000]
+           0x1b82e0, 0x1bb320, 0x1b79e0, 0x1bb000, 0x1b9c60, 0x1ba550, 0x1b81a0, 0x1b73c0]
 SCENE = 0x340000000
 SCR, SCR_SIZE, FRAMES, NFRAMES = 0x370000000, 0x96030, 0x301034000, 16   # ScreenInfo (two screens), the waves' frames
 API, STUBS, DONE, STACK = 0x310000000, 0x320000000, 0x360000000, 0x7ff00000
@@ -36,12 +37,12 @@ WATER_CLASS, DUST_CLASS, PLAYER_CLASS = 23, 31, 7
 NPOOL, NNEW, ESIZE = 4, 40, 0x200
 SELF_SLOT, POOL_SLOT0 = 19, 20
 CALLEES = {0x1df450: 'can_act', 0x1e5670: 'physics', 0x1d50a0: 'jingle', 0x1d6e70: 'music', 0x1ba310: 'height',
-           0x1deb50: 'air', 0x1ddbb0: 'jump'}
+           0x1deb50: 'air', 0x1ddbb0: 'jump', 0xa4c040: 'memset'}
 API_STUBS = {0x18: 'active', 0x20: 'all', 0x38: 'entity', 0x40: 'slot', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder',
              0x130: 'sin', 0x180: 'rand', 0x278: 'set_pal', 0x280: 'get_pal', 0x388: 'anim', 0x3c8: 'process',
              0x378: 'load', 0x3b0: 'hitbox', 0x410: 'touch', 0x4c8: 'sfx_id', 0x4d0: 'sfx', 0x80: 'screen',
              0x158: 'sin256', 0x3b8: 'frameid', 0x430: 'tile', 0x2e8: 'draw', 0x288: 'active_pal',
-             0x4d8: 'stop_sfx', 0x4e8: 'channel'}
+             0x4d8: 'stop_sfx', 0x4e8: 'channel', 0x2b8: 'rect'}
 PLAYER_STATES = [0x1e89e0, 0x1ec560, 0x1b8d50, 0x1ea160, 0x1e63a0, 0x1e7ac0]
 BREATH_STATES = [0x1e89e0, 0x1ec820, 0x1eaa20, 0x1e69b0, 0x1e7c10, 0x15fa20, 0x197900, 0x197820, 0x1979e0, 0x197740,
                  0x1e63a0, 0x1ea160, 0x1e7ac0]
@@ -81,7 +82,9 @@ WATERF += [('type', 'B', 0x80), ('link', 'Q', 0x88), ('link_x', 'i', 0x90), ('nu
            ('surface_waves', 'i', 0x100), ('flags_96', 'B', 0x96), ('breathing', 'B', 0xa0), ('speed', 'i', 0xb4),
            ('popping', 'i', 0xd4), ('pop_timer', 'i', 0xd8), ('field_dc', 'i', 0xdc), ('players', 'H', 0xe0),
            ('extra_vx', 'i', 0xe4), ('extra_vy', 'i', 0xe8), ('alt_vx', 'i', 0xec), ('alt_vy', 'i', 0xf0),
-           ('frame_id', 'i', 0x110), ('animation', 'H', 0x114), ('frame_count', 'H', 0x11e)]
+           ('frame_id', 'i', 0x110), ('animation', 'H', 0x114), ('frame_count', 'H', 0x11e),
+           ('bubble_index', 'b', 0x94), ('duds_left', 'b', 0x95), ('size_offset', 'B', 0x97), ('num_duds', 'B', 0x98),
+           ('loop_index', 'B', 0x120), ('color_r', 'B', 0xbc), ('color_g', 'B', 0xbd), ('color_b', 'B', 0xbe)]
 PLAYERF = [('x', 'i', 8), ('y', 'i', 0xc), ('vx', 'i', 0x18), ('vy', 'i', 0x1c), ('interaction', 'i', 0x4c),
            ('direction', 'B', 0x56), ('draw_group', 'B', 0x57), ('shield', 'B', 0xe8)]
 PLAYERF += slot_fields('state', 0xf0) + slot_fields('next_air_state', 0x100)
@@ -99,6 +102,7 @@ WSF = [('class_id', 'H', 0), ('active', 'B', 2), ('level', 'i', 4), ('base_level
        ('level_moving', 'i', 0xc8), ('level_volume', 'i', 0xcc), ('skim_playing', 'i', 0x514)]
 WSF += [(f'breath_timer[{k}]', 'i', 0x14 + 4 * k) for k in range(4)] + [(f'bubble_timer[{k}]', 'i', 0x24 + 4 * k) for k in range(4)]
 WSF += [(f'field_34[{k}]', 'i', 0x34 + 4 * k) for k in range(4)]
+WSF += [(f'bubble_sizes[{k}]', 'i', 0x44 + 4 * k) for k in range(18)]
 WSF += [('ani_frames', 'H', 0x8c), ('big_bubble_frames', 'H', 0x8e), ('wake_frames', 'H', 0x90)]
 WSF += [(f'hitbox_bubble[{k}]', 'h', 0x92 + 2 * k) for k in range(4)] + [(f'hitbox_player[{k}]', 'h', 0x9a + 2 * k) for k in range(4)]
 WSF += [(n, 'H', 0xa2 + 2 * k) for k, n in enumerate(['sfx_splash', 'sfx_breathe', 'sfx_warning', 'sfx_drown_alert',
@@ -113,7 +117,7 @@ CTXF = [('game_mode', 'scene0', 'i', 0), ('stage_kind', 'scene4c3', 'i', 0x404),
         ('player_count', 'ps', 'i', 0x1170), ('shield_slot', 'ps', 'H', 0x1174), ('dust_class', 'ds', 'H', 0),
         ('zone_layers', 'zs', 'B', 0x240), ('field_4c3510', 'scene4c3', 'i', 0x510),
         ('scene_state', 'sinfo', 'B', 0x42)]
-CTYPES = {'i': 'std::int32_t', 'I': 'std::uint32_t', 'B': 'std::uint8_t', 'H': 'std::uint16_t', 'h': 'std::int16_t',
+CTYPES = {'b': 'std::int8_t', 'i': 'std::int32_t', 'I': 'std::uint32_t', 'B': 'std::uint8_t', 'H': 'std::uint16_t', 'h': 'std::int16_t',
           'Q': 'std::uint64_t'}
 
 
@@ -295,7 +299,16 @@ struct Eng {
     bool tile_collision(WaterEntity&, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo) {
         add(22, layers, mode, plane, xo, yo); return misc.next() != 0;
     }
-    bool on_screen(WaterEntity&) { add(23, %(self_slot)d); return misc.next() != 0; }
+    int on_screen(WaterEntity&) { add(23, %(self_slot)d); return misc.next(); }
+    void set_water_animation(WaterEntity& w, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame) {
+        for (std::size_t k = 0; k < made_water.size(); ++k)
+            if (&made_water[k] == &w) { add(9, 100 + made_water_at[k].id, frames, anim, force, frame); return; }
+        add(9, -1);
+    }
+    void draw_rect(std::int32_t x, std::int32_t y, std::int32_t w, std::int32_t h, std::uint32_t color, std::int32_t alpha,
+                   std::int32_t ink, bool screen_rel) {
+        add(29, x, y, w, h, color); add(30, alpha, ink, screen_rel);
+    }
     std::int16_t sprite_frame_id(WaterEntity&) { add(24); return (std::int16_t)misc.next(); }
     std::int32_t sin256(std::int32_t a) { return (std::int32_t)sin256_of(a); }
     void countdown_target(std::uint64_t link, std::int32_t& x, std::int32_t& y) {
@@ -382,6 +395,10 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     case 11: draw_hook_underwater(w, e); break;
     case 12: draw_hook_restore(e); break;
     case 13: static_update(w, c, e); break;
+    case 14: state_bubbler(self, w, c, e); break;
+    case 15: state_pool(self, e); break;
+    case 16: draw_pool(self, e); break;
+    case 17: std::memset(R[%(iws)d], 0, 0x518); static_load(w); break;
     default: {
         RunPlayer rp; load_run(rp, R[%(ip0)d]);
         state_run_on_water(rp, w, e);
@@ -402,7 +419,7 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
            npool=NPOOL, pools=REGIONS['pools'][0], pool0=POOL_SLOT0, es=ESIZE, nnew=NNEW, new=REGIONS['new'][0],
            shield=SHIELD, misc=MISC, wc=WATER_CLASS, ip0=IDX['p0'], iself=IDX['self'], ipools=IDX['pools'],
            inew=IDX['new'], ishield=IDX['shield'], imisc=IDX['misc'], itgt=IDX['tgt'], ihb=IDX['hb'],
-           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS, iscr0=IDX['scr0'], ifr=IDX['frames'])
+           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS, iscr0=IDX['scr0'], ifr=IDX['frames'], iws=IDX['ws'])
 
 
 class Log(ctypes.Structure):
@@ -528,6 +545,9 @@ class WaterEmu:
         elif kind == 'air':
             assert rcx == PLAYER_ADDR[0]
             self.log.append((20, 0, 0, 0, 0, 0))
+        elif kind == 'memset':
+            mu.mem_write(rcx, bytes([rdx & 0xff]) * (r8 & 0xffffffff))
+            ret = rcx
         elif kind == 'jump':
             assert rcx == PLAYER_ADDR[0]
             self.log.append((21, 0, 0, 0, 0, 0))
@@ -576,6 +596,8 @@ class WaterEmu:
             which = 0 if r8 == SELF + 0x108 else 1 if r8 == WS + 0x4f0 else 9
             if r8 - 0x138 in PLAYER_ADDR:
                 which = 10 + PLAYER_ADDR.index(r8 - 0x138)
+            if r8 - 0x108 in NEW_ADDR:
+                which = 200 + NEW_ADDR.index(r8 - 0x108)
             rsp = mu.reg_read(UC_X86_REG_RSP)
             frame = s32(struct.unpack('<I', bytes(mu.mem_read(rsp + 0x28, 4)))[0])
             self.log.append((9, which, rcx & 0xffff, rdx & 0xffff, r9 & 0xff, frame))
@@ -628,6 +650,12 @@ class WaterEmu:
             x, y = struct.unpack('<ii', bytes(mu.mem_read(rdx, 8)))
             d, fx, ink = bytes(mu.mem_read(SELF + 0x56, 7))[0::5][:2] + bytes(mu.mem_read(SELF + 0x5c, 1))
             self.log.append((25, x, y, d, fx, (0x100 if rcx == WS + 0x4f0 else 0) + ink))
+        elif kind == 'rect':
+            rsp = mu.reg_read(UC_X86_REG_RSP)
+            color, alpha, ink, rel = (struct.unpack('<I', bytes(mu.mem_read(rsp + off, 4)))[0] for off in (0x28, 0x30, 0x38, 0x40))
+            alpha, ink, rel = s32(alpha), s32(ink), s32(rel)
+            self.log.append((29, s32(rcx), s32(rdx), s32(r8), s32(r9), color))
+            self.log.append((30, alpha, ink, rel, 0, 0))
         elif kind == 'active_pal':
             self.log.append((26, rcx & 0xff, s32(rdx), s32(r8), 0, 0))
         mu.reg_write(UC_X86_REG_RAX, ret & 0xffffffffffffffff)
@@ -641,7 +669,7 @@ class WaterEmu:
         rsp = STACK - 0x100
         mu.mem_write(rsp, struct.pack('<Q', DONE))
         mu.reg_write(UC_X86_REG_RSP, rsp)
-        mu.reg_write(UC_X86_REG_RCX, SELF)
+        mu.reg_write(UC_X86_REG_RCX, WS if ENTRIES[which] == 0x1b73c0 else SELF)
         mu.reg_write(UC_X86_REG_RDX, data)
         entry = BASE + ENTRIES[which]
         mu.reg_write(UC_X86_REG_RIP, entry)
@@ -657,11 +685,16 @@ AIR_STEPS = [0, 359, 360, 659, 660, 959, 960, 1079, 1080, 1139, 1140, 1199, 1200
              1380, 1439, 1440, 1499, 1500, 1559, 1560, 1619, 1620, 1679, 1680, 1739, 1740, 1799, 1800, 1801, 2000]
 
 
+ENTRY_MIX = [0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 11, 11, 12,
+             13, 13, 13, 14, 14, 14, 14, 15, 16, 16, 17]
+if os.environ.get('WATER_ENTRIES'):   # e.g. WATER_ENTRIES=0,1 runs only those entry points
+    ENTRY_MIX = [int(x) for x in os.environ['WATER_ENTRIES'].split(',')]
+
+
 def scenario(r):
     """A random water: the entity, the players and pools, the statics and the scene's values."""
     regions = {n: bytearray(r.getrandbits(8) for _ in range(size)) for n, (_, size) in REGIONS.items()}
-    which = r.choice([0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 11, 11, 12,
-                      13, 13, 13])
+    which = r.choice(ENTRY_MIX)
     s = regions['self']
     put(s, 'B', 0x80, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, r.getrandbits(8)]))
     put(s, 'B', 0xc4, r.choice([0, 1, 2, 3, r.getrandbits(8)]))
@@ -751,8 +784,13 @@ def scenario(r):
     put(ps, 'H', 0, PLAYER_CLASS)
     if 5 <= which <= 9:
         bubbles(r, which, regions, level)
-    if 10 <= which <= 12:
+    if 10 <= which <= 12 or which == 16:
         draw(r, regions)
+    if which == 14:
+        bubbler(r, regions, level, seq, n)
+    if which == 16:
+        s = regions['self']
+        put(s, 'i', 0xa4, r.choice([0x400000, 0x800000, 0x100000, 0x10000, -0x400000, 0, r.randint(-0x2000000, 0x2000000)]))
     if which == 13:
         static_update(r, regions)
     return which, regions, seq, folders, data
@@ -867,6 +905,27 @@ def static_update(r, regions):
     for k in range(4):
         put(ws, 'i', 0x4d8 + 4 * k, r.choice([0, 0, 0, 0, 1, -1, 0x1000000, s32(r.getrandbits(32))]))
     put(regions['sinfo'], 'B', 0x42, r.choice([1, 1, 3, 2, 0]))
+
+
+def bubbler(r, regions, level, seq, n):
+    """A bubbler below or above the level, in or out of a pool, in or between its rounds."""
+    s = regions['self']
+    put(s, 'i', 0xc, s32(level + r.choice([-1, 0, 1, 0x100000, -0x100000])))
+    put(s, 'i', 0x9c, r.choice([0, 0, 1, 2, -1, 5, s32(r.getrandbits(32))]))
+    if r.random() < 0.6:   # seen, on the screen and due: a bubble now, the round's Rand any 16 bits
+        put(s, 'i', 0xc, s32(level + 0x100000))
+        put(s, 'i', 0x9c, 0)
+        seq[3 * n] = 1
+        seq[0] = r.randint(0, 0xffff)
+    put(s, 'B', 0x80, r.choice([2, 4]))
+    flags = r.choice([0, 0, 0, 1, 3, 5, 7, 2, r.getrandbits(8)])
+    put(s, 'B', 0x96, flags)
+    put(s, 'b', 0x94, r.choice([-5, 0, 0, 1, 5, r.randint(-5, 5)]))
+    put(s, 'B', 0x97, r.choice([0, 4, 8, 12]))
+    put(s, 'b', 0x95, r.choice([0, 0, 1, -1, 127, -128, r.randint(-128, 127)]))
+    put(s, 'B', 0x98, r.getrandbits(8))
+    for k in range(NPOOL):
+        put(regions['pools'], 'B', ESIZE * k + 0x80, r.choice([1, 1, 0, 2]))
 
 
 def compare(dll, emu, inputs):

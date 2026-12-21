@@ -23,6 +23,10 @@
 //   0x1b82e0  Draw_Water: the surface waves across the screen and the wakes of players running on the water;
 //             0x1bb320 and 0x1b79e0 the underwater palette's draw-group hooks (registered by S3K_HCZSetup and
 //             S3K_CNZSetup)
+//   0x1b73d0  StaticLoad (via 0x1b73c0): the static cleared, the bubble size table, no sprites or sounds (0xffff)
+//   0x1b9c60  State_Bubbler (types 2 and 4): seen below the level or in a pool, on the screen, it lets out rounds
+//             of bubbles, now and then a big one; 0x1ba550 State_Pool animates a pool's waves, 0x1b81a0 draws them
+//             and its colour
 //   0x1bb000  StaticUpdate: the base level moves to its target (with HCZ's two level sounds), the wake animates
 //             and its skim sound loops while a player runs on the water
 //
@@ -99,11 +103,16 @@ struct WaterEntity {
     std::uint8_t type = 0;                      // +0x80
     std::uint64_t link = 0;                     // +0x88: a player or a pool (an entity's address; 1 for none)
     std::int32_t link_x = 0;                    // +0x90: the x a bubble or number started at
-    std::uint8_t flags_96 = 0;                  // +0x96: bit 0, a sidekick breathed this bubble
+    std::int8_t bubble_index = 0;               // +0x94: a bubbler's bubbles left in its round (and their size)
+    std::int8_t duds_left = 0;                  // +0x95: a bubbler's rounds to its next big bubble
+    std::uint8_t flags_96 = 0;                  // +0x96: bit 0, a sidekick breathed this bubble; a bubbler's round
+    std::uint8_t size_offset = 0;               // +0x97: a bubbler's round's row in the size table
+    std::uint8_t num_duds = 0;                  // +0x98: numDuds, a bubbler's rounds without a big bubble
     std::int32_t number = 0;                    // +0x9c: a countdown number's digit
     std::uint8_t breathing = 0;                 // +0xa0: the player breathing the bubble is in its breathing pose
     std::int32_t size_x = 0, size_y = 0;        // +0xa4, +0xa8
     std::int32_t button_tag = 0;                // +0xb8
+    std::uint8_t color_r = 0, color_g = 0, color_b = 0;   // +0xbc, +0xbd, +0xbe: a pool's colour
     std::uint8_t priority = 0;                  // +0xc4
     std::int32_t speed = 0;                     // +0xb4: a bubble's x acceleration (-1: it stays)
     std::int16_t hitbox_l = 0, hitbox_t = 0, hitbox_r = 0, hitbox_b = 0;   // +0xcc, +0xce, +0xd0, +0xd2
@@ -117,6 +126,7 @@ struct WaterEntity {
     std::int32_t frame_id = 0;                  // +0x110: the animator's (+0x108) frame
     std::uint16_t animation = 0;                // +0x114: its animation
     std::uint16_t frame_count = 0;              // +0x11e: its animation's frame count
+    std::uint8_t loop_index = 0;                // +0x120: its animation's loop frame
 };
 
 /** The player fields the water uses. */
@@ -190,6 +200,7 @@ struct WaterStatic {
     std::int32_t breath_timer[4] = {};          // +0x14: frames to the next round of breath bubbles
     std::int32_t bubble_timer[4] = {};          // +0x24: frames to the next breath bubble
     std::int32_t field_34[4] = {};              // +0x34
+    std::int32_t bubble_sizes[18] = {};         // +0x44: the bubblers' bubble sizes (StaticLoad)
     std::uint16_t ani_frames = 0;               // +0x8c
     std::uint16_t big_bubble_frames = 0;        // +0x8e
     std::uint16_t wake_frames = 0;              // +0x90
@@ -1046,6 +1057,134 @@ inline void draw_hook_restore(Engine& engine) {
     engine.set_active_palette(0, 0, screen.height);
 }
 
+
+// 0x1b73d0, StaticLoad (0x1b73c0 passes the static): all of it cleared (0x518 bytes); the bubblers' size table
+// (+0x44, 18 sizes of 2 or 4), the sprites (+0x8c, +0x8e, +0x90) and the sounds (+0xa2..+0xb4) all 0xffff. (Each of
+// the saved palette's colours also runs a constructor that does nothing.)
+constexpr std::int32_t kBubbleSizes[18] = {2, 4, 2, 2, 2, 2, 4, 2, 4, 2, 2, 4, 2, 4, 2, 2, 4, 2};
+
+inline void static_load(WaterStatic& w) {
+    w = WaterStatic{};
+    for (int i = 0; i<18; ++i)
+        w.bubble_sizes[i] = kBubbleSizes[i];
+    w.ani_frames = w.big_bubble_frames = w.wake_frames = 0xffff;
+    w.sfx_splash = w.sfx_breathe = w.sfx_warning = w.sfx_drown_alert = w.sfx_drown = 0xffff;
+    w.sfx_skim = w.sfx_dna_grab = w.sfx_dna_burst = w.sfx_level_l = w.sfx_level_r = 0xffff;
+}
+
+namespace detail {
+// The size a bubbler reads at +0x44 + 4 × index: the table, or for an index below 0 (the low byte of a Rand, signed,
+// remainder by 6, -5 at the least) the four-byte fields just before it (+0x30: bubble_timer[3], +0x34: field_34).
+inline std::int32_t bubble_size(const WaterStatic& w, int index) {
+    if (index>=0&&index<18) return w.bubble_sizes[index];
+    if (index>=-4&&index<0) return w.field_34[4+index];
+    if (index==-5) return w.bubble_timer[3];
+    return 0;   // beyond what a bubbler can reach
+}
+}  // namespace detail
+
+// 0x1b9c60, State_Bubbler (types 2 and 4). It is seen (visible) below the water level or in a pool (type 1) it
+// touches (the static's player hitbox +0x9a against the pool's). Seen and on the screen (CheckOnScreen == 1), its
+// timer (+0x9c) counts down, and past 0 it lets a bubble out. A new round (+0x96 0) takes Rand(0, 0x10000): its
+// bits 2..3 the row (+0x97), its low byte, signed, remainder by 6 the bubbles left (+0x94); a round in which the
+// rounds to a big bubble (+0x95) run out (signed byte below 0, then numDuds +0x98 again) may have one (+0x96 bit 1).
+// Each bubble: the timer Rand(0, 0x20); a breath bubble (type 7) 2 px above, its size from the table (+0x44 + 4 ×
+// (+0x94 + +0x97)): in competition (scene +0x4c34dc) its animator's loop frame (+0x120) is the size's low byte and
+// the frame count that + 1, else animation 5 less (size - 2) / 2 (its low byte); a type 4 bubbler's pops (+0xd4 1,
+// +0xd8 16); x Rand(-8, 9) px, angle 2 × Rand(0, 0x100), y speed -0x8800, its start x, no player. In a big bubble's
+// round, with Rand(0, 4) 0 or the last bubble, and not yet in this round (+0x96 bit 2), it is the big bubble
+// (animation 3, +0x44 1). After the last bubble the round ends (+0x96 0) and the timer gets 0x80 + Rand(0, 0x80)
+// more. Its animator always animates.
+template <class Engine>
+inline void state_bubbler(WaterEntity& self, const WaterStatic& w, const WaterContext& c, Engine& engine) {
+    self.visible = self.y>w.level ? 1 : 0;
+    engine.for_each_active_water([&](WaterEntity& e, std::uint64_t handle) {
+        if (e.type==kPool&&engine.touch_water(e, handle, self)==1) self.visible = 1;
+    });
+    if (self.visible==1&&engine.on_screen(self)==1) {
+        self.number = sub32(self.number, 1);
+        if (self.number<0) {
+            if (self.flags_96==0) {
+                self.flags_96 = 1;
+                const std::int32_t r = engine.rand(0, 0x10000);
+                self.size_offset = static_cast<std::uint8_t>(r&0xc);
+                self.duds_left = static_cast<std::int8_t>(self.duds_left-1);
+                self.bubble_index = static_cast<std::int8_t>(static_cast<std::int8_t>(r)%6);
+                if (self.duds_left<0) {
+                    self.flags_96 = static_cast<std::uint8_t>(self.flags_96|2);
+                    self.duds_left = static_cast<std::int8_t>(self.num_duds);
+                }
+            }
+            self.number = engine.rand(0, 0x20);
+            WaterEntity& e = engine.create_water(kBubble, self.x, sub32(self.y, 0x20000));
+            const std::int32_t size = detail::bubble_size(w, self.bubble_index+self.size_offset);
+            if (c.field_4c34dc!=0) {
+                const std::uint8_t loop = static_cast<std::uint8_t>(size);
+                e.loop_index = loop;
+                e.frame_count = static_cast<std::uint16_t>(loop+1);
+            } else {
+                const std::uint8_t step = static_cast<std::uint8_t>(sub32(size, 2)/2);
+                engine.set_water_animation(e, w.ani_frames, static_cast<std::uint16_t>(5u-step), true, 0);
+            }
+            if (self.type==kBubbler4) {
+                e.popping = 1;
+                e.pop_timer = 0x10;
+            }
+            e.x = add32(e.x, static_cast<std::int32_t>(static_cast<std::uint32_t>(engine.rand(-8, 9))<<16));
+            const std::int32_t angle = engine.rand(0, 0x100);
+            e.angle = add32(angle, angle);
+            e.vy = -0x8800;
+            e.link_x = e.x;
+            e.link = 0;
+            if (self.flags_96&2) {
+                if (engine.rand(0, 4)==0||self.bubble_index==0) {
+                    if (!(self.flags_96&4)) {
+                        engine.set_water_animation(e, w.ani_frames, 3, false, 0);
+                        e.field_44 = 1;
+                        self.flags_96 = static_cast<std::uint8_t>(self.flags_96|4);
+                    }
+                }
+            }
+            self.bubble_index = static_cast<std::int8_t>(self.bubble_index-1);
+            if (self.bubble_index<0) {
+                const std::int32_t more = engine.rand(0, 0x80);
+                self.flags_96 = 0;
+                self.number = add32(self.number, add32(more, 0x80));
+            }
+        }
+    }
+    engine.process_animation(self);
+}
+
+// 0x1ba550, State_Pool: with surfaceWaves its waves animate.
+template <class Engine>
+inline void state_pool(WaterEntity& self, Engine& engine) {
+    if (self.surface_waves!=0) engine.process_animation(self);
+}
+
+// 0x1b81a0, the pool's draw. With surfaceWaves its frame along its top: from its left (x less half its width,
+// size +0xa4) plus half the frame's width w, (whole pixels of the width, as int16) / w of them, w px apart (the
+// width read again for each). Then its colour (+0xbc r, +0xbd g, +0xbe b) as a rectangle over it, subtracted (ink
+// 4, alpha 0x100, in the world).
+template <class Engine>
+inline void draw_pool(WaterEntity& self, Engine& engine) {
+    if (self.surface_waves!=0) {
+        std::int32_t width = engine.frame_width(self);
+        std::int32_t x = add32(sub32(static_cast<std::int32_t>(static_cast<std::uint32_t>(width)<<15), self.size_x>>1), self.x);
+        const std::int32_t y = sub32(self.y, self.size_y>>1);
+        std::int32_t count = static_cast<std::int16_t>(static_cast<std::uint32_t>(self.size_x)>>16)/width;
+        while (count>0) {
+            engine.draw_sprite(self, x, y);
+            --count;
+            width = engine.frame_width(self);
+            x = add32(x, static_cast<std::int32_t>(static_cast<std::uint32_t>(width)<<16));
+        }
+    }
+    const std::uint32_t color = (static_cast<std::uint32_t>(self.color_r)<<16)+(static_cast<std::uint32_t>(self.color_g)<<8)+
+                                self.color_b;
+    engine.draw_rect(sub32(self.x, self.size_x>>1), sub32(self.y, self.size_y>>1), self.size_x, self.size_y, color,
+                     0x100, 4, false);
+}
 
 // 0x1b9050, StageLoad.
 template <class Engine>
