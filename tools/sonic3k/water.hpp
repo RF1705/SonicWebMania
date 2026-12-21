@@ -20,6 +20,9 @@
 //   0x1b8d50  the player's state running on the water (State_Water starts it)
 //   0x1b93e0  the bubbles' state (with their move 0x1b77d0 and the big bubble's pop 0x1b75c0), 0x1b9b40 a breathed
 //             bubble, 0x1ba020 and 0x1ba240 a countdown number's states, 0x1b80d0 its draw
+//   0x1b82e0  Draw_Water: the surface waves across the screen and the wakes of players running on the water;
+//             0x1bb320 and 0x1b79e0 the underwater palette's draw-group hooks (registered by S3K_HCZSetup and
+//             S3K_CNZSetup)
 //
 // The engine API used: GetEntity +0x38, GetEntitySlot +0x40, the active and all entity loops +0x18/+0x20,
 // ResetEntity +0x60, CreateEntity +0x70, CheckSceneFolder +0xc8, Sin +0x130, Rand +0x180, the palette
@@ -904,6 +907,70 @@ inline void draw_countdown(WaterEntity& self, const WaterContext& c, Engine& eng
         engine.draw_sprite(self, x, y);
     }
 }
+
+/** The screen Draw_Water and the palette hooks draw on (ScreenInfo of SceneInfo's current screen). */
+struct WaterScreen {
+    std::int32_t x = 0, y = 0;                  // position (+0x96000, +0x96004)
+    std::int32_t width = 0, height = 0;         // size (+0x96008, +0x9600c)
+};
+
+// 0x1b82e0, Draw_Water, the water level's draw. With surfaceWaves (+0x100) the waves' frame is drawn along the
+// level across the screen: from the frame's width w, the first at x = (2 × (screen x less its remainder by w) + w)
+// / 2 in 16.16 (the multiply wrapping), screen width / w + 2 of them, w px apart (the width read again from the
+// animator for each step). Then the wake of every player running on the water (static +0x4d8 > 0) at its x on the
+// level, flipped by the player's direction (+0x4e8): draw FX 1, ink 0 while it draws, the static's animator
+// (+0x4f0). Afterwards draw FX 1 is cleared and the ink is 2.
+template <class Engine>
+inline void draw_water(WaterEntity& self, const WaterStatic& w, Engine& engine) {
+    const std::int32_t y = w.level;
+    if (self.surface_waves!=0) {
+        const WaterScreen screen = engine.screen();
+        std::int32_t width = engine.frame_width(self);
+        const std::int32_t start = screen.x-screen.x%width;
+        std::int32_t x = static_cast<std::int32_t>((static_cast<std::uint32_t>(width)+static_cast<std::uint32_t>(start)*2u)<<15);
+        std::int32_t count = screen.width/width+2;
+        while (count>0) {
+            engine.draw_sprite(self, x, y);
+            --count;
+            width = engine.frame_width(self);
+            x = add32(x, static_cast<std::int32_t>(static_cast<std::uint32_t>(width)<<16));
+        }
+    }
+    self.draw_fx = static_cast<std::uint8_t>(self.draw_fx|1);
+    self.ink = 0;
+    for (int i = 0; i<4; ++i) {
+        if (w.run_x[i]>0) {
+            self.direction = w.run_direction[i];
+            engine.draw_wake(self, w.run_x[i], y);
+        }
+    }
+    self.draw_fx = static_cast<std::uint8_t>(self.draw_fx&0xfe);
+    self.ink = 2;
+}
+
+// 0x1bb320, the draw-group hook that S3K_HCZSetup and S3K_CNZSetup register for draw group 0: the palette bank
+// (static +0xd0) is active from the line where the level (its whole pixels, +6) is on the screen down to the
+// screen's height (the line clamped to 0..height); the screen's water draw position (+0x9602c) is that line.
+template <class Engine>
+inline void draw_hook_underwater(const WaterStatic& w, Engine& engine) {
+    const WaterScreen screen = engine.screen();
+    std::int32_t line = static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::int16_t>(w.level>>16))-
+                                                  static_cast<std::uint32_t>(screen.y));
+    if (line<0)
+        line = 0;
+    else if (line>screen.height)
+        line = screen.height;
+    engine.set_active_palette(w.palette_bank, line, screen.height);
+    engine.set_water_draw_pos(line);
+}
+
+// 0x1b79e0, the hook those setups register for the Zone's draw group +0x262: palette bank 0 on the whole screen.
+template <class Engine>
+inline void draw_hook_restore(Engine& engine) {
+    const WaterScreen screen = engine.screen();
+    engine.set_active_palette(0, 0, screen.height);
+}
+
 
 // 0x1b9050, StageLoad.
 template <class Engine>

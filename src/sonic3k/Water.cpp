@@ -10,12 +10,14 @@
 // need not be the original's, and the wake animator (the original's +0x4f0) follows it.
 //
 // The breath bubbles rise from a player under water and are breathed from (0x1b93e0, 0x1b9b40); the countdown
-// numbers rise and then pulse in place on the screen (0x1ba020, 0x1ba240, drawn by 0x1b80d0).
+// numbers rise and then pulse in place on the screen (0x1ba020, 0x1ba240, drawn by 0x1b80d0). The water level
+// draws its surface waves across the screen and the wake of a player running on the water (Draw_Water 0x1b82e0);
+// the underwater palette's draw-group hooks (0x1bb320, 0x1b79e0) are here for the stage setups that register them
+// (S3K_HCZSetup, S3K_CNZSetup), none of which exists yet.
 //
 // Stand-ins:
-//  - the bubblers (0x1b9c60), the pools (0x1ba550), the height triggers (0x1ba310) and the type 5 state (0x1b93d0)
-//    do nothing yet, and the water level's draw (0x1b82e0, its surface waves and the wake) draws nothing. Each logs
-//    once.
+//  - the bubblers (0x1b9c60), the pools (0x1ba550, drawn by 0x1b81a0), the height triggers (0x1ba310) and the
+//    type 5 state (0x1b93d0) do nothing yet. Each logs once.
 //  - StaticUpdate (0x1bb000: the level moving to its target, HCZ's water-level sounds, the wake) is not
 //    reconstructed: the level stays where the water level's Create puts it.
 //  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
@@ -271,6 +273,34 @@ struct Glue {
             return 0;
         });
     }
+    // Draw_Water and the palette hooks: SceneInfo's current screen, the waves' frame width, the wake.
+    sw::WaterScreen screen()
+    {
+        const RSDKScreenInfo &info = ScreenInfo[SceneInfo->currentScreenID];
+        sw::WaterScreen v;
+        v.x      = info.position.x;
+        v.y      = info.position.y;
+        v.width  = info.size.x;
+        v.height = info.size.y;
+        return v;
+    }
+    std::int32_t frame_width(sw::WaterEntity &water)
+    {
+        // The frame of the animator's (+0x108) current animation (+0x114) at its frame (+0x110), in the Water sprites.
+        const SpriteFrame *frame = RSDK.GetFrame(Water->body.ani_frames, water.animation, water.frame_id);
+        return frame ? frame->width : 1; // no frame (no sprites loaded): one px, never a division by 0
+    }
+    void draw_wake(sw::WaterEntity &water, std::int32_t x, std::int32_t y)
+    {
+        OnEntity(waters, water, [&](uint8 *) {
+            Vector2 position{ x, y };
+            RSDK.DrawSprite(&Water->wakeAnimator, &position, false);
+            return 0;
+        });
+    }
+    void set_active_palette(std::uint8_t bank, std::int32_t start, std::int32_t end) { RSDK.SetActivePalette(bank, start, end); }
+    void set_water_draw_pos(std::int32_t line) { ScreenInfo[SceneInfo->currentScreenID].waterDrawPos = line; }
+
     int touch_pool(sw::WaterEntity &pool, std::uint64_t, sw::WaterPlayer &p) // CheckObjectCollisionTouchBox
     {
         uint8 *poolEntity = Where(waters, pool);
@@ -405,8 +435,29 @@ void Water_Draw(void)
             sw::draw_countdown(glue.Self(e), Context(), glue);
             break;
         }
+        case sw::kDrawWater: {
+            Glue glue(Water->body);
+            sw::draw_water(glue.Self(e), Water->body, glue);
+            break;
+        }
         default: ReportStandIn(draw, "draw"); break;
     }
+}
+
+// The underwater palette's draw-group hooks (0x1bb320 for group 0, 0x1b79e0 for the Zone's +0x262), for a stage
+// setup to register as S3K_HCZSetup and S3K_CNZSetup do; AIZ registers none.
+void Water_DrawHook_Underwater(void)
+{
+    if (!Water)
+        return;
+    Glue glue(Water->body);
+    sw::draw_hook_underwater(Water->body, glue);
+}
+
+void Water_DrawHook_Restore(void)
+{
+    Glue glue(Water->body);
+    sw::draw_hook_restore(glue);
 }
 
 void Water_Create(void *data)

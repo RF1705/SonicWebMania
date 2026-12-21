@@ -183,6 +183,9 @@ void Water_Register();
 std::int32_t *Water_Level();
 /** The level the water level's Create set (Water static +0xc). */
 std::int32_t Water_TargetLevel();
+// The underwater palette's draw-group hooks (0x1bb320, 0x1b79e0), for a stage setup to register.
+void Water_DrawHook_Underwater(void);
+void Water_DrawHook_Restore(void);
 
 // ---------------------------------------------------------------------------------------------------
 // TitleSeq: the title screen's sequence. Not the original yet: there is no title screen, so the title

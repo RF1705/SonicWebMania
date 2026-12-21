@@ -27,8 +27,10 @@ from unicorn.x86_const import (UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_
 
 ROOT = Path(__file__).resolve().parent
 BASE = 0x140000000
-ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50, 0x1b93e0, 0x1b9b40, 0x1ba020, 0x1ba240, 0x1b80d0]
+ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50, 0x1b93e0, 0x1b9b40, 0x1ba020, 0x1ba240, 0x1b80d0,
+           0x1b82e0, 0x1bb320, 0x1b79e0]
 SCENE = 0x340000000
+SCR, SCR_SIZE, FRAMES, NFRAMES = 0x370000000, 0x96030, 0x301034000, 16   # ScreenInfo (two screens), the waves' frames
 API, STUBS, DONE, STACK = 0x310000000, 0x320000000, 0x360000000, 0x7ff00000
 WATER_CLASS, DUST_CLASS, PLAYER_CLASS = 23, 31, 7
 NPOOL, NNEW, ESIZE = 4, 40, 0x200
@@ -38,7 +40,7 @@ CALLEES = {0x1df450: 'can_act', 0x1e5670: 'physics', 0x1d50a0: 'jingle', 0x1d6e7
 API_STUBS = {0x18: 'active', 0x20: 'all', 0x38: 'entity', 0x40: 'slot', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder',
              0x130: 'sin', 0x180: 'rand', 0x278: 'set_pal', 0x280: 'get_pal', 0x388: 'anim', 0x3c8: 'process',
              0x378: 'load', 0x3b0: 'hitbox', 0x410: 'touch', 0x4c8: 'sfx_id', 0x4d0: 'sfx', 0x80: 'screen',
-             0x158: 'sin256', 0x3b8: 'frameid', 0x430: 'tile', 0x2e8: 'draw'}
+             0x158: 'sin256', 0x3b8: 'frameid', 0x430: 'tile', 0x2e8: 'draw', 0x288: 'active_pal'}
 PLAYER_STATES = [0x1e89e0, 0x1ec560, 0x1b8d50, 0x1ea160, 0x1e63a0, 0x1e7ac0]
 BREATH_STATES = [0x1e89e0, 0x1ec820, 0x1eaa20, 0x1e69b0, 0x1e7c10, 0x15fa20, 0x197900, 0x197820, 0x1979e0, 0x197740,
                  0x1e63a0, 0x1ea160, 0x1e7ac0]
@@ -52,7 +54,8 @@ REGIONS = {'self': (0x301000000, ESIZE), 'p0': (0x301001000, 0x400), 'p1': (0x30
            'tgt': (0x301032000, 0x100), 'hb': (0x301033000, 0x10),
            'ws': (0x350000000, 0x600), 'zs': (0x350001000, 0x300), 'ps': (0x350002000, 0x1200),
            'ds': (0x350004000, 0x10), 'sinfo': (0x350005000, 0x100), 'scene0': (SCENE, 0x10),
-           'scene4c3': (SCENE + 0x4c3000, 0x1000), 'defhb': (0x144000218, 8)}
+           'scene4c3': (SCENE + 0x4c3000, 0x1000), 'defhb': (0x144000218, 8),
+           'frames': (FRAMES, 0x52 * NFRAMES), 'scr0': (SCR + 0x96000, 0x30), 'scr1': (SCR + SCR_SIZE + 0x96000, 0x30)}
 NAMES = list(REGIONS)
 IDX = {n: k for k, n in enumerate(NAMES)}
 PLAYER_ADDR = [REGIONS[f'p{k}'][0] for k in range(4)]
@@ -297,7 +300,17 @@ struct Eng {
         if (cam) { std::memcpy(&x, R[%(itgt)d] + 8, 4); std::memcpy(&y, R[%(itgt)d] + 0xc, 4); }
         else { std::memcpy(&x, b + 8, 4); std::memcpy(&y, b + 0xc, 4); }
     }
-    void draw_sprite(WaterEntity& s, std::int32_t x, std::int32_t y) { add(25, x, y, s.direction, s.draw_fx); }
+    void draw_sprite(WaterEntity& s, std::int32_t x, std::int32_t y) { add(25, x, y, s.direction, s.draw_fx, s.ink); }
+    void draw_wake(WaterEntity& s, std::int32_t x, std::int32_t y) { add(25, x, y, s.direction, s.draw_fx, 0x100 + s.ink); }
+    unsigned char* scr() { std::int32_t id; std::memcpy(&id, R[%(isinfo)d] + 0x20, 4); return R[%(iscr0)d + id]; }
+    WaterScreen screen() {
+        WaterScreen v; unsigned char* b = scr();
+        std::memcpy(&v.x, b, 4); std::memcpy(&v.y, b + 4, 4); std::memcpy(&v.width, b + 8, 4); std::memcpy(&v.height, b + 0xc, 4);
+        return v;
+    }
+    std::int32_t frame_width(WaterEntity& s) { std::int16_t v; std::memcpy(&v, R[%(ifr)d] + 0x52 * s.frame_id + 4, 2); return v; }
+    void set_active_palette(std::uint8_t bank, std::int32_t a, std::int32_t b) { add(26, bank, a, b); }
+    void set_water_draw_pos(std::int32_t v) { std::memcpy(scr() + 0x2c, &v, 4); }
     void jump_start(RunPlayer&) { add(21); }
     std::int16_t hitbox_bottom(RunPlayer&) { return hitbox_bottom(players[0]); }
     std::int16_t hitbox_bottom(WaterPlayer& p) {
@@ -356,6 +369,9 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     case 7: state_countdown(self, w, e); break;
     case 8: state_countdown_end(self, e); break;
     case 9: draw_countdown(self, c, e); break;
+    case 10: draw_water(self, w, e); break;
+    case 11: draw_hook_underwater(w, e); break;
+    case 12: draw_hook_restore(e); break;
     default: {
         RunPlayer rp; load_run(rp, R[%(ip0)d]);
         state_run_on_water(rp, w, e);
@@ -376,7 +392,7 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
            npool=NPOOL, pools=REGIONS['pools'][0], pool0=POOL_SLOT0, es=ESIZE, nnew=NNEW, new=REGIONS['new'][0],
            shield=SHIELD, misc=MISC, wc=WATER_CLASS, ip0=IDX['p0'], iself=IDX['self'], ipools=IDX['pools'],
            inew=IDX['new'], ishield=IDX['shield'], imisc=IDX['misc'], itgt=IDX['tgt'], ihb=IDX['hb'],
-           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS)
+           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS, iscr0=IDX['scr0'], ifr=IDX['frames'])
 
 
 class Log(ctypes.Structure):
@@ -429,10 +445,11 @@ class WaterEmu:
         for va in (0x142e70000, 0x142e8c000, 0x143db5000, 0x143db4000, 0x144000000):
             mu.mem_map(va, 0x1000, UC_PROT_ALL)
         mu.mem_map(SCENE, 0x4c4000, UC_PROT_ALL)
+        mu.mem_map(SCR, 0x200000, UC_PROT_ALL)
         for va, size in ((0x301000000, 0x40000), (0x350000000, 0x10000), (API, 0x1000), (STUBS, 0x1000),
                          (DONE, 0x1000), (STACK - 0x10000, 0x20000)):
             mu.mem_map(va, size, UC_PROT_ALL)
-        for va, ptr in ((0x142e70150, API), (0x142e70188, REGIONS['sinfo'][0]), (0x144000210, SCENE),
+        for va, ptr in ((0x142e70150, API), (0x142e70188, REGIONS['sinfo'][0]), (0x142e70190, SCR), (0x144000210, SCENE),
                         (0x143db5958, REGIONS['ps'][0]), (0x143db5520, REGIONS['ds'][0]),
                         (0x143db5ce0, REGIONS['zs'][0]), (0x143db5258, WS)):
             mu.mem_write(va, struct.pack('<Q', ptr))
@@ -591,10 +608,12 @@ class WaterEmu:
             self.log.append((22, rdx & 0xffff, r8 & 0xff, r9 & 0xff, xo, yo))
             ret = self.next(3)
         elif kind == 'draw':
-            assert rcx == SELF + 0x108 and r8 & 0xffffffff == 0
+            assert rcx in (SELF + 0x108, WS + 0x4f0) and r8 & 0xffffffff == 0
             x, y = struct.unpack('<ii', bytes(mu.mem_read(rdx, 8)))
-            d, fx = bytes(mu.mem_read(SELF + 0x56, 1))[0], bytes(mu.mem_read(SELF + 0x5b, 1))[0]
-            self.log.append((25, x, y, d, fx, 0))
+            d, fx, ink = bytes(mu.mem_read(SELF + 0x56, 7))[0::5][:2] + bytes(mu.mem_read(SELF + 0x5c, 1))
+            self.log.append((25, x, y, d, fx, (0x100 if rcx == WS + 0x4f0 else 0) + ink))
+        elif kind == 'active_pal':
+            self.log.append((26, rcx & 0xff, s32(rdx), s32(r8), 0, 0))
         mu.reg_write(UC_X86_REG_RAX, ret & 0xffffffffffffffff)
 
     def run(self, which, regions, seq, folders, data):
@@ -625,7 +644,7 @@ AIR_STEPS = [0, 359, 360, 659, 660, 959, 960, 1079, 1080, 1139, 1140, 1199, 1200
 def scenario(r):
     """A random water: the entity, the players and pools, the statics and the scene's values."""
     regions = {n: bytearray(r.getrandbits(8) for _ in range(size)) for n, (_, size) in REGIONS.items()}
-    which = r.choice([0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9])
+    which = r.choice([0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 11, 11, 12])
     s = regions['self']
     put(s, 'B', 0x80, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, r.getrandbits(8)]))
     put(s, 'B', 0xc4, r.choice([0, 1, 2, 3, r.getrandbits(8)]))
@@ -713,8 +732,10 @@ def scenario(r):
         put(p, 'i', 0x18, r.choice([0x70000, -0x70000, 0x6ffff, -0x6ffff, 0x70c00, -0x70c00, 0xbff, -0xbff, 0xc00,
                                     0, -0x80000000, r.randint(-0x100000, 0x100000)]))
     put(ps, 'H', 0, PLAYER_CLASS)
-    if which >= 5:
+    if 5 <= which <= 9:
         bubbles(r, which, regions, level)
+    if which >= 10:
+        draw(r, regions)
     return which, regions, seq, folders, data
 
 
@@ -788,6 +809,28 @@ def bubbles(r, which, regions, level):
             if r.random() < 0.6:
                 put(regions[f'p{k}'], 'Q', 0xf0, BASE + 0x15fa20)
                 put(regions[f'p{k}'], 'H', 0x144, r.choice([0x2f, 0x2f, 0x2e]))
+
+
+def draw(r, regions):
+    """Draw_Water and the palette hooks: the screen, the waves' frame, the wakes."""
+    s, ws = regions['self'], regions['ws']
+    put(regions['sinfo'], 'i', 0x20, r.choice([0, 0, 1]))
+    for nm in ('scr0', 'scr1'):
+        b = regions[nm]
+        put(b, 'i', 0, r.choice([0, 1, 15, 16, -1, -16, -17, r.randint(-0x8000, 0x8000), s32(r.getrandbits(32))]))
+        put(b, 'i', 4, r.choice([0, 1, -1, r.randint(-0x400, 0x2000), s32(r.getrandbits(32))]))
+        put(b, 'i', 8, r.choice([424, 424, 320, 0, 1, -5, r.randint(-100, 1000)]))
+        put(b, 'i', 0xc, r.choice([240, 240, 224, 0, -1, r.randint(-10, 400), s32(r.getrandbits(32))]))
+    put(s, 'Q', 0x108, FRAMES)
+    put(s, 'i', 0x110, r.randrange(NFRAMES))
+    for k in range(NFRAMES):
+        put(regions['frames'], 'h', 0x52 * k + 4, r.choice([32, 32, 16, 48, 1, 2, 3, -16, -32, r.randint(1, 0x7fff)]))
+    put(s, 'i', 0x100, r.choice([0, 1, 1, -1, s32(r.getrandbits(32))]))
+    level = struct.unpack_from('<i', ws, 4)[0]
+    y = struct.unpack_from('<i', regions['scr' + str(struct.unpack_from('<i', regions['sinfo'], 0x20)[0])], 4)[0]
+    put(ws, 'i', 4, r.choice([level, s32((y + r.randint(-20, 300)) << 16) + r.randint(0, 0xffff), s32(r.getrandbits(32))]))
+    for k in range(4):
+        put(ws, 'i', 0x4d8 + 4 * k, r.choice([0, 0, 1, -1, 0x1000000, s32(r.getrandbits(32))]))
 
 
 def compare(dll, emu, inputs):

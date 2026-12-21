@@ -80,7 +80,21 @@ struct Eng {
     std::int16_t sprite_frame_id(WaterEntity&) {return sprite_id;}
     std::int32_t sin256(std::int32_t) {return 0;}
     void countdown_target(std::uint64_t, std::int32_t& x, std::int32_t& y) {x = cam_x; y = cam_y;}
-    void draw_sprite(WaterEntity&, std::int32_t x, std::int32_t y) {drawn_x = x; drawn_y = y;}
+    void draw_sprite(WaterEntity&, std::int32_t x, std::int32_t y) {drawn_x = x; drawn_y = y; waves.push_back(x);}
+    WaterScreen scr;
+    std::int16_t wave_width = 32;
+    std::vector<std::int32_t> waves;
+    std::int32_t water_draw_pos = -99;
+    WaterScreen screen() {return scr;}
+    std::int32_t frame_width(WaterEntity&) {return wave_width;}
+    void draw_wake(WaterEntity& s, std::int32_t x, std::int32_t y) {
+        calls.push_back("wake " + std::to_string(x>>16) + " " + std::to_string(y>>16) + " dir " + std::to_string(s.direction) +
+                        " fx " + std::to_string(s.draw_fx) + " ink " + std::to_string(s.ink));
+    }
+    void set_active_palette(std::uint8_t bank, std::int32_t a, std::int32_t b) {
+        calls.push_back("palette " + std::to_string(bank) + " " + std::to_string(a) + " " + std::to_string(b));
+    }
+    void set_water_draw_pos(std::int32_t v) {water_draw_pos = v;}
     int count(const std::string& s) const {int n = 0; for (auto& c : calls) n += c==s; return n;}
 };
 
@@ -313,6 +327,43 @@ int main() {
         n.scale_x = n.scale_y = 8;
         state_countdown_end(n, e);
         assert(n.scale_x==0&&e.count("reset 8")==1);
+    }
+    {
+        // Draw_Water: the waves from the screen's left, a frame's width apart, across the screen and two more; the wake
+        // of the player running on the water flipped at its x, ink 0 while drawn, then ink 2 and draw FX 1 cleared.
+        Eng e;
+        WaterStatic w = make_static();
+        w.level = 300<<16;
+        w.run_x[2] = 77<<16;
+        w.run_direction[2] = 1;
+        WaterEntity self;
+        self.surface_waves = 1;
+        self.draw_fx = 4;
+        self.ink = 3;
+        e.scr.x = 100;
+        e.scr.width = 424;
+        draw_water(self, w, e);
+        assert(e.waves.size()==15&&e.waves[0]==(112<<16)&&e.waves[1]==(144<<16)&&e.drawn_y==(300<<16));
+        assert(e.count("wake 77 300 dir 1 fx 5 ink 0")==1&&self.ink==2&&self.draw_fx==4&&self.direction==1);
+        e.waves.clear();
+        self.surface_waves = 0;
+        w.run_x[2] = 0;
+        draw_water(self, w, e);
+        assert(e.waves.empty()&&e.calls.size()==1);
+        // The underwater palette from the level's line on the screen, clamped to the screen; bank 0 again after.
+        e.scr.y = 200;
+        e.scr.height = 240;
+        w.palette_bank = 1;
+        draw_hook_underwater(w, e);
+        assert(e.count("palette 1 100 240")==1&&e.water_draw_pos==100);
+        w.level = 100<<16;
+        draw_hook_underwater(w, e);
+        assert(e.count("palette 1 0 240")==1&&e.water_draw_pos==0);
+        w.level = 900<<16;
+        draw_hook_underwater(w, e);
+        assert(e.count("palette 1 240 240")==1&&e.water_draw_pos==240);
+        draw_hook_restore(e);
+        assert(e.count("palette 0 0 240")==1);
     }
     std::cout << "water: all checks pass\n";
 }
