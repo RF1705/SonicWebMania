@@ -217,7 +217,8 @@ set(SWM_S3K_CORES
     player_climb.hpp:s3k_player::ClimbPlayer
     player_hammer.hpp:s3k_player::HammerPlayer
     camera.hpp:s3k_camera::CameraEntity,s3k_camera::CameraTarget
-    bounds_marker.hpp:s3k_bounds::BoundsMarker,s3k_bounds::BoundsPlayer,s3k_bounds::BoundsCamera)
+    bounds_marker.hpp:s3k_bounds::BoundsMarker,s3k_bounds::BoundsPlayer,s3k_bounds::BoundsCamera
+    zone_bounds.hpp:s3k_zone_bounds::ZonePlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)

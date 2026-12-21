@@ -52,9 +52,7 @@ using s3k_layout::store;
 // Original state addresses not named by the cores' headers.
 constexpr std::uint64_t kInputP1 = 0x1e42a0;
 
-// The body animator: the original's at +0x138 (frame +0x140, animation +0x144, speed +0x148). The engine's
-// Animator starts with a pointer, so with 32-bit pointers it starts 4 bytes later for its frame to be at +0x140.
-constexpr std::size_t kAnimator = 0x140 - offsetof(Animator, frameID);
+constexpr std::size_t kAnimator = kPlayerAnimator;
 static_assert(offsetof(Animator, animationID) - offsetof(Animator, frameID) == 4 && offsetof(Animator, speed) - offsetof(Animator, frameID) == 8,
               "the animator must match the original's");
 // Tails' tail animator +0x158 (frame +0x160), laid out the same way.
@@ -68,8 +66,11 @@ constexpr std::uint16_t kPlayerCount = 1;
 // Scene +0xc2cb4, Origins' options: 8 (bit 3, the insta-shield; bit 4 clear, the drop dash), the value
 // the scene's reset 0x1403a8710 sets.
 constexpr std::uint32_t kSceneOptions = 8;
-// Zone static +0x1b0 / +0x1c0, the players' top and bottom bounds: stand-in, none (no Zone object yet).
+// Zone static +0x1b0 / +0x1c0, the players' top and bottom bounds, by entity slot (players are in 0 to 3);
+// none without a Zone.
 constexpr std::int32_t kNoTopBound = -0x7fffffff - 1, kNoBottomBound = 0x7fffffff;
+std::int32_t ZoneTop(int32 slot) { return Zone ? Zone->playerBoundsT[slot & 3] : kNoTopBound; }
+std::int32_t ZoneBottom(int32 slot) { return Zone ? Zone->playerBoundsB[slot & 3] : kNoBottomBound; }
 
 /** The fields State_Fly reads of the leading player (GetEntity(0)). */
 struct FlyLeader {
@@ -692,8 +693,8 @@ void Glue::Dispatch(std::uint64_t callback)
             scene.scene_0    = gameMode;
             scene.slot       = static_cast<std::uint16_t>(RSDK.GetEntitySlot(self) & 3);
             for (int i = 0; i < 4; ++i) {
-                scene.bounds_top[i]    = kNoTopBound;
-                scene.bounds_bottom[i] = kNoBottomBound;
+                scene.bounds_top[i]    = ZoneTop(i);
+                scene.bounds_bottom[i] = ZoneBottom(i);
             }
             RunCore<sp::FlyPlayer>(e, [&](sp::FlyPlayer &p) { sp::state_fly(p, scene, *this); });
             break;
@@ -704,8 +705,8 @@ void Glue::Dispatch(std::uint64_t callback)
         case sp::kStateGlideSlide: {
             sp::GlideScene scene;
             scene.floor_mode     = floorMode;
-            scene.bounds_top     = kNoTopBound;
-            scene.bounds_bottom  = kNoBottomBound;
+            scene.bounds_top     = ZoneTop(RSDK.GetEntitySlot(self));
+            scene.bounds_bottom  = ZoneBottom(RSDK.GetEntitySlot(self));
             scene.sfx_charge     = Player->sfxCharge;
             scene.sfx_grab       = Player->sfxGrab;
             scene.sfx_land       = Player->sfxLand;
@@ -726,8 +727,8 @@ void Glue::Dispatch(std::uint64_t callback)
             sp::ClimbScene scene;
             scene.floor_mode    = floorMode;
             scene.scene_4c34a8  = tileMode;
-            scene.bounds_top    = kNoTopBound;
-            scene.bounds_bottom = kNoBottomBound;
+            scene.bounds_top    = ZoneTop(RSDK.GetEntitySlot(self));
+            scene.bounds_bottom = ZoneBottom(RSDK.GetEntitySlot(self));
             scene.sfx_jump      = Player->sfxJump;
             RunCore<sp::ClimbPlayer>(e, [&](sp::ClimbPlayer &p) {
                 if (callback == sp::kStateClimb)

@@ -26,6 +26,10 @@ static_assert(offsetof(EntityPlayer, onGround) == 0x50 - kHeaderShift, "the enti
 static_assert(offsetof(EntityPlayer, collisionMode) == 0x5a - kHeaderShift, "the entity header must match the original layout");
 static_assert(offsetof(EntityPlayer, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
 
+// The body animator: the original's at +0x138 (frame +0x140, animation +0x144, speed +0x148). The engine's
+// Animator starts with a pointer, so with 32-bit pointers it starts 4 bytes later for its frame to be at +0x140.
+constexpr std::size_t kPlayerAnimator = 0x140 - offsetof(Animator, frameID);
+
 struct ObjectPlayer {
     RSDK_OBJECT
     uint16 sonicFrames;   // 3K_Players/Sonic.bin (the original's static +0x123c)
@@ -70,6 +74,7 @@ struct ObjectZone {
     // +0x1d0..+0x21c: the death bound per player (16.16) and whether each player bound is in force.
     int32 deathBoundary[4];
     int32 playerBoundActiveL[4], playerBoundActiveR[4], playerBoundActiveT[4], playerBoundActiveB[4];
+    int32 autoScrollSpeed; // +0x220: the speed the left and right bounds push the players with (16.16)
     uint16 fgLayer;  // +0x244: the layer BoundsMarker's OpenLock measures (FG Low)
     uint8 drawGroup; // +0x262: the objects' draw group
 };
