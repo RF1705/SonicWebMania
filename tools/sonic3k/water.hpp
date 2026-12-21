@@ -23,6 +23,8 @@
 //   0x1b82e0  Draw_Water: the surface waves across the screen and the wakes of players running on the water;
 //             0x1bb320 and 0x1b79e0 the underwater palette's draw-group hooks (registered by S3K_HCZSetup and
 //             S3K_CNZSetup)
+//   0x1bb000  StaticUpdate: the base level moves to its target (with HCZ's two level sounds), the wake animates
+//             and its skim sound loops while a player runs on the water
 //
 // The engine API used: GetEntity +0x38, GetEntitySlot +0x40, the active and all entity loops +0x18/+0x20,
 // ResetEntity +0x60, CreateEntity +0x70, CheckSceneFolder +0xc8, Sin +0x130, Rand +0x180, the palette
@@ -184,6 +186,7 @@ struct WaterStatic {
     std::int32_t level = 0;                     // +4: the surface, with its waves
     std::int32_t base_level = 0;                // +8
     std::int32_t target_level = 0;              // +0xc
+    std::int32_t level_speed = 0;               // +0x10: how fast the base level moves to its target
     std::int32_t breath_timer[4] = {};          // +0x14: frames to the next round of breath bubbles
     std::int32_t bubble_timer[4] = {};          // +0x24: frames to the next breath bubble
     std::int32_t field_34[4] = {};              // +0x34
@@ -202,12 +205,18 @@ struct WaterStatic {
     std::uint16_t sfx_dna_burst = 0;            // +0xb0
     std::uint16_t sfx_level_l = 0;              // +0xb2
     std::uint16_t sfx_level_r = 0;              // +0xb4
+    std::int32_t channel_l = 0;                 // +0xb8: the moving level's sounds' channels
+    std::int32_t channel_r = 0;                 // +0xbc
+    std::int32_t level_sounds = 0;              // +0xc4: they play
+    std::int32_t level_moving = 0;              // +0xc8: the level is moving (with its sounds, in HCZ)
+    std::int32_t level_volume = 0;              // +0xcc: their volume in 30ths
     std::uint8_t palette_bank = 0;              // +0xd0
     std::uint32_t saved_palette[256] = {};      // +0xd4
     std::uint8_t palette_flash = 0;             // +0x4d4
     std::uint8_t no_splash = 0;                 // +0x4d5
     std::int32_t run_x[4] = {};                 // +0x4d8: a player running on the water (its x), else 0
     std::uint8_t run_direction[4] = {};         // +0x4e8
+    std::int32_t skim_playing = 0;              // +0x514: the skim sound of a player running on the water plays
 };
 
 /** The other statics and scene values the water reads. */
@@ -222,6 +231,7 @@ struct WaterContext {
     std::uint16_t dust_class = 0;               // Dust static +0
     std::uint8_t zone_layers = 0;               // Zone static +0x240: the collision layers
     std::int32_t field_4c3510 = 0;              // scene +0x4c3510 (3: the countdown numbers drawn mirrored)
+    std::uint8_t scene_state = 0;               // SceneInfo +0x42 (3: frozen)
 };
 
 /** Where a splash goes: its pool, or the water level. */
@@ -946,6 +956,71 @@ inline void draw_water(WaterEntity& self, const WaterStatic& w, Engine& engine) 
     }
     self.draw_fx = static_cast<std::uint8_t>(self.draw_fx&0xfe);
     self.ink = 2;
+}
+
+// 0x1bb000, StaticUpdate. While the base level (+8) is not its target (+0xc) it moves by +0x10 toward it, not
+// past it, and in HCZ (CheckSceneFolder) with +0xc8 set the volume +0xcc counts up; at the target +0xc8 is cleared
+// and the volume comes down (to 30 at once, then by 1 a frame). While the level sounds play (+0xc4) both channels
+// (+0xb8 panned left, +0xbc right, speed 1) get the volume (at most 30) / 30. With a volume they start (looping from
+// 1, priority 0xff, at volume 0); at 0 they stop. While a player runs on the water (+0x4d8 > 0) the wake (+0x4f0)
+// animates (not with the scene frozen, SceneInfo state 3) and the skim sound (+0xac) loops from 0xdf2 (+0x514 1);
+// else it stops.
+template <class Engine>
+inline void static_update(WaterStatic& w, const WaterContext& c, Engine& engine) {
+    constexpr std::int32_t kFullVolume = 30;
+    if (w.base_level!=w.target_level) {
+        if (engine.check_folder("HCZ")&&w.level_moving!=0)
+            w.level_volume = add32(w.level_volume, 1);
+        if (w.base_level<w.target_level) {
+            w.base_level = add32(w.base_level, w.level_speed);
+            if (w.base_level>w.target_level)
+                w.base_level = w.target_level;
+        } else {
+            w.base_level = sub32(w.base_level, w.level_speed);
+            if (w.base_level<w.target_level)
+                w.base_level = w.target_level;
+        }
+    } else {
+        w.level_moving = 0;
+        if (w.level_volume>kFullVolume)
+            w.level_volume = kFullVolume;
+        else if (w.level_volume>0)
+            --w.level_volume;
+    }
+    if (w.level_sounds!=0) {
+        const float volume = static_cast<float>(w.level_volume>kFullVolume ? kFullVolume : w.level_volume)*
+                             0.033333335f;
+        engine.set_channel(static_cast<std::uint8_t>(w.channel_l), volume, -1.0f, 1.0f);
+        engine.set_channel(static_cast<std::uint8_t>(w.channel_r), volume, 1.0f, 1.0f);
+    }
+    if (w.level_volume>0) {
+        if (w.level_sounds==0) {
+            w.channel_l = engine.play_sfx_loop(w.sfx_level_l, 1);
+            engine.set_channel(static_cast<std::uint8_t>(w.channel_l), 0.0f, -1.0f, 1.0f);
+            w.channel_r = engine.play_sfx_loop(w.sfx_level_r, 1);
+            engine.set_channel(static_cast<std::uint8_t>(w.channel_r), 0.0f, 1.0f, 1.0f);
+            w.level_sounds = 1;
+        }
+    } else if (w.level_volume==0&&w.level_sounds!=0) {
+        engine.stop_sfx(w.sfx_level_l);
+        engine.stop_sfx(w.sfx_level_r);
+        w.level_sounds = 0;
+    }
+    bool running = false;
+    for (int i = 0; i<4; ++i)
+        if (w.run_x[i]>0)
+            running = true;
+    if (running) {
+        if (c.scene_state!=3)
+            engine.process_wake();
+        if (w.skim_playing==0) {
+            engine.play_sfx_loop(w.sfx_skim, 0xdf2);
+            w.skim_playing = 1;
+        }
+    } else if (w.skim_playing==1) {
+        engine.stop_sfx(w.sfx_skim);
+        w.skim_playing = 0;
+    }
 }
 
 // 0x1bb320, the draw-group hook that S3K_HCZSetup and S3K_CNZSetup register for draw group 0: the palette bank

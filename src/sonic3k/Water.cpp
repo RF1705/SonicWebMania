@@ -14,12 +14,13 @@
 // draws its surface waves across the screen and the wake of a player running on the water (Draw_Water 0x1b82e0);
 // the underwater palette's draw-group hooks (0x1bb320, 0x1b79e0) are here for the stage setups that register them
 // (S3K_HCZSetup, S3K_CNZSetup), none of which exists yet.
+// StaticUpdate (0x1bb000) moves the base level to its target (HCZ's level sounds with it), animates the wake and
+// loops the skim sound while a player runs on the water. Nothing sets a target other than the level's own yet
+// (the height triggers are stand-ins), so in AIZ1 only the wake and its sound can show.
 //
 // Stand-ins:
 //  - the bubblers (0x1b9c60), the pools (0x1ba550, drawn by 0x1b81a0), the height triggers (0x1ba310) and the
 //    type 5 state (0x1b93d0) do nothing yet. Each logs once.
-//  - StaticUpdate (0x1bb000: the level moving to its target, HCZ's water-level sounds, the wake) is not
-//    reconstructed: the level stays where the water level's Create puts it.
 //  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
 //    flash state goes to a scratch slot.
 //  - the drowning jingle (0x1d50a0) and the music (0x1d6e70) belong to the Music object: none here.
@@ -89,6 +90,7 @@ sw::WaterContext Context()
     c.dust_class   = 0;
     c.zone_layers  = Zone ? Zone->fgLayers : 0;
     c.field_4c3510 = 0;
+    c.scene_state  = SceneInfo->state;
     return c;
 }
 
@@ -380,6 +382,13 @@ struct Glue {
 
     // --- Sound, palette, maths ---
     void play_sfx(std::uint16_t sfx) { RSDK.PlaySfx(sfx, 0, 0xff); }
+    std::int32_t play_sfx_loop(std::uint16_t sfx, std::int32_t loop) { return RSDK.PlaySfx(sfx, loop, 0xff); }
+    void stop_sfx(std::uint16_t sfx) { RSDK.StopSfx(sfx); }
+    void set_channel(std::uint8_t channel, float volume, float pan, float speed)
+    {
+        RSDK.SetChannelAttributes(channel, volume, pan, speed);
+    }
+    void process_wake() { RSDK.ProcessAnimation(&Water->wakeAnimator); }
     void drown_jingle(int) {} // Stand-in: the Music object.
     void music(int, int) {}   // Stand-in: the Music object.
     std::int32_t rand(std::int32_t lo, std::int32_t hi) { return RSDK.Rand(lo, hi); }
@@ -416,7 +425,11 @@ void Water_Update(void)
 }
 
 void Water_LateUpdate(void) {}
-void Water_StaticUpdate(void) {} // Stand-in: 0x1bb000.
+void Water_StaticUpdate(void)
+{
+    Glue glue(Water->body);
+    sw::static_update(Water->body, Context(), glue);
+}
 
 void Water_Draw(void)
 {

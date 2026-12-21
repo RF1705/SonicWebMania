@@ -56,7 +56,18 @@ struct Eng {
     std::int32_t pool_surface(std::uint64_t) {return 0;}
     std::int32_t frame_id(WaterEntity&) {return 0;}
     std::uint16_t frame_count(WaterEntity&) {return 1;}
-    bool check_folder(const char* s) {return std::string(s)=="AIZ";}
+    std::string folder = "AIZ";
+    bool check_folder(const char* s) {return folder==s;}
+    std::int32_t play_sfx_loop(std::uint16_t id, std::int32_t loop) {
+        calls.push_back("loop " + std::to_string(id) + " " + std::to_string(loop));
+        return id + 40;
+    }
+    void stop_sfx(std::uint16_t id) {calls.push_back("stop " + std::to_string(id));}
+    void set_channel(std::uint8_t ch, float v, float pan, float speed) {
+        calls.push_back("channel " + std::to_string(ch) + " " + std::to_string(static_cast<int>(v*30.0f+0.5f)) + " " +
+                        std::to_string(static_cast<int>(pan)) + " " + std::to_string(static_cast<int>(speed)));
+    }
+    void process_wake() {calls.push_back("wake animates");}
     void set_animation(int, std::uint16_t, std::uint16_t, bool, std::int32_t) {}
     void height_trigger(WaterEntity&) {calls.push_back("height");}
     std::uint16_t load_sprite(const char* s) {calls.push_back(std::string("load ")+s); return 3;}
@@ -364,6 +375,48 @@ int main() {
         assert(e.count("palette 1 240 240")==1&&e.water_draw_pos==240);
         draw_hook_restore(e);
         assert(e.count("palette 0 0 240")==1);
+    }
+    {
+        // StaticUpdate: the base level moves to its target and stops there; in HCZ, while moving, the two level
+        // sounds come in with the volume, then fade out and stop. A player running on the water animates the wake
+        // and loops the skim sound, which stops when nobody runs.
+        Eng e;
+        e.folder = "HCZ";
+        WaterStatic w = make_static();
+        WaterContext c;
+        c.scene_state = 1;
+        w.sfx_level_l = 7;
+        w.sfx_level_r = 8;
+        w.sfx_skim = 9;
+        w.base_level = 100<<16;
+        w.target_level = 102<<16;
+        w.level_speed = 0x18000;
+        w.level_moving = 1;
+        static_update(w, c, e);
+        assert(w.base_level==(100<<16)+0x18000&&w.level_volume==1&&w.level_sounds==1&&w.channel_l==47&&w.channel_r==48);
+        assert(e.count("loop 7 1")==1&&e.count("channel 47 0 -1 1")==1&&e.count("loop 8 1")==1&&e.count("channel 48 0 1 1")==1);
+        static_update(w, c, e);
+        assert(w.base_level==(102<<16)&&w.level_volume==2&&e.count("channel 47 2 -1 1")==1&&e.count("channel 48 2 1 1")==1);
+        static_update(w, c, e);
+        assert(w.level_moving==0&&w.level_volume==1&&e.count("channel 47 1 -1 1")==1);
+        static_update(w, c, e);
+        assert(w.level_volume==0&&w.level_sounds==0&&e.count("stop 7")==1&&e.count("stop 8")==1);
+        w.target_level = 90<<16;    // down, and outside HCZ no sounds
+        e.folder = "AIZ";
+        w.level_moving = 1;
+        for (int i = 0; i<8; ++i) static_update(w, c, e);
+        assert(w.base_level==(90<<16)&&w.level_volume==0&&e.count("loop 7 1")==1);
+        e.calls.clear();
+        w.run_x[1] = 5<<16;
+        static_update(w, c, e);
+        static_update(w, c, e);
+        assert(e.count("wake animates")==2&&e.count("loop 9 3570")==1&&w.skim_playing==1);
+        c.scene_state = 3;
+        static_update(w, c, e);
+        assert(e.count("wake animates")==2);
+        w.run_x[1] = 0;
+        static_update(w, c, e);
+        assert(e.count("stop 9")==1&&w.skim_playing==0);
     }
     std::cout << "water: all checks pass\n";
 }
