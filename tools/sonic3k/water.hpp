@@ -18,6 +18,8 @@
 //   0x1b7a20  a countdown number above a player
 //   0x1ba580  State_Splash: the splash follows the surface and goes when its animation ends
 //   0x1b8d50  the player's state running on the water (State_Water starts it)
+//   0x1b93e0  the bubbles' state (with their move 0x1b77d0 and the big bubble's pop 0x1b75c0), 0x1b9b40 a breathed
+//             bubble, 0x1ba020 and 0x1ba240 a countdown number's states, 0x1b80d0 its draw
 //
 // The engine API used: GetEntity +0x38, GetEntitySlot +0x40, the active and all entity loops +0x18/+0x20,
 // ResetEntity +0x60, CreateEntity +0x70, CheckSceneFolder +0xc8, Sin +0x130, Rand +0x180, the palette
@@ -46,6 +48,11 @@ constexpr std::uint64_t kStateWater = 0x1ba610, kDrawWater = 0x1b82e0, kStatePoo
 constexpr std::uint64_t kPlayerFlyToPlayer = 0x1e89e0, kPlayerFlyCarryTail = 0x1ec560, kPlayerRunOnWater = 0x1b8d50,
                         kDustPuff = 0x1c74b0, kShieldLightningFlash = 0x1f3b50, kPlayerStateGround = 0x1ea160,
                         kPlayerState1eba50 = 0x1eba50;
+// The breath bubbles' and countdown numbers' states, and the player states they look at or set.
+constexpr std::uint64_t kStateBubbleHeld = 0x1b93c0, kStateBubbleBreathed = 0x1b9b40, kStateCountdownEnd = 0x1ba240;
+constexpr std::uint64_t kPlayerStateAir = 0x1e63a0, kPlayerState1ec820 = 0x1ec820, kPlayerState1eaa20 = 0x1eaa20,
+                        kPlayerState1e69b0 = 0x1e69b0, kPlayerState1e7c10 = 0x1e7c10, kPlayerState15fa20 = 0x15fa20;
+constexpr std::uint64_t kPlayerRideStates[4] = {0x197900, 0x197820, 0x1979e0, 0x197740};
 enum Type : std::uint8_t { kWaterLevel = 0, kPool = 1, kBubbler = 2, kHeightTrigger = 3, kBubbler4 = 4, kType5 = 5,
                            kSplash = 6, kBubble = 7, kCountdown = 8 };
 enum Shield : std::uint8_t { kShieldBubble = 2, kShieldFire = 3, kShieldLightning = 4 };
@@ -70,11 +77,12 @@ inline std::int32_t px(std::int32_t v) {return static_cast<std::int32_t>(static_
 struct WaterEntity {
     std::int32_t x = 0, y = 0;                  // +0x8, +0xc
     std::int32_t scale_x = 0, scale_y = 0;      // +0x10, +0x14
-    std::int32_t vy = 0;                        // +0x1c
+    std::int32_t vx = 0, vy = 0;                // +0x18, +0x1c
     std::int32_t range_x = 0, range_y = 0;      // +0x20, +0x24
     std::int32_t angle = 0;                     // +0x28
     std::int32_t alpha = 0;                     // +0x2c
     std::int32_t field_44 = 0;                  // +0x44
+    std::int32_t tile_collisions = 0;           // +0x48
     std::uint8_t active = 0;                    // +0x54
     std::uint8_t direction = 0;                 // +0x56
     std::uint8_t draw_group = 0;                // +0x57
@@ -86,12 +94,24 @@ struct WaterEntity {
     std::uint8_t type = 0;                      // +0x80
     std::uint64_t link = 0;                     // +0x88: a player or a pool (an entity's address; 1 for none)
     std::int32_t link_x = 0;                    // +0x90: the x a bubble or number started at
+    std::uint8_t flags_96 = 0;                  // +0x96: bit 0, a sidekick breathed this bubble
     std::int32_t number = 0;                    // +0x9c: a countdown number's digit
+    std::uint8_t breathing = 0;                 // +0xa0: the player breathing the bubble is in its breathing pose
     std::int32_t size_x = 0, size_y = 0;        // +0xa4, +0xa8
     std::int32_t button_tag = 0;                // +0xb8
     std::uint8_t priority = 0;                  // +0xc4
+    std::int32_t speed = 0;                     // +0xb4: a bubble's x acceleration (-1: it stays)
     std::int16_t hitbox_l = 0, hitbox_t = 0, hitbox_r = 0, hitbox_b = 0;   // +0xcc, +0xce, +0xd0, +0xd2
+    std::int32_t popping = 0;                   // +0xd4: a big bubble about to pop
+    std::int32_t pop_timer = 0;                 // +0xd8
+    std::int32_t field_dc = 0;                  // +0xdc
+    std::uint16_t players = 0;                  // +0xe0: the low byte, a bit per player slot inside a big bubble
+    std::int32_t extra_vx = 0, extra_vy = 0;    // +0xe4, +0xe8
+    std::int32_t alt_vx = 0, alt_vy = 0;        // +0xec, +0xf0: used for the velocity unless both are 0
     std::int32_t surface_waves = 0;             // +0x100
+    std::int32_t frame_id = 0;                  // +0x110: the animator's (+0x108) frame
+    std::uint16_t animation = 0;                // +0x114: its animation
+    std::uint16_t frame_count = 0;              // +0x11e: its animation's frame count
 };
 
 /** The player fields the water uses. */
@@ -135,7 +155,23 @@ struct WaterDust {
 
 /** A player's shield entity. */
 struct WaterShield {
+    std::uint8_t visible = 0;                   // +0x5d
     StateSlot state;                            // +0x68
+};
+
+/** The player fields the breath bubbles and the countdown numbers use. */
+struct BreathPlayer {
+    std::int32_t x = 0, y = 0;                  // +0x8, +0xc
+    std::int32_t vx = 0, vy = 0;                // +0x18, +0x1c
+    std::int32_t ground_vel = 0;                // +0x34
+    std::uint8_t shield = 0;                    // +0xe8
+    StateSlot state;                            // +0xf0
+    std::uint16_t animation = 0;                // +0x144: the body animator's animation
+    std::uint16_t ani_frames = 0;               // +0x190: the character's sprites
+    std::int32_t character = 0;                 // +0x1a8: 1 Sonic, 2 Tails, 4 Knuckles
+    std::int32_t air_timer = 0;                 // +0x1c0
+    std::int32_t underwater = 0;                // +0x1dc
+    std::int32_t sidekick = 0;                  // +0x20c
 };
 
 /** The Water static's fields. */
@@ -181,6 +217,8 @@ struct WaterContext {
     std::int32_t player_count = 0;              // Player static +0x1170
     std::uint16_t shield_slot = 0;              // Player static +0x1174: a player's shield is in this slot + its own
     std::uint16_t dust_class = 0;               // Dust static +0
+    std::uint8_t zone_layers = 0;               // Zone static +0x240: the collision layers
+    std::int32_t field_4c3510 = 0;              // scene +0x4c3510 (3: the countdown numbers drawn mirrored)
 };
 
 /** Where a splash goes: its pool, or the water level. */
@@ -577,6 +615,293 @@ inline void create(WaterEntity& self, std::uint64_t data, std::int32_t in_editor
         return;
     default:
         return;
+    }
+}
+
+namespace detail {
+
+inline bool rides(std::uint64_t state) {
+    for (std::uint64_t r : kPlayerRideStates)
+        if (state==r) return true;
+    return false;
+}
+
+inline std::uint8_t slot_bit(std::uint16_t slot) {return static_cast<std::uint8_t>(1u<<(slot&31));}
+
+}  // namespace detail
+
+// 0x1b75c0: a big bubble pops (unless its +0xdc is above 0): the pop animation, no speed, the DNA burst sound;
+// every player inside it comes out (in the air state; with @p released in animation 15, else from 0x15fa20 in
+// animation 0x2f in animation 7) and its shield shows again.
+template <class Engine>
+inline void pop_bubble(WaterEntity& b, const WaterStatic& w, const WaterContext& c, bool released, Engine& engine) {
+    if (b.field_dc>0) return;
+    engine.set_animation(kEntityAnimator, w.ani_frames, 6, true, 0);
+    b.vx = 0;
+    b.vy = 0;
+    engine.play_sfx(w.sfx_dna_burst);
+    engine.for_each_active_player([&](BreathPlayer& p) {
+        const std::uint16_t slot = engine.slot_of(p);
+        const std::uint8_t bit = detail::slot_bit(slot);
+        if ((b.players&bit)==0) return;
+        if (released) {
+            engine.set_player_animation(p, p.ani_frames, 15, true, 0);
+            state_set(p.state, kPlayerStateAir, 0);
+        } else if (p.state.callback==kPlayerState15fa20&&p.animation==0x2f) {
+            engine.set_player_animation(p, p.ani_frames, 7, true, 0);
+            state_set(p.state, kPlayerStateAir, 0);
+        }
+        engine.entity_shield(static_cast<std::uint16_t>(c.shield_slot+engine.slot_of(p))).visible = 1;
+        b.players = static_cast<std::uint16_t>((b.players&0xff00u)|((b.players&0xffu)&~static_cast<unsigned>(bit)));
+    });
+}
+
+// 0x1b77d0: a bubble moves (its +0xec/+0xf0 speed if set, else its velocity, plus +0xe4/+0xe8), wobbles around
+// its x (+0x90) in animations 4 and 5, 3 before frame 12 and 7 while empty; out of the water (not in a pool) it
+// goes, or a growing bubble (3) from frame 13 pops (animation 6), a big one (7) pops with its players.
+template <class Engine>
+inline void move_bubble(WaterEntity& b, const WaterStatic& w, const WaterContext& c, Engine& engine) {
+    if (b.alt_vx==0&&b.alt_vy==0) {
+        b.x = add32(b.x, b.vx);
+        b.y = add32(b.y, b.vy);
+    } else {
+        b.x = add32(b.x, b.alt_vx);
+        b.y = add32(b.y, b.alt_vy);
+    }
+    b.x = add32(b.x, b.extra_vx);
+    b.y = add32(b.y, b.extra_vy);
+    bool wobble;
+    if (b.animation==3) wobble = b.frame_id<12;
+    else if (static_cast<std::uint16_t>(b.animation-4)<=1) wobble = true;
+    else wobble = b.animation==7&&(b.players&0xff)==0;
+    if (wobble) {
+        b.x = add32(static_cast<std::int32_t>(static_cast<std::uint32_t>(engine.sin(b.angle))<<9), b.link_x);
+        b.angle = (b.angle+4)&0x1ff;
+    }
+    if (b.y>=w.level) return;
+    bool in_pool = false;
+    engine.for_each_active_water([&](WaterEntity& e, std::uint64_t handle) {
+        if (e.type==kPool&&engine.touch_water(e, handle, b)==1) in_pool = true;
+    });
+    if (in_pool) return;
+    if (b.animation==3) {
+        if (b.frame_id<=12) {
+            engine.reset(b);
+        } else {
+            engine.set_animation(kEntityAnimator, w.ani_frames, 6, false, 0);
+            b.vy = 0;
+        }
+        return;
+    }
+    if (b.animation==7) {
+        pop_bubble(b, w, c, false, engine);
+        return;
+    }
+    engine.reset(b);
+}
+
+// 0x1b93e0, the bubbles' state (a breath bubble, or a bubbler's bubble growing to a big one): gone after the pop
+// animation (6); a player in 0x1ec820 pushes it 4 px on before frame 3; unless its speed is -1 it accelerates,
+// moves (0x1b77d0) and, with tile collisions, is kept out of the floor 16 px below or the roof 16 px above. From
+// frame 4 (or in animation 7): a popping big bubble turns big (0x180) at 16 and then waits in 0x1b93c0; otherwise
+// a player that can act, under water, without the bubble shield and not in a held bubble, up to 16 px beside it and
+// up to 16 px below it (16 px around it in animation 0x1e) breathes it: the leader takes it (0x1b9b40), a sidekick
+// once; stopped (unless riding), in the breathing pose (0x30, not in Tails' and Knuckles' flying and gliding
+// animations, nor 0x1e and 0x32), out of a carry (0x1e69b0, 0x1e7c10: the air state), its air back to full, the
+// zone music again for the leader and the breathing sound. Off screen it goes (unless its speed is -1).
+template <class Engine>
+inline void state_bubble(WaterEntity& self, const WaterStatic& w, const WaterContext& c, Engine& engine) {
+    const std::uint64_t link = self.link;
+    if (self.animation==6&&self.frame_id==static_cast<std::int32_t>(self.frame_count)-1) engine.reset(self);
+    if (link!=0) {
+        const BreathPlayer& p = engine.breath_player(link);
+        if (p.state.callback==kPlayerState1ec820&&self.frame_id<3) self.link_x = add32(self.link_x, 0x40000);
+    }
+    const std::int32_t speed = self.speed;
+    if (speed!=-1) {
+        if (speed!=0) {
+            self.link_x = add32(self.link_x, self.vx);
+            self.vx = add32(self.vx, speed);
+        }
+        move_bubble(self, w, c, engine);
+        if (self.tile_collisions==1) {
+            if (engine.tile_collision(self, c.zone_layers, 0, 0, 0, 0x100000)) {
+                while (engine.tile_collision(self, c.zone_layers, 0, 0, 0, 0x100000)) self.y = add32(self.y, -0x10000);
+            } else if (engine.tile_collision(self, c.zone_layers, 2, 0, 0, -0x100000)) {
+                while (engine.tile_collision(self, c.zone_layers, 2, 0, 0, -0x100000)) self.y = add32(self.y, 0x10000);
+            }
+        }
+    }
+    engine.process_animation(self);
+    if (self.frame_id>=4||self.animation==7) {
+        if (self.popping!=0) {
+            std::int32_t t = self.pop_timer;
+            if (t==16) {
+                engine.set_animation(kEntityAnimator, w.big_bubble_frames, 7, true, 0);
+                self.scale_x = 0x180;
+                self.scale_y = 0x180;
+                t = self.pop_timer;
+            }
+            if (t>0) {
+                self.pop_timer = t-1;
+            } else {
+                self.players = 0;
+                state_set(self.state, kStateBubbleHeld, 0);
+            }
+        } else {
+            engine.for_each_active_player([&](BreathPlayer& p) {
+                if (!(engine.can_act(p)==1||p.state.callback==kPlayerFlyToPlayer)) return;
+                const std::uint8_t bit = detail::slot_bit(engine.slot_of(p));
+                bool held = false;
+                engine.for_each_active_water([&](WaterEntity& e, std::uint64_t) {
+                    if (!held&&e.state.callback==kStateBubbleHeld&&(e.players&bit)!=0) held = true;
+                });
+                if (p.shield==kShieldBubble||p.underwater==0||held) return;
+                if (p.x<add32(self.x, -0x100000)||p.x>add32(self.x, 0x100000)) return;
+                if (p.animation==0x1e) {
+                    if (p.y<add32(self.y, -0x100000)||p.y>add32(self.y, 0x100000)) return;
+                } else if (p.y<=self.y||p.y>add32(self.y, 0x100000)) {
+                    return;
+                }
+                if (p.sidekick==0) {
+                    state_set(self.state, kStateBubbleBreathed, 0);
+                    self.number = 0;
+                    self.vy = 0;
+                    self.link = engine.handle(p);
+                } else {
+                    if (self.flags_96&1) return;
+                    self.flags_96 |= 1;
+                }
+                if (!detail::rides(p.state.callback)) {
+                    p.vx = 0;
+                    p.vy = 0;
+                    p.ground_vel = 0;
+                    const std::uint16_t a = p.animation;
+                    bool pose = true;
+                    if (p.character==2) pose = a!=0x52&&a!=0x50&&a!=0x4e&&a!=0x4d&&a!=0x4c&&a!=0x4b;
+                    else if (p.character==4) pose = a!=0x4d&&a!=0x4c&&a!=0x4b&&a!=0x4a&&a!=0x47&&a!=0x46;
+                    if (pose&&a!=0x1e&&a!=0x32) {
+                        engine.set_player_animation(p, p.ani_frames, 0x30, false, 0);
+                        if (p.sidekick==0) self.breathing = 1;
+                    }
+                    if (p.state.callback==kPlayerState1e69b0) {
+                        state_set(p.state, kPlayerStateAir, 0);
+                        engine.player2_field_2e8(0x1e);
+                    } else if (p.state.callback==kPlayerState1e7c10) {
+                        state_set(p.state, kPlayerStateAir, 0);
+                    }
+                }
+                p.air_timer = 0;
+                if (p.sidekick==0) engine.music(7, 0);
+                engine.play_sfx(w.sfx_breathe);
+            });
+        }
+    }
+    if (self.speed!=-1&&!engine.on_screen(self)) engine.reset(self);
+}
+
+// 0x1b9b40: a breathed bubble shrinks by 0x18 a frame (still accelerating) and goes; the player keeps the breathing
+// pose (0x30) while it can act and is not in 0x1eaa20, and at the end gets animation 5.
+template <class Engine>
+inline void state_bubble_breathed(WaterEntity& self, Engine& engine) {
+    BreathPlayer& p = engine.breath_player(self.link);
+    if (p.state.callback==kPlayerState1eaa20||engine.can_act(p)==0) self.breathing = 0;
+    if (self.speed!=0) {
+        self.x = add32(self.x, self.vx);
+        self.vx = add32(self.vx, self.speed);
+    }
+    engine.process_animation(self);
+    self.scale_x = add32(self.scale_x, -0x18);
+    self.scale_y = add32(self.scale_y, -0x18);
+    const std::uint8_t breathing = self.breathing;
+    if (self.scale_x<=0) {
+        self.scale_x = 0;
+        self.scale_y = 0;
+        if (breathing==1) engine.set_player_animation(p, p.ani_frames, 5, false, 0);
+        engine.reset(self);
+    } else if (breathing==1) {
+        engine.set_player_animation(p, p.ani_frames, 0x30, false, 0);
+    }
+}
+
+// 0x1ba020: a countdown number rises with its player's bubbles (moving with it in animation 0x1e), wobbling; once
+// its animation 7 ends or it is out of the water, it shows its digit (animation 8 + n) and stays where it is on
+// the screen: its offset from the player's camera (+0x130, else the player) in size (+0xa4, +0xa8).
+template <class Engine>
+inline void state_countdown(WaterEntity& self, const WaterStatic& w, Engine& engine) {
+    const BreathPlayer& p = engine.breath_player(self.link);
+    if (p.animation==0x1e) {
+        self.link_x = add32(self.link_x, p.vx);
+        self.y = add32(self.y, p.vy);
+    }
+    engine.process_animation(self);
+    bool in_water = true;
+    if (self.y<w.level) {
+        in_water = false;
+        engine.for_each_active_water([&](WaterEntity& e, std::uint64_t handle) {
+            if (e.type==kPool&&engine.touch_water(e, handle, self)==1) in_water = true;
+        });
+    }
+    const bool ended = self.animation==7&&self.frame_id==static_cast<std::int32_t>(self.frame_count)-1;
+    if (!ended&&in_water) {
+        self.y = add32(self.y, self.vy);
+        self.x = add32(static_cast<std::int32_t>(static_cast<std::uint32_t>(engine.sin(self.angle))<<9), self.link_x);
+        self.angle = (self.angle+4)&0x1ff;
+        return;
+    }
+    engine.set_animation(kEntityAnimator, w.ani_frames, static_cast<std::uint16_t>(self.number+8), true, 0);
+    std::int32_t tx, ty;
+    engine.countdown_target(self.link, tx, ty);
+    self.size_y = sub32(static_cast<std::int32_t>(static_cast<std::uint32_t>(self.y)&0xffff0000u),
+                        static_cast<std::int32_t>(static_cast<std::uint32_t>(ty)&0xffff0000u));
+    self.size_x = sub32(static_cast<std::int32_t>(static_cast<std::uint32_t>(self.x)&0xffff0000u),
+                        static_cast<std::int32_t>(static_cast<std::uint32_t>(tx)&0xffff0000u));
+    state_set(self.state, kStateCountdownEnd, 0);
+}
+
+// 0x1ba240: the digit pulses (its scale from Sin256 while its angle is below 0x280, 6 a frame), then shrinks by 8
+// a frame and goes; a frame with the ID 0x39 ends it at once.
+template <class Engine>
+inline void state_countdown_end(WaterEntity& self, Engine& engine) {
+    engine.process_animation(self);
+    if (engine.sprite_frame_id(self)==0x39) {
+        engine.reset(self);
+        return;
+    }
+    if (self.angle<0x280) {
+        self.scale_x = add32(engine.sin256(self.angle)>>1, 0x200);
+        self.scale_y = add32(engine.sin256(add32(self.angle, 0x80))>>1, 0x200);
+        self.angle = add32(self.angle, 6);
+        return;
+    }
+    self.scale_x = add32(self.scale_x, -8);
+    self.scale_y = add32(self.scale_y, -8);
+    if (self.scale_x<=0) engine.reset(self);
+}
+
+// 0x1b80d0, the countdown number's draw: rising at its position, then at its offset from the player's camera (or
+// the player); with scene +0x4c3510 3 mirrored (draw FX 1, direction 1 for the draw).
+template <class Engine>
+inline void draw_countdown(WaterEntity& self, const WaterContext& c, Engine& engine) {
+    std::int32_t x, y;
+    if (self.state.callback==kStateCountdown) {
+        x = self.x;
+        y = self.y;
+    } else {
+        std::int32_t tx, ty;
+        engine.countdown_target(self.link, tx, ty);
+        x = add32(self.size_x, tx);
+        y = add32(ty, self.size_y);
+    }
+    if (c.field_4c3510==3) {
+        const std::uint8_t direction = self.direction;
+        self.draw_fx = static_cast<std::uint8_t>(self.draw_fx|1);
+        self.direction = 1;
+        engine.draw_sprite(self, x, y);
+        self.direction = direction;
+        self.draw_fx = static_cast<std::uint8_t>(self.draw_fx&0xfe);
+    } else {
+        engine.draw_sprite(self, x, y);
     }
 }
 

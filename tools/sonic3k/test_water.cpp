@@ -61,6 +61,26 @@ struct Eng {
     void height_trigger(WaterEntity&) {calls.push_back("height");}
     std::uint16_t load_sprite(const char* s) {calls.push_back(std::string("load ")+s); return 3;}
     std::uint16_t get_sfx(const char*) {return 9;}
+    // The bubbles and countdown numbers.
+    BreathPlayer breaths[4];
+    std::int16_t sprite_id = 0;
+    std::int32_t cam_x = 0, cam_y = 0, drawn_x = 0, drawn_y = 0;
+    BreathPlayer& breath_player(std::uint64_t link) {return breaths[link-0x1000];}
+    std::uint64_t handle(const BreathPlayer& p) {return 0x1000+static_cast<std::uint64_t>(&p-breaths);}
+    std::uint16_t slot_of(BreathPlayer& p) {return static_cast<std::uint16_t>(&p-breaths);}
+    std::int32_t can_act(BreathPlayer&) {return 1;}
+    template <class F> void for_each_active_player(F f) {for (BreathPlayer& p : breaths) f(p);}
+    void set_player_animation(BreathPlayer&, std::uint16_t, std::uint16_t anim, bool, std::int32_t) {
+        calls.push_back("player anim "+std::to_string(anim));
+    }
+    void player2_field_2e8(std::int32_t) {}
+    int touch_water(WaterEntity&, std::uint64_t, WaterEntity&) {return touching;}
+    bool tile_collision(WaterEntity&, std::uint8_t, std::uint8_t, std::uint8_t, std::int32_t, std::int32_t) {return false;}
+    bool on_screen(WaterEntity&) {return true;}
+    std::int16_t sprite_frame_id(WaterEntity&) {return sprite_id;}
+    std::int32_t sin256(std::int32_t) {return 0;}
+    void countdown_target(std::uint64_t, std::int32_t& x, std::int32_t& y) {x = cam_x; y = cam_y;}
+    void draw_sprite(WaterEntity&, std::int32_t x, std::int32_t y) {drawn_x = x; drawn_y = y;}
     int count(const std::string& s) const {int n = 0; for (auto& c : calls) n += c==s; return n;}
 };
 
@@ -219,6 +239,80 @@ int main() {
         p.jump_press = 1;
         state_run_on_water(p, w, e);
         assert(e.count("jump")==1&&p.state.callback==0&&p.y==(470<<16));
+    }
+    {   // A breath bubble: it wobbles up; the leader just above it breathes it, then it shrinks away.
+        Eng e;
+        WaterStatic w = make_static();
+        w.level = 100<<16;
+        w.sfx_breathe = 4;
+        WaterEntity b;
+        b.type = kBubble;
+        b.x = b.link_x = 50<<16;
+        b.y = 300<<16;
+        b.vy = -0x10000;
+        b.animation = 5;
+        b.frame_id = 4;
+        BreathPlayer& p = e.breaths[0];
+        p.underwater = 1;
+        p.x = 50<<16;
+        p.y = 310<<16;
+        p.vx = 0x30000;
+        p.air_timer = 900;
+        p.character = 1;
+        state_bubble(b, w, c, e);
+        assert(b.y==(299<<16)&&b.state.callback==kStateBubbleBreathed&&b.link==0x1000&&b.breathing==1);
+        assert(p.air_timer==0&&p.vx==0&&e.count("player anim 48")==1&&e.count("music 7")==1&&e.count("sfx 4")==1);
+        b.scale_x = b.scale_y = 0x30;
+        state_bubble_breathed(b, e);
+        assert(b.scale_x==0x18&&e.count("player anim 48")==2);
+        state_bubble_breathed(b, e);
+        assert(b.scale_x==0&&e.count("player anim 5")==1&&e.count("reset 7")==1);
+    }
+    {   // Out of the water a breath bubble goes.
+        Eng e;
+        WaterStatic w = make_static();
+        w.level = 100<<16;
+        WaterEntity b;
+        b.y = 100<<16;
+        b.vy = -0x10000;
+        b.type = kBubble;
+        b.animation = 5;
+        state_bubble(b, w, c, e);
+        assert(e.count("reset 7")==1);
+    }
+    {   // A countdown number rises under water, shows its digit out of it in place on the screen, pulses and goes.
+        Eng e;
+        WaterStatic w = make_static();
+        w.level = 100<<16;
+        WaterEntity n;
+        n.type = kCountdown;
+        n.link = 0x1000;
+        n.x = n.link_x = 40<<16;
+        n.y = 102<<16;
+        n.vy = -0x8800;
+        n.number = 3;
+        n.animation = 7;
+        n.frame_count = 4;
+        state_set(n.state, kStateCountdown, 0);
+        state_countdown(n, w, e);
+        assert(n.y==(102<<16)-0x8800&&n.state.callback==kStateCountdown&&n.angle==4);
+        draw_countdown(n, c, e);
+        assert(e.drawn_x==n.x&&e.drawn_y==n.y);
+        e.cam_x = 10<<16;
+        e.cam_y = 20<<16;
+        n.y = 99<<16;
+        state_countdown(n, w, e);
+        assert(n.state.callback==kStateCountdownEnd&&n.size_x==(30<<16)&&n.size_y==(79<<16));
+        e.cam_x = 12<<16;
+        draw_countdown(n, c, e);
+        assert(e.drawn_x==(42<<16)&&e.drawn_y==(99<<16));
+        n.angle = 0;
+        state_countdown_end(n, e);
+        assert(n.scale_x==0x200&&n.angle==6);
+        n.angle = 0x280;
+        n.scale_x = n.scale_y = 8;
+        state_countdown_end(n, e);
+        assert(n.scale_x==0&&e.count("reset 8")==1);
     }
     std::cout << "water: all checks pass\n";
 }

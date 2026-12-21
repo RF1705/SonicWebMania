@@ -9,11 +9,13 @@
 // static is the reconstructed WaterStatic itself: there is no static-variables file for the class, so its layout
 // need not be the original's, and the wake animator (the original's +0x4f0) follows it.
 //
+// The breath bubbles rise from a player under water and are breathed from (0x1b93e0, 0x1b9b40); the countdown
+// numbers rise and then pulse in place on the screen (0x1ba020, 0x1ba240, drawn by 0x1b80d0).
+//
 // Stand-ins:
-//  - the breath bubbles (0x1b93e0) and the countdown numbers (0x1ba020, drawn by 0x1b80d0) are not reconstructed:
-//    they go the frame after they are made; the bubblers (0x1b9c60), the pools (0x1ba550), the height triggers
-//    (0x1ba310) and the type 5 state (0x1b93d0) do nothing yet, and the water level's draw (0x1b82e0, its surface
-//    waves and the wake) draws nothing. Each logs once.
+//  - the bubblers (0x1b9c60), the pools (0x1ba550), the height triggers (0x1ba310) and the type 5 state (0x1b93d0)
+//    do nothing yet, and the water level's draw (0x1b82e0, its surface waves and the wake) draws nothing. Each logs
+//    once.
 //  - StaticUpdate (0x1bb000: the level moving to its target, HCZ's water-level sounds, the wake) is not
 //    reconstructed: the level stays where the water level's Create puts it.
 //  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
@@ -48,6 +50,8 @@ using s3k_layout::store;
 constexpr std::size_t kAnimator = 0x110 - offsetof(Animator, frameID);
 static_assert(kAnimator + sizeof(Animator) <= kWaterEntitySize, "the animator must end inside the entity");
 constexpr std::size_t kPlayerFlyTarget = 0x328; // a player's FlyToPlayer target: a pointer
+constexpr std::size_t kPlayerCamera    = 0x130; // a player's camera: a pointer
+constexpr std::size_t kPlayerAnimator  = 0x140 - offsetof(Animator, frameID); // the body animator (frame +0x140)
 
 // The Zone static's draw groups, as the original Zone's stage load sets them.
 constexpr std::uint8_t kGroup25e = 2, kGroup260 = 4, kGroup261 = 12, kGroup262 = 14;
@@ -79,8 +83,10 @@ sw::WaterContext Context()
             break;
         ++c.player_count;
     }
-    c.shield_slot = 0;
-    c.dust_class  = 0;
+    c.shield_slot  = 0;
+    c.dust_class   = 0;
+    c.zone_layers  = Zone ? Zone->fgLayers : 0;
+    c.field_4c3510 = 0;
     return c;
 }
 
@@ -96,6 +102,7 @@ struct Glue {
     uint8 *selfEntity = nullptr;
     std::deque<Cached<sw::WaterEntity>> waters;
     std::deque<Cached<sw::WaterPlayer>> players;
+    std::deque<Cached<sw::BreathPlayer>> breaths;
     sw::WaterDust scratchDust;
     sw::WaterShield scratchShield;
 
@@ -122,6 +129,7 @@ struct Glue {
     {
         for (Cached<sw::WaterEntity> &c : waters) store(c.v, c.e);
         for (Cached<sw::WaterPlayer> &c : players) store(c.v, c.e);
+        for (Cached<sw::BreathPlayer> &c : breaths) store(c.v, c.e);
     }
     /** Runs @p f on the entity of @p v itself (an engine call), keeping the cached struct in step. */
     template <class T, class F> auto OnEntity(std::deque<Cached<T>> &list, T &v, F f)
@@ -178,6 +186,48 @@ struct Glue {
     }
     std::int16_t hitbox_bottom(sw::WaterPlayer &p) { return Player_HitboxBottom(Where(players, p)); }
 
+    // --- The players the bubbles and countdown numbers look at ---
+    static uint8 *Pointer(std::uint64_t handle) { return reinterpret_cast<uint8 *>(static_cast<std::uintptr_t>(handle)); }
+    sw::BreathPlayer &breath_player(std::uint64_t link) { return Get(breaths, Pointer(link)); }
+    std::uint64_t handle(sw::BreathPlayer &p) { return reinterpret_cast<std::uintptr_t>(Where(breaths, p)); }
+    std::uint16_t slot_of(sw::BreathPlayer &p) { return static_cast<std::uint16_t>(RSDK.GetEntitySlot(Where(breaths, p))); }
+    std::int32_t can_act(sw::BreathPlayer &p) // 0x1df450
+    {
+        return OnEntity(breaths, p, [](uint8 *e) {
+            s3k_player_input::InputPlayer input;
+            load(input, e);
+            s3k_player_input::InputContext context;
+            context.player_class = Player->classID;
+            return s3k_player_input::can_act(input, context) ? 1 : 0;
+        });
+    }
+    template <class F> void for_each_active_player(F f)
+    {
+        void *e = nullptr;
+        while (Player && RSDK.GetActiveEntities(Player->classID, &e)) f(Get(breaths, static_cast<uint8 *>(e)));
+    }
+    void set_player_animation(sw::BreathPlayer &p, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+    {
+        OnEntity(breaths, p, [&](uint8 *e) {
+            RSDK.SetSpriteAnimation(frames, anim, reinterpret_cast<Animator *>(e + kPlayerAnimator), force, frame);
+            return 0;
+        });
+    }
+    void player2_field_2e8(std::int32_t value) // GetEntity(1) +0x2e8
+    {
+        std::memcpy(static_cast<uint8 *>(RSDK.GetEntity(1)) + 0x2e8, &value, sizeof(value));
+    }
+    void countdown_target(std::uint64_t link, std::int32_t &x, std::int32_t &y)
+    {
+        const uint8 *p      = Pointer(link);
+        const Entity *target = nullptr;
+        std::memcpy(&target, p + kPlayerCamera, sizeof(target));
+        if (!target)
+            target = reinterpret_cast<const Entity *>(p);
+        x = target->position.x;
+        y = target->position.y;
+    }
+
     // --- The water entities ---
     template <class F> void for_each_active_water(F f)
     {
@@ -191,6 +241,35 @@ struct Glue {
     {
         void *e = nullptr;
         while (RSDK.GetAllEntities(Water->classID, &e)) f(Get(waters, static_cast<uint8 *>(e)));
+    }
+    int touch_water(sw::WaterEntity &pool, std::uint64_t, sw::WaterEntity &other) // CheckObjectCollisionTouchBox
+    {
+        uint8 *poolEntity = Where(waters, pool);
+        store(pool, poolEntity);
+        return OnEntity(waters, other, [&](uint8 *e) {
+            return RSDK.CheckObjectCollisionTouchBox(poolEntity, reinterpret_cast<Hitbox *>(poolEntity + 0xcc), e,
+                                                     reinterpret_cast<Hitbox *>(w.hitbox_player))
+                       ? 1
+                       : 0;
+        });
+    }
+    bool tile_collision(sw::WaterEntity &water, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo)
+    {
+        return OnEntity(waters, water, [&](uint8 *e) { return RSDK.ObjectTileCollision(e, layers, mode, plane, xo, yo, false) != 0; });
+    }
+    bool on_screen(sw::WaterEntity &water)
+    {
+        return OnEntity(waters, water, [](uint8 *e) {
+            return RSDK.CheckOnScreen(e, &reinterpret_cast<Entity *>(e)->updateRange) != 0;
+        });
+    }
+    void draw_sprite(sw::WaterEntity &water, std::int32_t x, std::int32_t y)
+    {
+        OnEntity(waters, water, [&](uint8 *e) {
+            Vector2 position{ x, y };
+            RSDK.DrawSprite(animator(e), &position, false);
+            return 0;
+        });
     }
     int touch_pool(sw::WaterEntity &pool, std::uint64_t, sw::WaterPlayer &p) // CheckObjectCollisionTouchBox
     {
@@ -254,13 +333,19 @@ struct Glue {
         });
     }
     std::int32_t frame_id(sw::WaterEntity &water) { return animator(Where(waters, water))->frameID; }
+    std::int16_t sprite_frame_id(sw::WaterEntity &water) { return RSDK.GetFrameID(animator(Where(waters, water))); }
     std::uint16_t frame_count(sw::WaterEntity &water) { return animator(Where(waters, water))->frameCount; }
     void set_animation(int which, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
     {
-        // Only Create and StageLoad set an animation: the entity's is the one created's. The core's struct holds no
-        // animator field, so nothing needs reloading.
-        Animator *a = which == sw::kWakeAnimator ? &Water->wakeAnimator : animator(selfEntity);
-        RSDK.SetSpriteAnimation(frames, anim, a, force, frame);
+        if (which == sw::kWakeAnimator) {
+            RSDK.SetSpriteAnimation(frames, anim, &Water->wakeAnimator, force, frame);
+            return;
+        }
+        // The entity's own: the one updated or created. Its struct holds the animator's fields: keep it in step.
+        OnEntity(waters, Get(waters, selfEntity), [&](uint8 *e) {
+            RSDK.SetSpriteAnimation(frames, anim, animator(e), force, frame);
+            return 0;
+        });
     }
 
     // --- Sound, palette, maths ---
@@ -269,6 +354,7 @@ struct Glue {
     void music(int, int) {}   // Stand-in: the Music object.
     std::int32_t rand(std::int32_t lo, std::int32_t hi) { return RSDK.Rand(lo, hi); }
     std::int32_t sin(std::int32_t angle) { return RSDK.Sin512(angle); }
+    std::int32_t sin256(std::int32_t angle) { return RSDK.Sin256(angle); }
     std::uint32_t palette(std::uint8_t bank, std::uint8_t i) { return RSDK.GetPaletteEntry(bank, i); }
     void set_palette(std::uint8_t bank, std::uint8_t i, std::uint32_t colour) { RSDK.SetPaletteEntry(bank, i, colour); }
 
@@ -290,8 +376,11 @@ void Water_Update(void)
         case 0: break;
         case sw::kStateWater: sw::state_water(self, Water->body, c, glue); break;
         case sw::kStateSplash: sw::state_splash(self, Water->body, glue); break;
-        case sw::kStateBubble: ReportStandIn(self.state.callback, "breath bubble state"); glue.reset(self); break;
-        case sw::kStateCountdown: ReportStandIn(self.state.callback, "countdown number state"); glue.reset(self); break;
+        case sw::kStateBubble: sw::state_bubble(self, Water->body, c, glue); break;
+        case sw::kStateBubbleHeld: break; // 0x1b93c0: only its debug name
+        case sw::kStateBubbleBreathed: sw::state_bubble_breathed(self, glue); break;
+        case sw::kStateCountdown: sw::state_countdown(self, Water->body, glue); break;
+        case sw::kStateCountdownEnd: sw::state_countdown_end(self, glue); break;
         default: ReportStandIn(self.state.callback, "state"); break;
     }
 }
@@ -309,6 +398,11 @@ void Water_Draw(void)
         case sw::kDrawSprite: { // 0x1b80b0: the animator at the entity's position
             Entity *entity = reinterpret_cast<Entity *>(e);
             RSDK.DrawSprite(reinterpret_cast<Animator *>(e + kAnimator), &entity->position, false);
+            break;
+        }
+        case sw::kDrawCountdown: {
+            Glue glue(Water->body);
+            sw::draw_countdown(glue.Self(e), Context(), glue);
             break;
         }
         default: ReportStandIn(draw, "draw"); break;

@@ -27,18 +27,22 @@ from unicorn.x86_const import (UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_
 
 ROOT = Path(__file__).resolve().parent
 BASE = 0x140000000
-ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50]
+ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50, 0x1b93e0, 0x1b9b40, 0x1ba020, 0x1ba240, 0x1b80d0]
 SCENE = 0x340000000
 API, STUBS, DONE, STACK = 0x310000000, 0x320000000, 0x360000000, 0x7ff00000
-WATER_CLASS, DUST_CLASS = 23, 31
+WATER_CLASS, DUST_CLASS, PLAYER_CLASS = 23, 31, 7
 NPOOL, NNEW, ESIZE = 4, 40, 0x200
 SELF_SLOT, POOL_SLOT0 = 19, 20
 CALLEES = {0x1df450: 'can_act', 0x1e5670: 'physics', 0x1d50a0: 'jingle', 0x1d6e70: 'music', 0x1ba310: 'height',
            0x1deb50: 'air', 0x1ddbb0: 'jump'}
 API_STUBS = {0x18: 'active', 0x20: 'all', 0x38: 'entity', 0x40: 'slot', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder',
              0x130: 'sin', 0x180: 'rand', 0x278: 'set_pal', 0x280: 'get_pal', 0x388: 'anim', 0x3c8: 'process',
-             0x378: 'load', 0x3b0: 'hitbox', 0x410: 'touch', 0x4c8: 'sfx_id', 0x4d0: 'sfx'}
+             0x378: 'load', 0x3b0: 'hitbox', 0x410: 'touch', 0x4c8: 'sfx_id', 0x4d0: 'sfx', 0x80: 'screen',
+             0x158: 'sin256', 0x3b8: 'frameid', 0x430: 'tile', 0x2e8: 'draw'}
 PLAYER_STATES = [0x1e89e0, 0x1ec560, 0x1b8d50, 0x1ea160, 0x1e63a0, 0x1e7ac0]
+BREATH_STATES = [0x1e89e0, 0x1ec820, 0x1eaa20, 0x1e69b0, 0x1e7c10, 0x15fa20, 0x197900, 0x197820, 0x1979e0, 0x197740,
+                 0x1e63a0, 0x1ea160, 0x1e7ac0]
+STATE_HELD, STATE_COUNTDOWN, STATE_COUNTDOWN_END = 0x1b93c0, 0x1ba020, 0x1ba240
 FOLDERS = ['CPZ', 'AIZ', '3K_HCZ1', '3K_HCZ2', 'HCZ']
 LOGN = 1400
 
@@ -62,15 +66,18 @@ def slot_fields(name, off):
     return [(f'{name}.callback', 'S', off), (f'{name}.timer', 'i', off + 8), (f'{name}.priority', 'B', off + 0xf)]
 
 
-WATERF = [('x', 'i', 8), ('y', 'i', 0xc), ('scale_x', 'i', 0x10), ('scale_y', 'i', 0x14), ('vy', 'i', 0x1c),
+WATERF = [('x', 'i', 8), ('y', 'i', 0xc), ('scale_x', 'i', 0x10), ('scale_y', 'i', 0x14), ('vx', 'i', 0x18), ('vy', 'i', 0x1c),
           ('range_x', 'i', 0x20), ('range_y', 'i', 0x24), ('angle', 'i', 0x28), ('alpha', 'i', 0x2c),
-          ('field_44', 'i', 0x44), ('active', 'B', 0x54), ('direction', 'B', 0x56), ('draw_group', 'B', 0x57),
+          ('field_44', 'i', 0x44), ('tile_collisions', 'i', 0x48), ('active', 'B', 0x54), ('direction', 'B', 0x56), ('draw_group', 'B', 0x57),
           ('draw_fx', 'B', 0x5b), ('ink', 'B', 0x5c), ('visible', 'B', 0x5d)]
 WATERF += slot_fields('state', 0x60) + slot_fields('draw', 0x70)
 WATERF += [('type', 'B', 0x80), ('link', 'Q', 0x88), ('link_x', 'i', 0x90), ('number', 'i', 0x9c),
            ('size_x', 'i', 0xa4), ('size_y', 'i', 0xa8), ('button_tag', 'i', 0xb8), ('priority', 'B', 0xc4),
            ('hitbox_l', 'h', 0xcc), ('hitbox_t', 'h', 0xce), ('hitbox_r', 'h', 0xd0), ('hitbox_b', 'h', 0xd2),
-           ('surface_waves', 'i', 0x100)]
+           ('surface_waves', 'i', 0x100), ('flags_96', 'B', 0x96), ('breathing', 'B', 0xa0), ('speed', 'i', 0xb4),
+           ('popping', 'i', 0xd4), ('pop_timer', 'i', 0xd8), ('field_dc', 'i', 0xdc), ('players', 'H', 0xe0),
+           ('extra_vx', 'i', 0xe4), ('extra_vy', 'i', 0xe8), ('alt_vx', 'i', 0xec), ('alt_vy', 'i', 0xf0),
+           ('frame_id', 'i', 0x110), ('animation', 'H', 0x114), ('frame_count', 'H', 0x11e)]
 PLAYERF = [('x', 'i', 8), ('y', 'i', 0xc), ('vx', 'i', 0x18), ('vy', 'i', 0x1c), ('interaction', 'i', 0x4c),
            ('direction', 'B', 0x56), ('draw_group', 'B', 0x57), ('shield', 'B', 0xe8)]
 PLAYERF += slot_fields('state', 0xf0) + slot_fields('next_air_state', 0x100)
@@ -79,7 +86,10 @@ PLAYERF += [('air_timer', 'i', 0x1c0), ('invincible_timer', 'i', 0x1c4), ('under
 RUNF = [('y', 'i', 0xc), ('vx', 'i', 0x18)] + slot_fields('state', 0xf0) + [('animation', 'H', 0x144),
         ('jumping', 'i', 0x1f0), ('input_left', 'i', 0x2b0), ('input_right', 'i', 0x2b4), ('jump_press', 'i', 0x2b8)]
 DUSTF = [('vy', 'i', 0x1c), ('draw_group', 'B', 0x57)] + slot_fields('state', 0x60) + [('frame', 'H', 0x92)]
-SHIELDF = slot_fields('state', 0x68)
+SHIELDF = [('visible', 'B', 0x5d)] + slot_fields('state', 0x68)
+BREATHF = [('x', 'i', 8), ('y', 'i', 0xc), ('vx', 'i', 0x18), ('vy', 'i', 0x1c), ('ground_vel', 'i', 0x34), ('shield', 'B', 0xe8)]
+BREATHF += slot_fields('state', 0xf0) + [('animation', 'H', 0x144), ('ani_frames', 'H', 0x190), ('character', 'i', 0x1a8),
+                                         ('air_timer', 'i', 0x1c0), ('underwater', 'i', 0x1dc), ('sidekick', 'i', 0x20c)]
 WSF = [('class_id', 'H', 0), ('active', 'B', 2), ('level', 'i', 4), ('base_level', 'i', 8), ('target_level', 'i', 0xc)]
 WSF += [(f'breath_timer[{k}]', 'i', 0x14 + 4 * k) for k in range(4)] + [(f'bubble_timer[{k}]', 'i', 0x24 + 4 * k) for k in range(4)]
 WSF += [(f'field_34[{k}]', 'i', 0x34 + 4 * k) for k in range(4)]
@@ -94,7 +104,8 @@ WSF += [(f'run_x[{k}]', 'i', 0x4d8 + 4 * k) for k in range(4)] + [(f'run_directi
 CTXF = [('game_mode', 'scene0', 'i', 0), ('stage_kind', 'scene4c3', 'i', 0x404), ('field_4c34dc', 'scene4c3', 'i', 0x4dc),
         ('zone_timer', 'zs', 'i', 0x14c), ('zone_group_25e', 'zs', 'B', 0x25e), ('zone_group_260', 'zs', 'B', 0x260),
         ('zone_group_261', 'zs', 'B', 0x261), ('zone_group_262', 'zs', 'B', 0x262),
-        ('player_count', 'ps', 'i', 0x1170), ('shield_slot', 'ps', 'H', 0x1174), ('dust_class', 'ds', 'H', 0)]
+        ('player_count', 'ps', 'i', 0x1170), ('shield_slot', 'ps', 'H', 0x1174), ('dust_class', 'ds', 'H', 0),
+        ('zone_layers', 'zs', 'B', 0x240), ('field_4c3510', 'scene4c3', 'i', 0x510)]
 CTYPES = {'i': 'std::int32_t', 'I': 'std::uint32_t', 'B': 'std::uint8_t', 'H': 'std::uint16_t', 'h': 'std::int16_t',
           'Q': 'std::uint64_t'}
 
@@ -134,7 +145,7 @@ def _wrapper():
     wsl, wss = _io('w', WSF, f'R[{IDX["ws"]}]')
     cl, _ = _io('c', CTXF, None)
     fns = _fn('water', 'WaterEntity', WATERF) + _fn('player', 'WaterPlayer', PLAYERF) + _fn('dust', 'WaterDust', DUSTF)
-    fns += _fn('shield', 'WaterShield', SHIELDF) + _fn('run', 'RunPlayer', RUNF)
+    fns += _fn('shield', 'WaterShield', SHIELDF) + _fn('run', 'RunPlayer', RUNF) + _fn('breath', 'BreathPlayer', BREATHF)
     return r'''
 #include <cstring>
 #include <deque>
@@ -150,13 +161,15 @@ static void add(long long a, long long b = 0, long long c = 0, long long d = 0, 
 static unsigned char** R;
 %(fns)s
 static int hash(const char* s) { int h = 0; for (; *s; ++s) h = (h * 31 + (unsigned char)*s) & 0xffff; return h; }
+static long long sin256_of(long long a) { return (long long)(int)((((unsigned)a * 2246822519u) >> 9) & 0x1ff) - 256; }
 static long long sin_of(long long a) { return (long long)(int)((((unsigned)a * 2654435761u) >> 7) & 0x3ff) - 512; }
 static unsigned pal_of(int bank, int i) { return (unsigned)(bank * 0x10001 + i * 0x9e3779b1u); }
 struct Seq { const int* v; int n, k; int next() { return k < n ? v[k++] : 0; } };
 // Where each entity lives: the region and its offset, and its emulator address.
 struct Ent { unsigned char* b; unsigned long long addr; long long id; };
 struct Eng {
-    Seq rnd, act, touch;
+    Seq rnd, act, touch, misc;
+    BreathPlayer breath[4];
     int folders;   // bit k: FOLDERS[k] matches
     int nnew = 0;
     WaterPlayer players[4];
@@ -258,6 +271,33 @@ struct Eng {
     void drown_jingle(int t) { add(6, t); }
     void music(int a, int b) { add(7, a, b); }
     void air_control(RunPlayer&) { add(20); }
+    int bindex(const BreathPlayer& p) { return (int)(&p - breath); }
+    BreathPlayer& breath_player(std::uint64_t link) {
+        for (int k = 0; k < 4; ++k) if (link == 0x%(p0)xull + 0x1000ull * k) return breath[k];
+        return breath[0];
+    }
+    std::uint64_t handle(const BreathPlayer& p) { return 0x%(p0)xull + 0x1000ull * bindex(p); }
+    std::uint16_t slot_of(BreathPlayer& p) { return (std::uint16_t)bindex(p); }
+    std::int32_t can_act(BreathPlayer& p) { add(15, bindex(p)); return act.next(); }
+    template <class F> void for_each_active_player(F f) { add(17, 0, %(pc)d); for (int k = 0; k < 4; ++k) f(breath[k]); }
+    void set_player_animation(BreathPlayer& p, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame) {
+        add(9, 10 + bindex(p), frames, anim, force, frame);
+    }
+    void player2_field_2e8(std::int32_t v) { std::memcpy(R[%(ip0)d + 1] + 0x2e8, &v, 4); }
+    int touch_water(WaterEntity&, std::uint64_t h, WaterEntity&) { add(14, id_of(h), %(self_slot)d); return touch.next(); }
+    bool tile_collision(WaterEntity&, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo) {
+        add(22, layers, mode, plane, xo, yo); return misc.next() != 0;
+    }
+    bool on_screen(WaterEntity&) { add(23, %(self_slot)d); return misc.next() != 0; }
+    std::int16_t sprite_frame_id(WaterEntity&) { add(24); return (std::int16_t)misc.next(); }
+    std::int32_t sin256(std::int32_t a) { return (std::int32_t)sin256_of(a); }
+    void countdown_target(std::uint64_t link, std::int32_t& x, std::int32_t& y) {
+        unsigned char* b = R[%(ip0)d + bindex(breath_player(link))];
+        std::uint64_t cam; std::memcpy(&cam, b + 0x130, 8);
+        if (cam) { std::memcpy(&x, R[%(itgt)d] + 8, 4); std::memcpy(&y, R[%(itgt)d] + 0xc, 4); }
+        else { std::memcpy(&x, b + 8, 4); std::memcpy(&y, b + 0xc, 4); }
+    }
+    void draw_sprite(WaterEntity& s, std::int32_t x, std::int32_t y) { add(25, x, y, s.direction, s.draw_fx); }
     void jump_start(RunPlayer&) { add(21); }
     std::int16_t hitbox_bottom(RunPlayer&) { return hitbox_bottom(players[0]); }
     std::int16_t hitbox_bottom(WaterPlayer& p) {
@@ -299,6 +339,8 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     %(cl)s
     Eng e;
     e.rnd = Seq{seq, nseq, 0}; e.act = Seq{seq + nseq, nseq, 0}; e.touch = Seq{seq + 2 * nseq, nseq, 0};
+    e.misc = Seq{seq + 3 * nseq, nseq, 0};
+    for (int k = 0; k < 4; ++k) load_breath(e.breath[k], R[%(ip0)d + k]);
     e.folders = folders; e.shield_slot = c.shield_slot;
     for (int k = 0; k < 4; ++k) load_player(e.players[k], R[%(ip0)d + k]);
     WaterEntity self; load_water(self, R[%(iself)d]); e.self = &self;
@@ -309,6 +351,11 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     case 1: stage_load(w, c, e); break;
     case 2: state_water(self, w, c, e); break;
     case 3: state_splash(self, w, e); break;
+    case 5: state_bubble(self, w, c, e); break;
+    case 6: state_bubble_breathed(self, e); break;
+    case 7: state_countdown(self, w, e); break;
+    case 8: state_countdown_end(self, e); break;
+    case 9: draw_countdown(self, c, e); break;
     default: {
         RunPlayer rp; load_run(rp, R[%(ip0)d]);
         state_run_on_water(rp, w, e);
@@ -318,6 +365,7 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     }
     }
     for (int k = 0; k < 4; ++k) store_player(e.players[k], R[%(ip0)d + k]);
+    if (which >= 5) for (int k = 0; k < 4; ++k) store_breath(e.breath[k], R[%(ip0)d + k]);
     store_water(self, R[%(iself)d]);
     for (std::size_t k = 0; k < e.made_water.size(); ++k) store_water(e.made_water[k], e.made_water_at[k].b);
     for (std::size_t k = 0; k < e.made_dust.size(); ++k) store_dust(e.made_dust[k], e.made_dust_at[k].b);
@@ -328,7 +376,7 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
            npool=NPOOL, pools=REGIONS['pools'][0], pool0=POOL_SLOT0, es=ESIZE, nnew=NNEW, new=REGIONS['new'][0],
            shield=SHIELD, misc=MISC, wc=WATER_CLASS, ip0=IDX['p0'], iself=IDX['self'], ipools=IDX['pools'],
            inew=IDX['new'], ishield=IDX['shield'], imisc=IDX['misc'], itgt=IDX['tgt'], ihb=IDX['hb'],
-           idef=IDX['defhb'], isinfo=IDX['sinfo'])
+           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS)
 
 
 class Log(ctypes.Structure):
@@ -355,6 +403,10 @@ def s32(x):
 
 def sin_of(a):
     return ((((a & 0xffffffff) * 2654435761) & 0xffffffff) >> 7 & 0x3ff) - 512
+
+
+def sin256_of(a):
+    return ((((a & 0xffffffff) * 2246822519) & 0xffffffff) >> 9 & 0x1ff) - 256
 
 
 def pal_of(bank, i):
@@ -460,7 +512,7 @@ class WaterEmu:
         ret = 0
         if kind in ('active', 'all'):
             cls = rcx & 0xffff
-            items = [SELF] + POOL_ADDR
+            items = PLAYER_ADDR if cls == PLAYER_CLASS else [SELF] + POOL_ADDR
             cur = struct.unpack('<Q', bytes(mu.mem_read(rdx, 8)))[0]
             if cur == 0:
                 self.log.append((17, 0 if kind == 'active' else 1, cls, 0, 0, 0))
@@ -495,6 +547,8 @@ class WaterEmu:
             ret = pal_of(rcx & 0xff, rdx & 0xff)
         elif kind == 'anim':
             which = 0 if r8 == SELF + 0x108 else 1 if r8 == WS + 0x4f0 else 9
+            if r8 - 0x138 in PLAYER_ADDR:
+                which = 10 + PLAYER_ADDR.index(r8 - 0x138)
             rsp = mu.reg_read(UC_X86_REG_RSP)
             frame = s32(struct.unpack('<I', bytes(mu.mem_read(rsp + 0x28, 4)))[0])
             self.log.append((9, which, rcx & 0xffff, rdx & 0xffff, r9 & 0xff, frame))
@@ -519,11 +573,33 @@ class WaterEmu:
             assert rdx == rcx + 0xcc and r9 == WS + 0x9a
             self.log.append((14, self.id_of(rcx), self.id_of(r8), 0, 0, 0))
             ret = self.next(2)
+        elif kind == 'screen':
+            assert rdx == rcx + 0x20
+            self.log.append((23, self.id_of(rcx), 0, 0, 0, 0))
+            ret = self.next(3)
+        elif kind == 'sin256':
+            ret = sin256_of(rcx & 0xffffffff)
+        elif kind == 'frameid':
+            assert rcx == SELF + 0x108
+            self.log.append((24, 0, 0, 0, 0, 0))
+            ret = self.next(3) & 0xffff
+        elif kind == 'tile':
+            rsp = mu.reg_read(UC_X86_REG_RSP)
+            xo, yo, setpos = struct.unpack('<iiI', bytes(mu.mem_read(rsp + 0x28, 4)) + bytes(mu.mem_read(rsp + 0x30, 4))
+                                           + bytes(mu.mem_read(rsp + 0x38, 4)))
+            assert rcx == SELF and setpos & 0xff == 0
+            self.log.append((22, rdx & 0xffff, r8 & 0xff, r9 & 0xff, xo, yo))
+            ret = self.next(3)
+        elif kind == 'draw':
+            assert rcx == SELF + 0x108 and r8 & 0xffffffff == 0
+            x, y = struct.unpack('<ii', bytes(mu.mem_read(rdx, 8)))
+            d, fx = bytes(mu.mem_read(SELF + 0x56, 1))[0], bytes(mu.mem_read(SELF + 0x5b, 1))[0]
+            self.log.append((25, x, y, d, fx, 0))
         mu.reg_write(UC_X86_REG_RAX, ret & 0xffffffffffffffff)
 
     def run(self, which, regions, seq, folders, data):
         mu = self.mu
-        self.log, self.seq, self.pos, self.folders, self.nnew = [], seq, [0, 0, 0], folders, 0
+        self.log, self.seq, self.pos, self.folders, self.nnew = [], seq, [0, 0, 0, 0], folders, 0
         self.shield_slot = struct.unpack_from('<H', regions['ps'], 0x1174)[0]
         for name, buf in regions.items():
             mu.mem_write(REGIONS[name][0], bytes(buf))
@@ -549,7 +625,7 @@ AIR_STEPS = [0, 359, 360, 659, 660, 959, 960, 1079, 1080, 1139, 1140, 1199, 1200
 def scenario(r):
     """A random water: the entity, the players and pools, the statics and the scene's values."""
     regions = {n: bytearray(r.getrandbits(8) for _ in range(size)) for n, (_, size) in REGIONS.items()}
-    which = r.choice([0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4])
+    which = r.choice([0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9])
     s = regions['self']
     put(s, 'B', 0x80, r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, r.getrandbits(8)]))
     put(s, 'B', 0xc4, r.choice([0, 1, 2, 3, r.getrandbits(8)]))
@@ -625,6 +701,7 @@ def scenario(r):
     seq = [r.choice([0, 1, 1, 2, 3, r.randint(-3, 20)]) for _ in range(n)]
     seq += [r.choice([1, 1, 1, 0, 2]) for _ in range(n)]
     seq += [r.choice([0, 0, 1, 2]) for _ in range(n)]
+    seq += [r.choice([0, 0, 1, 1, 0x39, r.randint(-2, 0x40)]) for _ in range(n)]
     folders = r.getrandbits(5)
     data = r.choice([0, 0, 0, 1, 6, 7, 8, 3, r.getrandbits(8), r.getrandbits(64)])
     if which == 4:   # running on the water: player 1 is SceneInfo's entity
@@ -635,13 +712,88 @@ def scenario(r):
             put(p, 'i', off, r.choice([0, 0, 0, 1, r.randint(-2, 2)]))
         put(p, 'i', 0x18, r.choice([0x70000, -0x70000, 0x6ffff, -0x6ffff, 0x70c00, -0x70c00, 0xbff, -0xbff, 0xc00,
                                     0, -0x80000000, r.randint(-0x100000, 0x100000)]))
+    put(ps, 'H', 0, PLAYER_CLASS)
+    if which >= 5:
+        bubbles(r, which, regions, level)
     return which, regions, seq, folders, data
+
+
+def bubbles(r, which, regions, level):
+    """A breath bubble, a bubbler's bubble or a countdown number, with players about it."""
+    s = regions['self']
+    x, y = r.randint(0x1000000, 0x8000000), level + r.choice([-0x10000, -1, 0, 1, 0x10000, r.randint(-0x400000, 0x400000)])
+    put(s, 'i', 8, x)
+    put(s, 'i', 0xc, s32(y))
+    put(s, 'Q', 0x88, r.choice(([0] if which == 5 else []) + PLAYER_ADDR))
+    put(s, 'H', 0x114, r.choice([3, 4, 5, 6, 7, 7, 8, 5, r.getrandbits(16)]))
+    count = r.choice([0, 1, 6, 14, 16])
+    put(s, 'H', 0x11e, count)
+    put(s, 'i', 0x110, r.choice([0, 2, 3, 3, 4, 4, 11, 12, 12, 13, count - 1, count - 1, r.randint(-1, 20)]))
+    put(s, 'i', 0xb4, r.choice([-1, 0, 0, 0x100, -0x80, s32(r.getrandbits(32))]))
+    put(s, 'i', 0x48, r.choice([1, 1, 0, 2]))
+    put(s, 'i', 0xd4, r.choice([0, 0, 0, 1]))
+    put(s, 'i', 0xd8, r.choice([16, 0, 1, 5, -1, 17]))
+    put(s, 'i', 0xdc, r.choice([0, 0, 1, -1]))
+    put(s, 'H', 0xe0, r.choice([0, 0, 1, 2, 0xf, r.getrandbits(16)]))
+    put(s, 'B', 0x96, r.choice([0, 1, 2]))
+    put(s, 'B', 0xa0, r.choice([0, 1, 2]))
+    for off in (0xe4, 0xe8, 0xec, 0xf0):
+        put(s, 'i', off, r.choice([0, 0, 0, 0x10000, s32(r.getrandbits(32))]))
+    put(s, 'i', 0x28, r.choice([0, 4, 0x1fe, 0x27b, 0x27f, 0x280, 0x300, s32(r.getrandbits(32))]))
+    put(s, 'i', 0x10, r.choice([8, 9, 0x18, 0x19, 0x100, 0, -1]))
+    put(s, 'i', 0x9c, r.choice([0, 1, 5, r.getrandbits(16)]))
+    if which == 9:
+        put(s, 'Q', 0x60, BASE + r.choice([STATE_COUNTDOWN, STATE_COUNTDOWN_END, 0x1b93e0]))
+    put(regions['scene4c3'], 'i', 0x510, r.choice([3, 3, 0, r.randint(-1, 5)]))
+    for k in range(4):
+        p = regions[f'p{k}']
+        put(p, 'Q', 0xf0, BASE + r.choice(BREATH_STATES))
+        put(p, 'H', 0x144, r.choice([0x1e, 0x2f, 0x32, 0x30, 0x52, 0x50, 0x4e, 0x4d, 0x4c, 0x4b, 0x4a, 0x47, 0x46, 5,
+                                     r.getrandbits(16)]))
+        put(p, 'i', 0x1a8, r.choice([1, 2, 2, 4, 4, 8]))
+        put(p, 'Q', 0x130, r.choice([0, TGT]))
+        put(p, 'i', 0x1dc, r.choice([0, 1, 1, 2]))
+        put(p, 'B', 0xe8, r.choice([0, 0, 2, 3]))
+        put(p, 'i', 0x8, s32(x + r.choice([-0x100001, -0x100000, 0, 0x100000, 0x100001, r.randint(-0x200000, 0x200000)])))
+        put(p, 'i', 0xc, s32(y + r.choice([-0x100001, -0x100000, 0, 1, 0x100000, 0x100001, r.randint(-0x200000, 0x200000)])))
+    if r.random() < 0.7:   # a player at the bubble, under water, that can breathe it
+        p = regions[f'p{r.randrange(4)}']
+        put(p, 'i', 0x1dc, 1)
+        put(p, 'B', 0xe8, r.choice([0, 0, 0, 2]))
+        put(p, 'i', 0x8, s32(x + r.choice([-0x100000, 0, 0x10000, 0x100000, 0x100001])))
+        anim = r.choice([0x1e, 0x1e, 0x2f, 0x30, 0x32, 0x52, 0x50, 0x4e, 0x4d, 0x4c, 0x4b, 0x4a, 0x47, 0x46, 5, 5])
+        put(p, 'H', 0x144, anim)
+        put(p, 'i', 0x1a8, r.choice([1, 2, 4]))
+        if r.random() < 0.7:   # the bubble ready to breathe
+            put(s, 'i', 0xd4, 0)
+            put(s, 'i', 0x110, r.choice([4, 5, 13]))
+            put(s, 'H', 0x114, r.choice([5, 7, 3]))
+        put(p, 'i', 0xc, s32(y + r.choice([1, 0x80000, 0x100000, 0x100001, 0, -0x100000, -0x100001])))
+        if r.random() < 0.3:
+            put(p, 'Q', 0xf0, BASE + 0x15fa20)
+            put(p, 'H', 0x144, 0x2f)
+    for k in range(NPOOL):
+        if r.random() < 0.4:
+            put(regions['pools'], 'Q', ESIZE * k + 0x60, BASE + STATE_HELD)
+            put(regions['pools'], 'B', ESIZE * k + 0x6f, 0)
+        put(regions['pools'], 'H', ESIZE * k + 0xe0, r.choice([0, 1, 2, 4, 8, r.getrandbits(16)]))
+    if r.random() < 0.15:   # a big bubble with its players, popping out of the water
+        put(s, 'H', 0x114, 7)
+        put(s, 'i', 0xc, s32(level - 0x10000))
+        for off in (0x1c, 0xe4, 0xe8, 0xec, 0xf0, 0xdc):
+            put(s, 'i', off, 0)
+        put(s, 'H', 0xe0, 0xf)
+        put(s, 'i', 0xb4, 0)
+        for k in range(4):
+            if r.random() < 0.6:
+                put(regions[f'p{k}'], 'Q', 0xf0, BASE + 0x15fa20)
+                put(regions[f'p{k}'], 'H', 0x144, r.choice([0x2f, 0x2f, 0x2e]))
 
 
 def compare(dll, emu, inputs):
     which, regions, seq, folders, data = inputs
-    n = len(seq) // 3
-    want, want_log = emu.run(which, regions, [seq[:n], seq[n:2 * n], seq[2 * n:]], folders, data)
+    n = len(seq) // 4
+    want, want_log = emu.run(which, regions, [seq[:n], seq[n:2 * n], seq[2 * n:3 * n], seq[3 * n:]], folders, data)
     bufs = [(ctypes.c_ubyte * len(regions[nm])).from_buffer_copy(regions[nm]) for nm in NAMES]
     ptrs = (ctypes.POINTER(ctypes.c_ubyte) * len(NAMES))(*[ctypes.cast(b, ctypes.POINTER(ctypes.c_ubyte)) for b in bufs])
     sq = (ctypes.c_int * len(seq))(*[s32(v) for v in seq])
