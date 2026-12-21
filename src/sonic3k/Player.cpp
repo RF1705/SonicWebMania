@@ -1066,6 +1066,7 @@ void RegisterObjects()
     Zone_Register();
     Camera_Register();
     BoundsMarker_Register();
+    FXAniTiles_Register();
     Player_Register();
 }
 
