@@ -943,6 +943,7 @@ void RegisterObjects()
     TitleSeq_Register();
     Zone_Register();
     Camera_Register();
+    BoundsMarker_Register();
     Player_Register();
 }
 

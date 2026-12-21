@@ -216,7 +216,8 @@ set(SWM_S3K_CORES
     player_glide.hpp:s3k_player::GlidePlayer
     player_climb.hpp:s3k_player::ClimbPlayer
     player_hammer.hpp:s3k_player::HammerPlayer
-    camera.hpp:s3k_camera::CameraEntity,s3k_camera::CameraTarget)
+    camera.hpp:s3k_camera::CameraEntity,s3k_camera::CameraTarget
+    bounds_marker.hpp:s3k_bounds::BoundsMarker,s3k_bounds::BoundsPlayer,s3k_bounds::BoundsCamera)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -234,6 +235,7 @@ add_custom_command(
 )
 add_library(swm_sonic3k STATIC
     src/sonic3k/Camera.cpp
+    src/sonic3k/BoundsMarker.cpp
     src/sonic3k/Game.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp

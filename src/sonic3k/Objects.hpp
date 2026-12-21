@@ -67,6 +67,11 @@ struct ObjectZone {
     int32 timer;
     int32 cameraBoundsL[4], cameraBoundsR[4], cameraBoundsT[4], cameraBoundsB[4];
     int32 playerBoundsL[4], playerBoundsR[4], playerBoundsT[4], playerBoundsB[4];
+    // +0x1d0..+0x21c: the death bound per player (16.16) and whether each player bound is in force.
+    int32 deathBoundary[4];
+    int32 playerBoundActiveL[4], playerBoundActiveR[4], playerBoundActiveT[4], playerBoundActiveB[4];
+    uint16 fgLayer;  // +0x244: the layer BoundsMarker's OpenLock measures (FG Low)
+    uint8 drawGroup; // +0x262: the objects' draw group
 };
 extern ObjectZone *Zone;
 
@@ -96,6 +101,25 @@ void Camera_Register();
 EntityCamera *Camera_SetTargetEntity(int32 screen, void *target);
 /** ShakeScreen 0x1c1f30: the first camera of @p screen shakes. */
 void Camera_ShakeScreen(int32 screen, int32 x, int32 y, int32 periodX, int32 periodY);
+
+// ---------------------------------------------------------------------------------------------------
+// BoundsMarker: narrows the Zone's camera and player bounds while a player is near it (the original's
+// layout, as the Player's).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kBoundsMarkerEntitySize = 0x1a8;
+
+struct EntityBoundsMarker {
+    RSDK_ENTITY
+    uint8 body[kBoundsMarkerEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityBoundsMarker, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectBoundsMarker {
+    RSDK_OBJECT
+};
+extern ObjectBoundsMarker *BoundsMarker;
+
+void BoundsMarker_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // TitleSeq: the title screen's sequence. Not the original yet: there is no title screen, so the title

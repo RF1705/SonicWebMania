@@ -50,8 +50,9 @@ void Zone_StageLoad(void)
     if (high < LAYER_COUNT)
         Zone->fgLayers |= 1 << high;
 
-    // Stand-in for the original's bounds: the whole foreground for every screen's camera, and the same for
-    // the players (16.16). The original narrows them with BoundsMarker objects (not implemented yet).
+    // Stand-in for the original's bounds (its stage load is not reconstructed): the whole foreground for
+    // every screen's camera, and the same for the players (16.16); the BoundsMarker objects narrow them.
+    // The left and right player bounds in force, the top and bottom not, the death bound at the bottom.
     TileLayer *layer   = low < LAYER_COUNT ? RSDK.GetTileLayer(low) : nullptr;
     const int32 width  = layer ? layer->width << 4 : 0x7fff;
     const int32 height = layer ? layer->height << 4 : 0x7fff;
@@ -65,7 +66,14 @@ void Zone_StageLoad(void)
         Zone->playerBoundsR[i] = width << 16;
         Zone->playerBoundsT[i] = 0;
         Zone->playerBoundsB[i] = height << 16;
+        Zone->deathBoundary[i] = height << 16;
+        Zone->playerBoundActiveL[i] = 1;
+        Zone->playerBoundActiveR[i] = 1;
+        Zone->playerBoundActiveT[i] = 0;
+        Zone->playerBoundActiveB[i] = 0;
     }
+    Zone->fgLayer   = low < LAYER_COUNT ? low : 0;
+    Zone->drawGroup = 2; // stand-in: the original's value comes from its stage load
     PlayZoneMusic();
 }
 
