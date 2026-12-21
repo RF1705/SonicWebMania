@@ -55,13 +55,22 @@ struct ObjectPlayer {
 extern ObjectPlayer *Player;
 
 void Player_Register();
+/** A new game: the lives, score and next-life score the players start an act with (Player static +0x1230..+0x1238)
+ * go back to 3 lives and no score. They outlive the reload of an act after a death. */
+void Player_NewGame();
 
 // ---------------------------------------------------------------------------------------------------
 // Zone: the stage's collision layers (not the original object yet).
 // ---------------------------------------------------------------------------------------------------
+// The Zone entity (slot 12) has the original's layout up to its fade: the state slot +0x60, the draw slot +0x70,
+// the fade's timer +0x80, level +0x84, speed +0x88 and colour +0x8c.
+constexpr std::size_t kZoneEntitySize = 0x90;
+
 struct EntityZone {
     RSDK_ENTITY
+    uint8 body[kZoneEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
 };
+static_assert(offsetof(EntityZone, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
 
 struct ObjectZone {
     RSDK_OBJECT
@@ -81,6 +90,9 @@ struct ObjectZone {
 extern ObjectZone *Zone;
 
 void Zone_Register();
+/** Zone_StartFadeOut 0x1fcde0: the Zone entity (slot 12) fades the screen to @p colour by @p speed a frame, then
+ * reloads the scene. */
+void Zone_StartFadeOut(int32 speed, int32 colour);
 
 // ---------------------------------------------------------------------------------------------------
 // Camera: one per screen (entity slots 60 on), following its target (player 1's camera is the

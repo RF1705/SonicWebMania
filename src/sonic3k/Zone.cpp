@@ -1,9 +1,11 @@
 // Sonic 3 & Knuckles Zone: the stage's collision layers, for the player, its bounds and its music.
-// Not the original Zone object yet, apart from the players' bounds (tools/sonic3k/zone_bounds.hpp), and the
-// music is a stand-in for the Music object.
+// Not the original Zone object yet, apart from the players' bounds (tools/sonic3k/zone_bounds.hpp) and the fade
+// out that reloads the act after a death (tools/sonic3k/player_death.hpp); the music is a stand-in for the Music
+// object.
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
+#include "player_death.hpp"
 #include "zone_bounds.hpp"
 
 namespace s3k {
@@ -34,6 +36,24 @@ void PlayZoneMusic()
 }
 
 namespace zb = s3k_zone_bounds;
+namespace pd = s3k_player_death;
+
+// Stand-in for the scene's fields the fade touches (+0x18, +0x4c3410, +0x4c34f8..+0x4c3508): with +0x4c34f8 0, as
+// in a normal game, a reload is the same scene again.
+pd::FadeScene fadeScene;
+
+/** The leader's state for the fade: GetEntity(0)'s state slot. */
+struct FadeGlue {
+    std::uint64_t leader_state()
+    {
+        std::uint64_t callback = 0;
+        std::memcpy(&callback, static_cast<const uint8 *>(RSDK.GetEntity(0)) + 0xf0, 8);
+        return callback;
+    }
+    void set_scene(const char *category, const char *scene) { RSDK.SetScene(category, scene); }
+    void load_scene() { RSDK.LoadScene(); }
+    void fill_screen(std::int32_t colour, std::int32_t r, std::int32_t g, std::int32_t b) { RSDK.FillScreen(colour, r, g, b); }
+};
 
 zb::ZoneStatic LoadBounds()
 {
@@ -90,16 +110,28 @@ struct BoundsGlue {
     }
 };
 
-// As 0x1fd520: the Zone entity in slot 12 keeps the players inside their bounds (0x200860). Its state slot
-// and the rest of the zone update are not reconstructed.
+// As 0x1fd520: the Zone entity in slot 12 keeps the players inside their bounds (0x200860), then any Zone entity
+// runs its state slot (+0x60). Of its states only the fade out (State_Fade 0x1ff640) is reconstructed.
 void Zone_Update(void)
 {
-    if (SceneInfo->entitySlot != zb::kZoneSlot || !Player || !Zone)
-        return;
-    zb::ZoneStatic z = LoadBounds();
-    BoundsGlue glue;
-    zb::handle_bounds(z, 0, glue); // scene +0x4c34ac: a normal floor
-    StoreBounds(z);
+    uint8 *e = reinterpret_cast<uint8 *>(SceneInfo->entity);
+    if (SceneInfo->entitySlot == zb::kZoneSlot && Player && Zone) {
+        zb::ZoneStatic z = LoadBounds();
+        BoundsGlue glue;
+        zb::handle_bounds(z, 0, glue); // scene +0x4c34ac: a normal floor
+        StoreBounds(z);
+    }
+    pd::ZoneFade fade;
+    s3k_layout::load(fade, e);
+    if (fade.state.timer != 0) // the state runner 0x1400ad8f0
+        --fade.state.timer;
+    FadeGlue glue;
+    switch (fade.state.callback) {
+        case 0: break;
+        case pd::kZoneStateFade: pd::state_fade(fade, fadeScene, glue); break;
+        default: break; // the Zone's other states are not reconstructed
+    }
+    s3k_layout::store(fade, e);
 }
 void Zone_LateUpdate(void) {}
 
@@ -107,13 +139,22 @@ void Zone_LateUpdate(void) {}
 // The cameras' bounds step with it.
 void Zone_StaticUpdate(void) { Zone->timer = (Zone->timer + 1) & 0x7fff; }
 
-void Zone_Draw(void) {}
+// The Zone's draw slot (+0x70): of its draws only Draw_Fade 0x1fcd50.
+void Zone_Draw(void)
+{
+    pd::ZoneFade fade;
+    s3k_layout::load(fade, reinterpret_cast<uint8 *>(SceneInfo->entity));
+    FadeGlue glue;
+    if (fade.draw.callback == pd::kZoneDrawFade)
+        pd::draw_fade(fade, glue);
+}
 void Zone_Create(void *data)
 {
     (void)data;
     // Stand-in for the original create: the entity the stage load puts in slot 12 always updates.
     RSDK_THIS(Zone);
     self->active = ACTIVE_ALWAYS;
+    fadeScene    = {};
 }
 
 void Zone_StageLoad(void)
@@ -160,6 +201,15 @@ void Zone_StageLoad(void)
 void Zone_Serialize(void) {}
 
 } // namespace
+
+void Zone_StartFadeOut(int32 speed, int32 colour)
+{
+    uint8 *e = static_cast<uint8 *>(RSDK.GetEntity(zb::kZoneSlot));
+    pd::ZoneFade fade;
+    s3k_layout::load(fade, e);
+    pd::start_fade_out(fade, fadeScene, speed, colour);
+    s3k_layout::store(fade, e);
+}
 
 void Zone_Register()
 {

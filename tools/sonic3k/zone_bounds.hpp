@@ -15,8 +15,8 @@
 //   its speed plus a pixel of the bound, less the scroll speed (it may come in from beyond).
 // - right (+0x1f0, bound +0x1a0) the same, mirrored, without the crush.
 // - top (+0x200, bound +0x1b0): at most 20 px above the bound, the y speed cleared.
-// - death: unless dead (State_Death, State_DeathHold), in a tube (PlayerState_Tubing 0x210ae0) or already dying
-//   (+0x2fc), with a normal floor (scene +0x4c34ac 0) a player below the larger of the bottom (+0x1c0) and the
+// - death: unless dead (State_Death 0x1e7ac0, State_DeathHold 0x1e7bf0), in a tube (PlayerState_Tubing 0x210ae0)
+//   or already dying (+0x2fc), with a normal floor (scene +0x4c34ac 0) a player below the larger of the bottom (+0x1c0) and the
 //   death bound (+0x1d0) dies (+0x2fc 1) and the bottom bound is no longer in force; with reversed gravity (2)
 //   one above the smaller of the top bound and the death bound dies and the top bound is no longer in force.
 // - bottom (+0x210, bound +0x1c0): at most 20 px below the bound, the y speed cleared, on the ground.
@@ -26,8 +26,8 @@
 
 namespace s3k_zone_bounds {
 
-constexpr std::uint64_t kStateDeath = 0x1e7bf0;
-constexpr std::uint64_t kStateDeathHold = 0x1e7ac0;
+constexpr std::uint64_t kStateDeath = 0x1e7ac0;
+constexpr std::uint64_t kStateDeathHold = 0x1e7bf0;
 constexpr std::uint64_t kStateTubing = 0x210ae0;
 constexpr std::uint16_t kZoneSlot = 12;
 

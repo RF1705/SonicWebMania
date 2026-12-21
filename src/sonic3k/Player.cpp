@@ -21,6 +21,7 @@
 #include "player_climb.hpp"
 #include "player_crouch_lookup.hpp"
 #include "player_create.hpp"
+#include "player_death.hpp"
 #include "player_drop_dash.hpp"
 #include "player_fly.hpp"
 #include "player_ground_animation.hpp"
@@ -71,6 +72,23 @@ constexpr std::uint32_t kSceneOptions = 8;
 constexpr std::int32_t kNoTopBound = -0x7fffffff - 1, kNoBottomBound = 0x7fffffff;
 std::int32_t ZoneTop(int32 slot) { return Zone ? Zone->playerBoundsT[slot & 3] : kNoTopBound; }
 std::int32_t ZoneBottom(int32 slot) { return Zone ? Zone->playerBoundsB[slot & 3] : kNoBottomBound; }
+
+namespace pd = s3k_player_death;
+
+// The death's scene, statics and globals (s3k_player_death::DeathContext). Stand-ins, as nothing else has them
+// yet: a normal game (scene +0 0), no save slot, no GameOver, Dust or Water class. They outlive the reload of the
+// act a death starts: the lives, score and next-life score (Player static +0x1230..+0x1238) the players start
+// the act with again.
+pd::DeathContext NewGame()
+{
+    pd::DeathContext c;
+    c.saved_lives = 3;
+    c.save_slot   = -1;
+    return c;
+}
+pd::DeathContext death = NewGame();
+// Stand-in for the GameOver class: its class id, never an entity's.
+constexpr std::uint16_t kGameOverStandIn = 0xffff;
 
 /** The fields State_Fly reads of the leading player (GetEntity(0)). */
 struct FlyLeader {
@@ -145,6 +163,18 @@ void CamPut(const s3k_player_late_update::LateCamera &c, uint8 *cam, std::size_t
 {
     CamPut(c.state, cam, kCamState);
     CamPut(c.field_c4, cam, kCamC4);
+}
+void CamGet(pd::DeathCamera &c, const uint8 *cam, std::size_t)
+{
+    std::memcpy(&c.y, cam + s3k_layout::host(0xc), 4);
+    CamGet(c.screen, cam, kCamScreen);
+    CamGet(c.offset_y, cam, 0x88);
+}
+void CamPut(const pd::DeathCamera &c, uint8 *cam, std::size_t)
+{
+    std::memcpy(cam + s3k_layout::host(0xc), &c.y, 4);
+    CamPut(c.screen, cam, kCamScreen);
+    CamPut(c.offset_y, cam, 0x88);
 }
 void CamGet(sp::BubbleCamera &c, const uint8 *cam, std::size_t)
 {
@@ -247,7 +277,7 @@ private:
     P &p_;
     uint8 *cam_ = nullptr;
     uint8 snap_[kCameraEntitySize];
-    std::tuple<s3k_player_update::UpdateCamera, s3k_player_late_update::LateCamera, sp::BubbleCamera> linked_;
+    std::tuple<s3k_player_update::UpdateCamera, s3k_player_late_update::LateCamera, sp::BubbleCamera, pd::DeathCamera> linked_;
 };
 
 /** The engine side of every core: the entity, the scene's values, and what the cores call. */
@@ -555,6 +585,80 @@ struct Glue {
     }
     void copy_frame(std::uint16_t, std::uint16_t, std::int32_t, std::uint16_t, std::int32_t) {} // Only with scene +0xc2cb4 bit 2.
 
+    // --- The death (player_death.hpp) ---
+    /** The values of this frame in the death's context; the rest of it is kept (see NewGame). */
+    void RefreshDeathContext()
+    {
+        death.game_mode       = gameMode;
+        death.floor_mode      = floorMode;
+        death.options         = static_cast<std::uint8_t>(kSceneOptions);
+        death.player_class    = Player->classID;
+        death.field_1218      = Player->offscreenTimer;
+        death.game_over_class = kGameOverStandIn;
+        death.zone_228        = 0; // Zone static +0x228: its stage load is not reconstructed
+        death.zone_draw_group = 2; // Zone static +0x261, as the late update has it
+        death.list_pos        = SceneInfo->listPos;
+        death.screen_y        = ScreenInfo->position.y;
+        death.screen_h        = ScreenInfo->size.y;
+        death.vs_hook         = false;
+        death.bounds_markers  = false;
+        death.water_level     = nullptr;
+    }
+    bool has_stats() { return false; } // API +0x608: Origins' statistics, none here
+    void stats(int, int, int, int) {}
+    void mission_failed() {}           // 0x1fd360, only with scene +0x4c3510 4 (Origins' missions)
+    pd::DeathDust scratchDeathDust;    // Stand-in: no Dust class yet.
+    pd::DeathDust &create_dust(std::uint16_t, int, std::int32_t, std::int32_t) { return scratchDeathDust = {}, scratchDeathDust; }
+    std::uint64_t dust_ref(pd::DeathDust &) { return 0; }
+    std::uint64_t leader_state()
+    {
+        std::uint64_t callback = 0;
+        std::memcpy(&callback, static_cast<const uint8 *>(RSDK.GetEntity(0)) + 0xf0, 8);
+        return callback;
+    }
+    void leader_position(std::int32_t &x, std::int32_t &y)
+    {
+        const EntityPlayer *leader = static_cast<const EntityPlayer *>(RSDK.GetEntity(0));
+        x = leader->position.x;
+        y = leader->position.y;
+    }
+    void remove_entity_class(int slot) { static_cast<EntityPlayer *>(RSDK.GetEntity(static_cast<uint16>(slot)))->classID = 0; }
+    void camera_follow_self(pd::DeathCamera &)
+    {
+        // The camera's target (+0x70) becomes the camera itself: it stays where it is.
+        uint8 *camera = nullptr;
+        std::memcpy(&camera, e + kCamera, sizeof(camera));
+        if (camera)
+            std::memcpy(camera + 0x70, &camera, sizeof(camera));
+    }
+    void reset_entity(std::uint16_t slot, std::uint16_t classID, int data)
+    {
+        if (classID != kGameOverStandIn) {
+            RSDK.ResetEntitySlot(slot, classID, reinterpret_cast<void *>(static_cast<intptr_t>(data)));
+            return;
+        }
+        // Stand-in for the GameOver object: a new game, the act again from its start.
+        death.saved_lives            = 3;
+        death.saved_score            = 0;
+        death.saved_score_extra_life = 0;
+        Zone_StartFadeOut(16, 0);
+    }
+    void reset_entity_slot(std::uint16_t slot, std::uint16_t classID, int data) { reset_entity(slot, classID, data); }
+    void set_game_over_player(std::uint32_t) {}
+    pd::DeathSave *save_ram() { return nullptr; } // Stand-in: no SaveGame class yet, so no save RAM.
+    void save_file() {}
+    void music_fade_out(float) {} // Stand-in: the Music object (the reload starts the zone's track again).
+    void restart_fade()           // 0x1fded0: API +0x618 (not identified), the fade out, the music's fade
+    {
+        Zone_StartFadeOut(16, 0);
+        music_fade_out(pd::kMusicFadeSpeed);
+    }
+    template <class P> void competition_reset(P &) {} // 0x1de2c0, competition only
+    void vs_lost(std::uint16_t) {}                    // 0x313310, with the global 0x143fba480 only
+    template <class P> void bounds_apply_all(P &) {}  // 0x1bfb40: the context says no BoundsMarker static here
+    template <class F> void for_each_water(F) {}      // no Water class yet
+    void water_reset(int) {}
+
     // --- State slots ---
     void Dispatch(std::uint64_t callback);
     template <class P> void run_state(P &p, std::uint64_t callback)
@@ -762,6 +866,13 @@ void Glue::Dispatch(std::uint64_t callback)
             std::memset(e + kGravity2c4, 0, 4);
             break;
         }
+        case pd::kStateDeath: {
+            RefreshDeathContext();
+            RunCore<pd::DeathPlayer>(e, [&](pd::DeathPlayer &p) { pd::state_death(p, death, *this); });
+            Player->offscreenTimer = death.field_1218;
+            break;
+        }
+        case pd::kStateDeathHold: pd::state_death_hold(death); break;
         case s3k_player_update::STATE_GRAVITY_NULL: break; // 0x1e31d0: nothing to do.
         default: ReportMissingState(callback); break;
     }
@@ -873,7 +984,9 @@ void Player_Create(void *data)
     context.sprite_tails_tail = Player->sonicFrames;
     context.sprite_knuckles = Player->sonicFrames;
     context.sprite_amy      = Player->sonicFrames;
-    context.saved_lives     = 3;
+    context.saved_lives     = death.saved_lives;
+    context.saved_score     = death.saved_score;
+    context.saved_next_life = death.saved_score_extra_life;
     context.saved_1228      = 100;
     context.sticks          = reinterpret_cast<std::int32_t(*)[18]>(AnalogStickInfoL);
     RunCore<s3k_player_create::CreatePlayer>(e, [&](s3k_player_create::CreatePlayer &p) { s3k_player_create::create(p, context, glue); });
@@ -931,6 +1044,8 @@ void Player_StageLoad(void)
 void Player_Serialize(void) { RSDK.SetEditableVar(VAR_INT32, "characterID", static_cast<uint8>(Player->classID), 0x1a8); }
 
 } // namespace
+
+void Player_NewGame() { death = NewGame(); }
 
 void Player_Register()
 {

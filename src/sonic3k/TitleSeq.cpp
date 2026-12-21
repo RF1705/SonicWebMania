@@ -19,7 +19,11 @@ void TitleSeq_StaticUpdate(void)
 
 void TitleSeq_Draw(void) {}
 void TitleSeq_Create(void *data) { (void)data; }
-void TitleSeq_StageLoad(void) { TitleSeq->active = ACTIVE_ALWAYS; }
+void TitleSeq_StageLoad(void)
+{
+    TitleSeq->active = ACTIVE_ALWAYS;
+    Player_NewGame(); // the title starts a new game: 3 lives, no score
+}
 void TitleSeq_Serialize(void) {}
 
 } // namespace
