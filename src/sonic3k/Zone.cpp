@@ -1,12 +1,14 @@
 // Sonic 3 & Knuckles Zone: the stage's collision layers, for the player, its bounds and its music.
-// Not the original Zone object yet, apart from the players' bounds (tools/sonic3k/zone_bounds.hpp) and the fade
-// out that reloads the act after a death (tools/sonic3k/player_death.hpp); the music is a stand-in for the Music
+// Not the original Zone object yet, apart from the players' bounds (tools/sonic3k/zone_bounds.hpp), the players'
+// colours its stage load copies from the global palette (tools/sonic3k/zone_palette.hpp) and the fade out that
+// reloads the act after a death (tools/sonic3k/player_death.hpp); the music is a stand-in for the Music
 // object.
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
 #include "player_death.hpp"
 #include "zone_bounds.hpp"
+#include "zone_palette.hpp"
 
 namespace s3k {
 
@@ -160,6 +162,11 @@ void Zone_Create(void *data)
 void Zone_StageLoad(void)
 {
     Zone->active = ACTIVE_ALWAYS;
+    // As the original's stage load (0x1fee2c): the players' colours, the global palette's block for the stage
+    // kind, into bank 0 from index 0 (an S3K stage, kind 4: bank 7's rows 8..13, Sonic's first).
+    s3k_zone_palette::PaletteCopy colours;
+    if (s3k_zone_palette::player_palette(4, colours))
+        RSDK.CopyPalette(colours.source_bank, colours.source_index, 0, 0, colours.count);
     const uint16 low  = RSDK.GetTileLayerID("FG Low");
     const uint16 high = RSDK.GetTileLayerID("FG High");
     Zone->fgLayers    = 0;
