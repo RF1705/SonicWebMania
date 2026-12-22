@@ -199,7 +199,9 @@ void Zone_StageLoad(void)
     }
     Zone->autoScrollSpeed = 0;
     Zone->fgLayer   = low < LAYER_COUNT ? low : 0;
-    Zone->drawGroup = 2; // stand-in: the original's value comes from its stage load
+    // As the original's stage load (0x1fef08): the draw groups +0x25c..+0x262.
+    static const uint8 kDrawGroups[7] = { 0, 6, 2, 8, 4, 12, 14 };
+    std::memcpy(Zone->drawGroups, kDrawGroups, sizeof(kDrawGroups));
     // As the original's slot 12 (0x1fd520 handles the bounds only there): the Zone entity, after the players.
     RSDK.ResetEntitySlot(zb::kZoneSlot, Zone->classID, nullptr);
     PlayZoneMusic();

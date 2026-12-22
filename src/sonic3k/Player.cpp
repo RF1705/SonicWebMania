@@ -600,7 +600,7 @@ struct Glue {
         death.field_1218      = Player->offscreenTimer;
         death.game_over_class = kGameOverStandIn;
         death.zone_228        = 0; // Zone static +0x228: its stage load is not reconstructed
-        death.zone_draw_group = 2; // Zone static +0x261, as the late update has it
+        death.zone_draw_group = Zone ? Zone->drawGroups[5] : 0; // Zone static +0x261
         death.list_pos        = SceneInfo->listPos;
         death.screen_y        = ScreenInfo->position.y;
         death.screen_h        = ScreenInfo->size.y;
@@ -941,7 +941,7 @@ void Player_LateUpdate(void)
         std::memcpy(zoneTop + 4, Zone->playerBoundsB, sizeof(Zone->playerBoundsB));
     }
     context.zone_top      = zoneTop;
-    context.zone_draw_group = 2;    // Zone static +0x261
+    context.zone_draw_group = Zone ? Zone->drawGroups[5] : 0; // Zone static +0x261
     context.shield_base   = kPlayerCount;
     context.sfx_hurt      = Player->sfxHurt;
     context.sfx_drown     = Water ? Water->body.sfx_drown : Player->sfxDrown;
@@ -1003,7 +1003,7 @@ void Player_Create(void *data)
     context.game_mode       = glue.gameMode;
     context.scene_4c34a8    = glue.tileMode;
     context.zone_240        = Zone ? Zone->fgLayers : 0;
-    context.zone_260        = 2; // Zone static +0x260: the players' draw group
+    context.zone_260        = Zone ? Zone->drawGroups[4] : 0; // Zone static +0x260: the players' draw group
     context.sprite_sonic    = Player->sonicFrames;
     context.sprite_tails    = Player->sonicFrames; // Stand-in: Sonic's sprites for every character until 0x1e5b90 loads theirs.
     context.sprite_tails_tail = Player->sonicFrames;
@@ -1114,6 +1114,7 @@ void RegisterObjects()
     BoundsMarker_Register();
     FXAniTiles_Register();
     Water_Register();
+    PlaneSwitch_Register();
     Player_Register();
 }
 

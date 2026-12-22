@@ -88,7 +88,9 @@ struct ObjectZone {
     int32 playerBoundActiveL[4], playerBoundActiveR[4], playerBoundActiveT[4], playerBoundActiveB[4];
     int32 autoScrollSpeed; // +0x220: the speed the left and right bounds push the players with (16.16)
     uint16 fgLayer;  // +0x244: the layer BoundsMarker's OpenLock measures (FG Low)
-    uint8 drawGroup; // +0x262: the objects' draw group
+    // +0x25c..+0x262: the draw groups the stage load sets (0x1fef08: 0, 6, 2, 8, 4, 12, 14); +0x260 and +0x261
+    // are the players' low and high ones, +0x262 the objects'.
+    uint8 drawGroups[7];
 };
 extern ObjectZone *Zone;
 
@@ -140,6 +142,24 @@ struct ObjectBoundsMarker {
 extern ObjectBoundsMarker *BoundsMarker;
 
 void BoundsMarker_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// PlaneSwitch: switches the collision plane and draw group of the players passing it (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kPlaneSwitchEntitySize = 0x90;
+
+struct EntityPlaneSwitch {
+    RSDK_ENTITY
+    uint8 body[kPlaneSwitchEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityPlaneSwitch, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectPlaneSwitch {
+    RSDK_OBJECT
+};
+extern ObjectPlaneSwitch *PlaneSwitch;
+
+void PlaneSwitch_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

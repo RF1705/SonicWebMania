@@ -311,6 +311,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_zone_bounds')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_zone_palette.cpp', '-o', build / 'test_zone_palette')
         run(build / 'test_zone_palette')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_plane_switch.cpp', '-o', build / 'test_plane_switch')
+        run(build / 'test_plane_switch')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_death.cpp', '-o', build / 'test_player_death')
         run(build / 'test_player_death')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fx_ani_tiles.cpp', '-o', build / 'test_fx_ani_tiles')

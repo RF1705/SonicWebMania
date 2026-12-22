@@ -49,7 +49,7 @@ sb::BoundsZone LoadZone()
         z.active_b[i] = Zone->playerBoundActiveB[i];
     }
     z.fg_layer   = Zone->fgLayer;
-    z.draw_group = Zone->drawGroup;
+    z.draw_group = Zone->drawGroups[6];
     return z;
 }
 void StoreZone(const sb::BoundsZone &z)
