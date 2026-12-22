@@ -205,6 +205,11 @@ void Ring_Register();
 void Ring_LoseRings(int32 x, int32 y, int32 count, uint8 plane, uint8 drawGroup);
 /** Ring_LoseHyperRings 0x1ee8c0: with the hyper ring, 1..8 big rings sharing @p count. */
 void Ring_LoseHyperRings(int32 x, int32 y, int32 count, uint8 plane);
+/** Player_GiveRings 0x1e2e20: @p amount rings for @p player (its leader for a sidekick), an extra life at each 100, the
+ * ring sound if @p playSound. */
+void Ring_GiveRings(uint8 *player, int32 amount, bool32 playSound);
+/** Player_GiveLife 0x1e2d90: an extra life for @p player. */
+void Ring_GiveLife(uint8 *player);
 
 // ---------------------------------------------------------------------------------------------------
 // Spikes: rows and columns of spikes that hurt at their points, some moving out and in (the original's layout).
@@ -283,6 +288,34 @@ struct ObjectSpring {
 extern ObjectSpring *Spring;
 
 void Spring_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// ItemBox: the monitors, solid, broken by an attack into their contents (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kItemBoxEntitySize = 0x138;
+
+struct EntityItemBox {
+    RSDK_ENTITY
+    uint8 body[kItemBoxEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityItemBox, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectItemBox {
+    RSDK_OBJECT
+    Hitbox hitboxItemBox; // static +0x4
+    Hitbox hitboxHidden;  // +0xc
+    int32 brokenFrame;    // +0x14: the next broken box's frame (0..2)
+    uint16 aniFrames;     // +0x18: 3K_Global/ItemBox.bin (by the ring style)
+    uint16 sfxDestroy;    // +0x1a
+    uint16 sfxTeleport;   // +0x1c
+    uint16 sfxHyperRing;  // +0x1e
+    uint16 sfxPowerDown;  // +0x20
+    uint16 sfxRecovery;   // +0x22
+    uint16 sfxShield[4];  // stand-in for the Shield static's +6..+0xc: blue, bubble, fire, lightning
+};
+extern ObjectItemBox *ItemBox;
+
+void ItemBox_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

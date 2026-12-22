@@ -361,6 +361,26 @@ void Ring_LoseHyperRings(int32 x, int32 y, int32 count, uint8 plane)
     glue.finish(c);
 }
 
+void Ring_GiveRings(uint8 *player, int32 amount, bool32 playSound)
+{
+    if (!Ring)
+        return;
+    Glue glue;
+    sr::RingContext c = Context();
+    sr::give_rings(&glue.player(player), amount, playSound != 0, c, glue);
+    glue.finish(c);
+}
+
+void Ring_GiveLife(uint8 *player)
+{
+    if (!Ring)
+        return;
+    Glue glue;
+    sr::RingContext c = Context();
+    sr::give_life(&glue.player(player), c, glue);
+    glue.finish(c);
+}
+
 void Ring_Register()
 {
     RSDK.RegisterObject(reinterpret_cast<void **>(&Ring), "Ring", sizeof(EntityRing), sizeof(ObjectRing), Ring_Update,

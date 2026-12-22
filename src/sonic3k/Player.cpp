@@ -1315,6 +1315,7 @@ void RegisterObjects()
     Spikes_Register();
     Debris_Register();
     Spring_Register();
+    ItemBox_Register();
     AIZRockPile_Register();
     Player_Register();
 }
