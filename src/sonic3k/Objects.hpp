@@ -41,6 +41,7 @@ struct ObjectPlayer {
     uint16 sfxRelease;
     uint16 sfxHurt;  // Player static +0x125c
     uint16 sfxLoseRings; // Player static +0x125a
+    uint16 sfxPimPom;    // Player static +0x125e: Stage/PimPom.wav (Amy's hammer off spikes)
     uint16 sfxDrown; // Stage/Drown.wav, for when there is no Water static (its +0xaa)
     // The abilities' sounds, at their original static offsets: Player static +0x1256 PeelRelease (super
     // drop dash), +0x1258 DropDash, +0x1262 Grab, +0x1274 Land, +0x1276 Slide, +0x1288 Earthquake,
@@ -62,6 +63,11 @@ void Player_Register();
 void Player_NewGame();
 /** The bottom of a player's outer hitbox: its override (+0x198) or its animation's hitbox 0, else 0. */
 int16 Player_HitboxBottom(uint8 *player);
+/** Player_CheckCollisionBox 0x1dfe20: the box check of @p player (not a ghost, +0x304, nor with +0x2fc set) against
+ * @p entity's @p hitbox, with the player's hitbox (6 px lower on the ground), moving the player out; on a side the
+ * player stores the entity (+0x98 right, +0xa0 left, +0xa8 bottom, +0xb0 top), standing on its top lands it (0x1e1ca0)
+ * and a side ends the control lock. 0 none, 1 top, 2 left, 3 right, 4 bottom. */
+uint8 Player_CheckCollisionBox(uint8 *player, void *entity, Hitbox *hitbox);
 /** Player_Hurt 0x1e3360: knocked back (a shield or a sidekick), losing the rings, or killed (none, or @p forceKill). */
 void Player_Hurt(uint8 *player, bool32 forceKill);
 /** Player_CheckHit 0x1de910: unless hurt, dead or blinking, knocked away from @p entityX and hurt; whether it was. */
@@ -195,6 +201,30 @@ void Ring_Register();
 void Ring_LoseRings(int32 x, int32 y, int32 count, uint8 plane, uint8 drawGroup);
 /** Ring_LoseHyperRings 0x1ee8c0: with the hyper ring, 1..8 big rings sharing @p count. */
 void Ring_LoseHyperRings(int32 x, int32 y, int32 count, uint8 plane);
+
+// ---------------------------------------------------------------------------------------------------
+// Spikes: rows and columns of spikes that hurt at their points, some moving out and in (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kSpikesEntitySize = 0xb0;
+
+struct EntitySpikes {
+    RSDK_ENTITY
+    uint8 body[kSpikesEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntitySpikes, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectSpikes {
+    RSDK_OBJECT
+    Animator verticalAnimator;   // +0x18 (after the draw slot +0x8): the upright spikes, animation 0
+    Animator horizontalAnimator; // +0x38: the sideways spikes, animation 1
+    uint16 aniFrames;            // +0x58
+    int32 unknown5c, unknown60;  // +0x5c, +0x60: 0x100000 (read by none of S3K's objects here)
+    uint16 sfxMove;              // +0x64: Global/SpikesMove.wav
+    uint16 sfxSpike;             // +0x66: Global/Spike.wav
+};
+extern ObjectSpikes *Spikes;
+
+void Spikes_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

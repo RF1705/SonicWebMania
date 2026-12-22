@@ -11,7 +11,7 @@
 // Stand-ins: S3K's ring style (4: 3K_Global/Ring.bin, one sparkle); the StageLoad's DebugMode entry and the
 // scene's remove-all-rings flag are left out; there is no Music object, so the extra life's jingle is not played;
 // the game mode is never competition and there are no missions; gravity is always down (as for the players); the
-// lost rings bounce off no Platforms, Bridges or Spikes yet (those classes are not here).
+// lost rings bounce off the Spikes, not yet off Platforms or Bridges (those classes are not here).
 #include "Objects.hpp"
 
 #include <deque>
@@ -199,13 +199,31 @@ struct Glue {
     std::int32_t sin256(std::int32_t a) { return RSDK.Sin256(a); }
     std::int32_t cos256(std::int32_t a) { return RSDK.Cos256(a); }
     std::int32_t sin512(std::int32_t a) { return RSDK.Sin512(a); }
-    // Stand-ins: no Platform, Bridge or Spikes class yet.
+    // Stand-ins: no Platform or Bridge class yet.
     template <class F> void for_each_platform(F) {}
     template <class F> void for_each_bridge(F) {}
-    template <class F> void for_each_spike(F) {}
     int platform_side(sr::RingEntity &, int) { return 0; }
     int bridge_touch(const sr::RingBridge &, const sr::Hitbox &, sr::RingEntity &) { return 0; }
-    int spike_box(int, sr::RingEntity &) { return 0; }
+    template <class F> void for_each_spike(F f)
+    {
+        if (!Spikes)
+            return;
+        void *entityPtr = nullptr;
+        while (RSDK.GetActiveEntities(Spikes->classID, &entityPtr))
+            f(entityPtr);
+    }
+    int spike_box(void *spikes, sr::RingEntity &r)
+    {
+        // CheckObjectCollisionBox with setValues, moving the ring out of the spikes' hitbox (+0x84).
+        uint8 *e = entity_of(r);
+        std::memcpy(e + s3k_layout::host(0x8), &r.x, 8);
+        std::memcpy(e + s3k_layout::host(0x18), &r.vel_x, 8);
+        const int side = RSDK.CheckObjectCollisionBox(spikes, reinterpret_cast<Hitbox *>(reinterpret_cast<uint8 *>(spikes) + 0x84), e,
+                                                      &Ring->hitbox, true);
+        std::memcpy(&r.x, e + s3k_layout::host(0x8), 8);
+        std::memcpy(&r.vel_x, e + s3k_layout::host(0x18), 8);
+        return side;
+    }
     int tile_collision(sr::RingEntity &r, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo,
                        std::int32_t yo)
     {

@@ -25,6 +25,7 @@
 #include "player_drop_dash.hpp"
 #include "player_fly.hpp"
 #include "player_hurt.hpp"
+#include "player_object_collision.hpp"
 #include "player_ground_animation.hpp"
 #include "player_ground_logic.hpp"
 #include "player_hammer.hpp"
@@ -1040,6 +1041,7 @@ void Player_StageLoad(void)
     Player->sfxRelease     = RSDK.GetSfx("Global/Release.wav");
     Player->sfxHurt        = RSDK.GetSfx("Global/Hurt.wav");
     Player->sfxLoseRings   = RSDK.GetSfx("Global/LoseRings.wav");
+    Player->sfxPimPom      = RSDK.GetSfx("Stage/PimPom.wav");
     Player->sfxDrown       = RSDK.GetSfx("Stage/Drown.wav");
     Player->sfxPeelRelease = RSDK.GetSfx("Global/PeelRelease.wav");
     Player->sfxDropDash    = RSDK.GetSfx("Global/DropDash.wav");
@@ -1106,6 +1108,68 @@ bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox)
         box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
     static Hitbox zero = {};
     return RSDK.CheckObjectCollisionTouchBox(entity, hitbox, player, box ? box : &zero);
+}
+
+uint8 Player_CheckCollisionBox(uint8 *player, void *entity, Hitbox *hitbox)
+{
+    int32 ghost = 0;
+    std::memcpy(&ghost, player + 0x304, sizeof(ghost));
+    if (ghost || player[0x2fc])
+        return 0;
+    Hitbox *own = nullptr;
+    std::memcpy(&own, player + 0x198, sizeof(own));
+    if (!own)
+        own = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
+    Hitbox box = own ? *own : Hitbox{};
+    Entity *p = reinterpret_cast<Entity *>(player);
+    if (p->onGround)
+        box.top += 6;
+    const uint8 floor = Glue(nullptr).floorMode;
+    const uint8 side  = RSDK.CheckObjectCollisionBox(entity, hitbox, player, &box, true);
+    // 0x1dfcb0: the side's effects (s3k_player_collision::check_box_with).
+    namespace pc = s3k_player_collision;
+    pc::Player core;
+    std::memcpy(&core.control_lock, player + 0x2a4, sizeof(core.control_lock));
+    std::memcpy(&core.balance_mask, player + 0x250, sizeof(core.balance_mask));
+    std::memcpy(core.sensor, player + 0x254, sizeof(core.sensor));
+    core.body.x              = p->position.x;
+    core.body.collision_mode = p->collisionMode;
+    pc::ObjectEntity object;
+    const Entity *o  = reinterpret_cast<const Entity *>(entity);
+    object.x         = o->position.x;
+    object.direction = o->direction;
+    pc::Context context;
+    context.floor_mode = floor;
+    const pc::Hitbox objectBox = { hitbox->left, hitbox->top, hitbox->right, hitbox->bottom };
+    std::size_t store  = 0;
+    switch (side) {
+        case C_TOP:
+            if (floor == 0)
+                pc::land_on_object(core, object, objectBox, 1, context);
+            store = 0xb0;
+            break;
+        case C_LEFT:
+            if ((floor & 0xfd) == 0)
+                core.control_lock = 0;
+            store = 0xa0;
+            break;
+        case C_RIGHT:
+            if ((floor & 0xfd) == 0)
+                core.control_lock = 0;
+            store = 0x98;
+            break;
+        case C_BOTTOM:
+            if (floor == 2)
+                pc::land_on_object(core, object, objectBox, 1, context);
+            store = 0xa8;
+            break;
+        default: return 0;
+    }
+    std::memcpy(player + 0x2a4, &core.control_lock, sizeof(core.control_lock));
+    std::memcpy(player + 0x250, &core.balance_mask, sizeof(core.balance_mask));
+    p->collisionMode = core.body.collision_mode;
+    std::memcpy(player + store, &entity, sizeof(entity));
+    return side;
 }
 
 namespace {
@@ -1200,6 +1264,7 @@ void RegisterObjects()
     Water_Register();
     PlaneSwitch_Register();
     Ring_Register();
+    Spikes_Register();
     Player_Register();
 }
 
