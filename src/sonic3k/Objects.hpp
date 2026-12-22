@@ -186,6 +186,10 @@ struct ObjectRing {
 extern ObjectRing *Ring;
 
 void Ring_Register();
+/** Ring_LoseRings 0x1eea60: @p count rings scattered from (@p x, @p y) on @p plane in @p drawGroup (a hurt player). */
+void Ring_LoseRings(int32 x, int32 y, int32 count, uint8 plane, uint8 drawGroup);
+/** Ring_LoseHyperRings 0x1ee8c0: with the hyper ring, 1..8 big rings sharing @p count. */
+void Ring_LoseHyperRings(int32 x, int32 y, int32 count, uint8 plane);
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

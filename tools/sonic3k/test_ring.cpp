@@ -45,6 +45,34 @@ struct Engine {
     void reset(RingEntity&) { ++resets; }
     void ring_sound(float pan) { pans.push_back(pan); }
     void jingle_extra_life() { ++jingles; }
+
+    // The lost rings: a floor at floor_y (the tile collision moves the ring onto it), Bridges, no Platforms or
+    // Spikes; Sin256 and Cos256 of a quarter turn per 64.
+    std::int32_t floor_y = 0x7fffffff;
+    int tiles = 0;
+    std::vector<RingBridge> bridges;
+    int lost_made = 0;
+    RingEntity& create_lost_ring(int x, int y) {
+        ++lost_made;
+        return create_ring(x, y);
+    }
+    int sin256(int a) { a &= 0xff; return a==64 ? 256 : a==192 ? -256 : 0; }
+    int cos256(int a) { a &= 0xff; return a==0 ? 256 : a==128 ? -256 : 0; }
+    int sin512(int) { return 512; }
+    template <class F> void for_each_platform(F) {}
+    template <class F> void for_each_spike(F) {}
+    int platform_side(RingEntity&, int) { return 0; }
+    int spike_box(int, RingEntity&) { return 0; }
+    template <class F> void for_each_bridge(F f) { for (RingBridge& b : bridges) f(b); }
+    int bridge_touch(const RingBridge&, const Hitbox&, const RingEntity&) { return 1; }
+    int tile_collision(RingEntity& r, std::uint8_t, std::uint8_t mode, std::uint8_t, int, int yo) {
+        ++tiles;
+        if (mode==0&&r.y+yo>=floor_y) {
+            r.y = floor_y-yo;
+            return 1;
+        }
+        return 0;
+    }
 };
 
 RingPlayer player(int rings = 0) {
@@ -192,6 +220,77 @@ int main() {
         state_sparkle(s, e);
         state_sparkle(s, e);
         assert(s.visible==1&&s.frame_id==2&&e.resets==1);
+    }
+    // Losing rings: 20 make a fast circle of 16 and a slow one of 4, all lost, half the auto scroll added.
+    {
+        Engine e;
+        RingContext cc = c;
+        cc.auto_scroll = 0x20000;
+        lose_rings(100 << 16, 50 << 16, 20, 1, 4, cc, e);
+        assert(e.lost_made==20&&e.created.size()==20);
+        for (const RingEntity& r : e.created)
+            assert(r.state.callback==kStateLost&&r.collision_plane==1&&r.draw_group==4&&r.anim_speed==0x200&&
+                   r.alpha==0x100&&r.ink_effect==2&&r.is_permanent==1&&r.x==(100 << 16));
+        // the slow circle first (4 rings centred on 0xc0 - 0x40 = straight up at speed << 9), then the fast one
+        assert(e.created[0].vel_x==0x10000&&e.created[3].vel_y==0);
+        RingContext comp = cc;
+        comp.competition = 1;
+        Engine e2;
+        lose_rings(0, 0, 40, 0, 0, comp, e2);
+        assert(e2.created.size()==40&&e2.created[39].state.callback==kStateLostFX&&e2.created[39].draw_fx==5);
+        Engine e3;
+        lose_rings(0, 0, 40, 0, 0, cc, e3);
+        assert(e3.created.size()==32);
+    }
+    // Hyper rings: 40 rings make 8 big rings of 5.
+    {
+        Engine e;
+        lose_hyper_rings(0, 0, 40, 0, e);
+        assert(e.created.size()==8&&e.created[0].ring_amount==5&&e.created[0].type==1&&
+               e.created[7].state.callback==kStateCombi&&e.created[7].angle==7 << 6);
+    }
+    // A lost ring falls, bounces off the floor at a quarter less speed (at least 1 px up), is collected only after
+    // 64 frames, fades from 240 and goes after 256.
+    {
+        Engine e;
+        e.players = {player(0)};
+        e.touching = {1};
+        e.circling = {0};
+        e.floor_y = 100 << 16;
+        RingEntity r;
+        r.y = 90 << 16;
+        r.vel_y = 0x40000;
+        r.alpha = 0x100;
+        r.anim_speed = 0x200;
+        state_set(r.state, kStateLost);
+        RingContext cc = c;
+        state_lost(r, cc, e);
+        assert(r.vel_y==((0x41800 >> 2)-0x41800)&&r.y==(100 << 16)-0x80000&&e.players[0].rings==0);
+        r.timer = 63;
+        state_lost(r, cc, e);
+        assert(e.players[0].rings==1&&e.resets==1);
+        RingEntity fade;
+        fade.timer = 239;
+        fade.alpha = 0x100;
+        fade.anim_speed = 0x48;
+        e.touching = {0};
+        state_lost(fade, cc, e);
+        assert(fade.alpha==0xf0&&fade.anim_speed==0x38);
+        fade.timer = 255;
+        state_lost(fade, cc, e);
+        assert(e.resets==2);
+    }
+    // A bridge holds a falling ring on its sagging top.
+    {
+        Engine e;
+        RingBridge b;
+        b.y = 200 << 16; b.start = 0; b.end = 100 << 16; b.center = 50 << 16; b.depth = 0x100000;
+        e.bridges = {b};
+        RingEntity r;
+        r.x = 50 << 16; r.y = 199 << 16; r.vel_y = 0x20000;
+        RingContext cc = c;
+        bounce(r, 0x80000, 0x80000, cc, e);
+        assert(r.y==(200 << 16)-(8 << 16)+0x80000&&r.vel_y==(0x20000 >> 2)-0x20000);
     }
     std::cout << "ring: all checks pass\n";
 }

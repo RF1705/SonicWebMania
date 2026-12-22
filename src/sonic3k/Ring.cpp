@@ -5,10 +5,13 @@
 // in turn, a sparkle where the ring was; a lightning shield draws them in. All placed rings show the Zone's ring
 // frame (Zone.cpp counts it).
 //
+// A hurt player's rings scatter (Ring_LoseRings, Ring_LoseHyperRings), fall and bounce off the tiles and are
+// collected again after 64 frames; a ring a lightning shield drew in falls the same way when the shield goes.
+//
 // Stand-ins: S3K's ring style (4: 3K_Global/Ring.bin, one sparkle); the StageLoad's DebugMode entry and the
 // scene's remove-all-rings flag are left out; there is no Music object, so the extra life's jingle is not played;
-// the game mode is never competition and there are no missions; a ring drawn in and then lost (State_Lost, with
-// the lost rings of a hurt player) is not reconstructed yet: it goes.
+// the game mode is never competition and there are no missions; gravity is always down (as for the players); the
+// lost rings bounce off no Platforms, Bridges or Spikes yet (those classes are not here).
 #include "Objects.hpp"
 
 #include <deque>
@@ -54,6 +57,12 @@ sr::RingContext Context()
     c.scene_seconds = SceneInfo->seconds;
     c.scene_minutes = SceneInfo->minutes;
     c.pan_left      = Ring->panLeft;
+    c.hitbox_bottom = Ring->hitbox.bottom;
+    c.gravity       = 0;
+    if (Zone) {
+        c.collision_layers = Zone->fgLayers;
+        c.auto_scroll      = Zone->autoScrollSpeed;
+    }
     return c;
 }
 
@@ -63,6 +72,7 @@ struct Glue {
     std::deque<std::pair<uint8 *, sr::RingEntity>> rings; // the scene's ring first, then the sparkles made
     std::deque<uint8 *> resets;
 
+    Glue() = default; // with no ring of its own (the ring loss)
     Glue(uint8 *self, sr::RingEntity **out)
     {
         rings.emplace_back(self, sr::RingEntity());
@@ -175,6 +185,38 @@ struct Glue {
         uint8 *e = entity_of(r);
         RSDK.ResetEntity(e, TYPE_BLANK, nullptr);
         resets.push_back(e);
+        r = sr::RingEntity(); // as the entity now is: zeroed
+    }
+    sr::RingEntity &create_lost_ring(std::int32_t x, std::int32_t y)
+    {
+        // CreateEntity with data (the position, as the original passes it): Create's lost-ring branch.
+        Vector2 pos = { x, y };
+        uint8 *e    = reinterpret_cast<uint8 *>(RSDK.CreateEntity(Ring->classID, &pos, x, y));
+        rings.emplace_back(e, sr::RingEntity());
+        load(rings.back().second, e);
+        return rings.back().second;
+    }
+    std::int32_t sin256(std::int32_t a) { return RSDK.Sin256(a); }
+    std::int32_t cos256(std::int32_t a) { return RSDK.Cos256(a); }
+    std::int32_t sin512(std::int32_t a) { return RSDK.Sin512(a); }
+    // Stand-ins: no Platform, Bridge or Spikes class yet.
+    template <class F> void for_each_platform(F) {}
+    template <class F> void for_each_bridge(F) {}
+    template <class F> void for_each_spike(F) {}
+    int platform_side(sr::RingEntity &, int) { return 0; }
+    int bridge_touch(const sr::RingBridge &, const sr::Hitbox &, sr::RingEntity &) { return 0; }
+    int spike_box(int, sr::RingEntity &) { return 0; }
+    int tile_collision(sr::RingEntity &r, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo,
+                       std::int32_t yo)
+    {
+        // ObjectTileCollision with setPos on the ring as the core has it.
+        uint8 *e = entity_of(r);
+        std::memcpy(e + s3k_layout::host(0x8), &r.x, 4);
+        std::memcpy(e + s3k_layout::host(0xc), &r.y, 4);
+        const bool32 hit = RSDK.ObjectTileCollision(e, layers, mode, plane, xo, yo, true);
+        std::memcpy(&r.x, e + s3k_layout::host(0x8), 4);
+        std::memcpy(&r.y, e + s3k_layout::host(0xc), 4);
+        return hit ? 1 : 0;
     }
     void ring_sound(float pan)
     {
@@ -200,7 +242,9 @@ void Ring_Update(void)
         case sr::kStatePath: sr::state_path(*self, c, glue); break;
         case sr::kStateAttracted: sr::state_attracted(*self, c, glue); break;
         case sr::kStateSparkle: sr::state_sparkle(*self, glue); break;
-        case sr::kStateLost: glue.reset(*self); break; // Stand-in: State_Lost is not reconstructed yet.
+        case sr::kStateLost: sr::state_lost(*self, c, glue); break;
+        case sr::kStateLostFX: sr::state_lost_fx(*self, glue); break;
+        case sr::kStateCombi: sr::state_combi(*self, c, glue); break;
         default: break;
     }
     glue.finish(c);
@@ -278,6 +322,26 @@ void Ring_Serialize(void)
 }
 
 } // namespace
+
+void Ring_LoseRings(int32 x, int32 y, int32 count, uint8 plane, uint8 drawGroup)
+{
+    if (!Ring)
+        return;
+    Glue glue;
+    sr::RingContext c = Context();
+    sr::lose_rings(x, y, count, plane, drawGroup, c, glue);
+    glue.finish(c);
+}
+
+void Ring_LoseHyperRings(int32 x, int32 y, int32 count, uint8 plane)
+{
+    if (!Ring)
+        return;
+    Glue glue;
+    sr::RingContext c = Context();
+    sr::lose_hyper_rings(x, y, count, plane, glue);
+    glue.finish(c);
+}
 
 void Ring_Register()
 {
