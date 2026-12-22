@@ -40,6 +40,7 @@ struct ObjectPlayer {
     uint16 sfxCharge;
     uint16 sfxRelease;
     uint16 sfxHurt;  // Player static +0x125c
+    uint16 sfxLoseRings; // Player static +0x125a
     uint16 sfxDrown; // Stage/Drown.wav, for when there is no Water static (its +0xaa)
     // The abilities' sounds, at their original static offsets: Player static +0x1256 PeelRelease (super
     // drop dash), +0x1258 DropDash, +0x1262 Grab, +0x1274 Land, +0x1276 Slide, +0x1288 Earthquake,
@@ -61,6 +62,10 @@ void Player_Register();
 void Player_NewGame();
 /** The bottom of a player's outer hitbox: its override (+0x198) or its animation's hitbox 0, else 0. */
 int16 Player_HitboxBottom(uint8 *player);
+/** Player_Hurt 0x1e3360: knocked back (a shield or a sidekick), losing the rings, or killed (none, or @p forceKill). */
+void Player_Hurt(uint8 *player, bool32 forceKill);
+/** Player_CheckHit 0x1de910: unless hurt, dead or blinking, knocked away from @p entityX and hurt; whether it was. */
+bool32 Player_CheckHit(uint8 *player, int32 entityX);
 /** Player_CheckCollisionTouch 0x1dff50: whether @p player (not a ghost, +0x304) touches @p entity's @p hitbox, with
  * the player's hitbox (the override +0x198, else its body animation's hitbox 0, else none). */
 bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox);

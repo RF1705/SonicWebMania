@@ -4,6 +4,7 @@
 //   0x1e3360 Player_Hurt(player, force_kill)
 //   0x1e36a0 Player_Hurt(player)            (force_kill 0)
 //   0x1de910 Player_CheckHit(player, entity) (knock-back direction, then Player_Hurt)
+//   0x1eaa20 State_Hurt(player)             (the knocked-back fall, until the landing)
 //
 // Engine requirements (template parameter):
 //   std::uint16_t entity_slot();                         // API +0x40 on the player
@@ -129,6 +130,53 @@ inline void hurt(Player& p, bool force_kill, const Context& c, Engine& engine) {
         break;
     }
     state_set(p.state_input, STATE_INPUT, 0);
+}
+
+/** The fields State_Hurt touches (the camera's as the other cores name them). */
+struct HurtStatePlayer {
+    std::int32_t vx = 0, vy = 0;        // +0x18, +0x1c
+    std::int32_t ground_speed = 0;      // +0x34
+    std::int32_t on_ground = 0;         // +0x50
+    std::uint8_t collision_mode = 0;    // +0x5a
+    StateSlot state;                    // +0xf0
+    StateSlot gravity_state;            // +0x120
+    std::int32_t field_1ac = 0;         // +0x1ac (counts the frames in the air)
+    std::int32_t field_1d4 = 0;         // +0x1d4
+    std::int32_t field_1d8 = 0;         // +0x1d8
+    std::int32_t underwater = 0;        // +0x1dc
+    std::int32_t field_2a4 = 0;         // +0x2a4
+    bool has_linked = false;            // +0x130 non-null (the camera)
+    std::int32_t linked_b8 = 0, linked_bc = 0;   // the camera's +0xb8, +0xbc
+};
+
+constexpr std::uint64_t STATE_GROUND = 0x1ea160, STATE_GRAVITY = 0x1e31a0;
+
+/** 0x1eaa20, State_Hurt: in the air the player falls by 0x3000 a frame (0xf00 under water; upwards with the
+ * gravity flag 2, not at all with another), its collision mode the flag, its camera's dead zone 32 px held; on
+ * landing it goes to the ground state with 2 px a frame less ground speed (none if slower), and its gravity slot
+ * (+0x120, cleared by the hurt) back to 0x1e31a0. */
+inline void state_hurt(HurtStatePlayer& p, std::uint8_t floor_mode) {
+    if (p.on_ground==0) {
+        p.collision_mode = floor_mode;
+        if (p.has_linked) {
+            p.linked_bc = 1;
+            p.linked_b8 = 0x200000;
+        }
+        if (floor_mode==0) p.vy = static_cast<std::int32_t>(static_cast<std::uint32_t>(p.vy)+(p.underwater ? 0xf00u : 0x3000u));
+        else if (floor_mode==2) p.vy = static_cast<std::int32_t>(static_cast<std::uint32_t>(p.vy)-(p.underwater ? 0xf00u : 0x3000u));
+        p.field_1ac = static_cast<std::int32_t>(static_cast<std::uint32_t>(p.field_1ac)+1u);
+        p.field_1d4 = 0;
+        return;
+    }
+    p.field_1ac = 0;
+    state_set(p.state, STATE_GROUND, 0);
+    if (p.vx<-0x20000) p.ground_speed = static_cast<std::int32_t>(static_cast<std::uint32_t>(p.ground_speed)+0x20000u);
+    else if (p.vx>0x20000) p.ground_speed = static_cast<std::int32_t>(static_cast<std::uint32_t>(p.ground_speed)-0x20000u);
+    else p.ground_speed = 0;
+    p.field_1d8 = 0;
+    p.field_2a4 = 0;
+    state_set(p.gravity_state, STATE_GRAVITY, 0);
+    p.field_1d4 = 0;
 }
 
 // 0x1e36a0.

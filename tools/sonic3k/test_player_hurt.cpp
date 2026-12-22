@@ -102,5 +102,28 @@ int main() {
         h.state.callback = STATE_DROWN;
         assert(!check_hit(h, 0, w.c, e));
     }
+        // State_Hurt: falling by 0x3000 (0xf00 under water), the camera's dead zone held; landing slows by 2 px.
+    {
+        HurtStatePlayer h;
+        h.vy = -0x40000;
+        h.has_linked = true;
+        state_set(h.state, STATE_HURT, 0);
+        state_hurt(h, 0);
+        assert(h.vy==-0x3d000&&h.field_1ac==1&&h.linked_b8==0x200000&&h.linked_bc==1);
+        h.underwater = 1;
+        state_hurt(h, 2);
+        assert(h.vy==-0x3df00&&h.collision_mode==2);
+        state_hurt(h, 1);
+        assert(h.vy==-0x3df00);
+        h.on_ground = 1;
+        h.vx = -0x30000;
+        h.ground_speed = -0x30000;
+        state_hurt(h, 0);
+        assert(h.state.callback==STATE_GROUND&&h.gravity_state.callback==STATE_GRAVITY&&h.ground_speed==-0x10000&&
+               h.field_1ac==0);
+        h.vx = 0x20000;
+        state_hurt(h, 0);
+        assert(h.ground_speed==0);
+    }
     std::cout << "player_hurt ok\n";
 }

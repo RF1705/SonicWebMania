@@ -24,6 +24,7 @@
 #include "player_death.hpp"
 #include "player_drop_dash.hpp"
 #include "player_fly.hpp"
+#include "player_hurt.hpp"
 #include "player_ground_animation.hpp"
 #include "player_ground_logic.hpp"
 #include "player_hammer.hpp"
@@ -898,6 +899,9 @@ void Glue::Dispatch(std::uint64_t callback)
             break;
         }
         case pd::kStateDeathHold: pd::state_death_hold(death); break;
+        case s3k_player_hurt::STATE_HURT:
+            RunCore<s3k_player_hurt::HurtStatePlayer>(e, [&](s3k_player_hurt::HurtStatePlayer &p) { s3k_player_hurt::state_hurt(p, floorMode); });
+            break;
         case s3k_player_update::STATE_GRAVITY_NULL: break; // 0x1e31d0: nothing to do.
         default: ReportMissingState(callback); break;
     }
@@ -1035,6 +1039,7 @@ void Player_StageLoad(void)
     Player->sfxCharge      = RSDK.GetSfx("Global/Charge.wav");
     Player->sfxRelease     = RSDK.GetSfx("Global/Release.wav");
     Player->sfxHurt        = RSDK.GetSfx("Global/Hurt.wav");
+    Player->sfxLoseRings   = RSDK.GetSfx("Global/LoseRings.wav");
     Player->sfxDrown       = RSDK.GetSfx("Stage/Drown.wav");
     Player->sfxPeelRelease = RSDK.GetSfx("Global/PeelRelease.wav");
     Player->sfxDropDash    = RSDK.GetSfx("Global/DropDash.wav");
@@ -1101,6 +1106,71 @@ bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox)
         box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
     static Hitbox zero = {};
     return RSDK.CheckObjectCollisionTouchBox(entity, hitbox, player, box ? box : &zero);
+}
+
+namespace {
+
+// Player static +0x1298, by player id: whether each was hit (the Zone's results read it); scene +0xc33c4, by player
+// id: the cool bonus a hit takes 1000 from.
+std::int32_t gotHit[4]    = {};
+std::int32_t coolBonus[4] = {};
+
+/** The engine side of Player_Hurt and Player_CheckHit. */
+struct HurtGlue {
+    uint8 *e;
+    std::uint16_t entity_slot() { return static_cast<std::uint16_t>(RSDK.GetEntitySlot(e)); }
+    std::uint16_t entity_class(std::uint16_t slot) { return reinterpret_cast<Entity *>(RSDK.GetEntity(slot))->classID; }
+    void reset_entity(std::uint16_t slot) { RSDK.ResetEntitySlot(slot, TYPE_BLANK, nullptr); }
+    void set_animation(std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+    {
+        RSDK.SetSpriteAnimation(frames, anim, reinterpret_cast<Animator *>(e + kAnimator), force, frame);
+    }
+    void lose_rings(bool hyper, std::int32_t rings, std::uint8_t plane, std::uint8_t drawGroup)
+    {
+        const Entity *self = reinterpret_cast<const Entity *>(e);
+        if (hyper)
+            Ring_LoseHyperRings(self->position.x, self->position.y, rings, plane);
+        else
+            Ring_LoseRings(self->position.x, self->position.y, rings, plane, drawGroup);
+    }
+    void play_sfx(std::uint16_t sfx) { RSDK.PlaySfx(sfx, 0, 0xff); }
+};
+
+s3k_player_hurt::Context HurtContext()
+{
+    s3k_player_hurt::Context c;
+    c.player_count        = kPlayerCount;
+    c.got_hit             = gotHit;
+    c.shield_class        = 0xffff; // no Shield class yet
+    c.sfx_lose_rings      = Player->sfxLoseRings;
+    c.sfx_hurt            = Player->sfxHurt;
+    c.game_mode           = Glue(nullptr).gameMode;
+    c.cool_bonus          = coolBonus;
+    c.air_tile_collisions = Glue(nullptr).tileMode;
+    c.floor_mode          = Glue(nullptr).floorMode;
+    return c;
+}
+
+} // namespace
+
+void Player_Hurt(uint8 *player, bool32 forceKill)
+{
+    s3k_player_hurt::Player p;
+    load(p, player);
+    HurtGlue glue{ player };
+    // The player's own fields move as the hurt sets them; the animation (through the engine) before they are stored.
+    s3k_player_hurt::hurt(p, forceKill != 0, HurtContext(), glue);
+    store(p, player);
+}
+
+bool32 Player_CheckHit(uint8 *player, int32 entityX)
+{
+    s3k_player_hurt::Player p;
+    load(p, player);
+    HurtGlue glue{ player };
+    const bool hit = s3k_player_hurt::check_hit(p, entityX, HurtContext(), glue);
+    store(p, player);
+    return hit;
 }
 
 int16 Player_HitboxBottom(uint8 *player)
