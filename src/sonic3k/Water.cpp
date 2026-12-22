@@ -25,8 +25,7 @@
 // Type 5's state (0x1b93d0) only names itself in a debug global.
 //
 // Stand-ins:
-//  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
-//    flash state goes to a scratch slot.
+//  - there is no Dust class yet: the fire shield's dust puffs are not made.
 //  - the drowning jingle (0x1d50a0) and the music (0x1d6e70) belong to the Music object: none here.
 //  - the scene values: game mode 0, the S3K stage kind 4 (scene +0x4c3404), no competition (+0x4c34dc); the Zone
 //    static's draw groups are the values the original Zone's stage load (0x1fef16) sets: +0x25e 2, +0x260 4,
@@ -90,7 +89,7 @@ sw::WaterContext Context()
             break;
         ++c.player_count;
     }
-    c.shield_slot  = 0;
+    c.shield_slot  = kPlayerCount;
     c.dust_class   = 0;
     c.zone_layers  = Zone ? Zone->fgLayers : 0;
     c.field_4c3510 = 0;
@@ -112,7 +111,7 @@ struct Glue {
     std::deque<Cached<sw::WaterPlayer>> players;
     std::deque<Cached<sw::BreathPlayer>> breaths;
     sw::WaterDust scratchDust;
-    sw::WaterShield scratchShield;
+    std::deque<Cached<sw::WaterShield>> shields;
 
     explicit Glue(sw::WaterStatic &statics) : w(statics) {}
     ~Glue() { Flush(); }
@@ -138,6 +137,7 @@ struct Glue {
         for (Cached<sw::WaterEntity> &c : waters) store(c.v, c.e);
         for (Cached<sw::WaterPlayer> &c : players) store(c.v, c.e);
         for (Cached<sw::BreathPlayer> &c : breaths) store(c.v, c.e);
+        for (Cached<sw::WaterShield> &c : shields) store(c.v, c.e);
     }
     /** Runs @p f on the entity of @p v itself (an engine call), keeping the cached struct in step. */
     template <class T, class F> auto OnEntity(std::deque<Cached<T>> &list, T &v, F f)
@@ -361,8 +361,14 @@ struct Glue {
         return Get(waters, reinterpret_cast<uint8 *>(e));
     }
     sw::WaterDust &create_dust(std::uint16_t, std::int32_t, std::int32_t) { return scratchDust = {}, scratchDust; }
-    sw::WaterShield &entity_shield(std::uint16_t) { return scratchShield = {}, scratchShield; }
-    void reset(sw::WaterShield &) {}
+    sw::WaterShield &entity_shield(std::uint16_t slot) { return Get(shields, static_cast<uint8 *>(RSDK.GetEntity(slot))); }
+    void reset(sw::WaterShield &shield)
+    {
+        OnEntity(shields, shield, [](uint8 *e) {
+            RSDK.ResetEntity(e, TYPE_BLANK, nullptr);
+            return 0;
+        });
+    }
     void reset(sw::WaterEntity &water)
     {
         OnEntity(waters, water, [](uint8 *e) {

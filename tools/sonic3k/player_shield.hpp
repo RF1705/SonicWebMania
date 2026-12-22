@@ -308,4 +308,38 @@ inline void shield_draw(ShieldObject& s, const ShieldScene& sc, Engine& e) {
     e.draw_hook();
 }
 
+// 0x1e3040: the player's shield entity (his slot + Player static +0x1174) made again for his shield (a sidekick,
+// +0x20c == 1, stands for player 0's): with a shield, unless super (+0x1f4 == 2) or invincible (+0x1c4 > 0), the
+// slot is reset to a Shield with the player as data, keeping the old animation and frame when the type stays; without
+// one, a Shield there is destroyed unless it is an insta-shield.
+struct RestoreShield {
+    std::uint16_t class_id = 0;        // +0x3e
+    std::uint64_t state = 0;           // +0x68 (the state callback)
+    std::int32_t type = 0;             // +0x78
+    std::int32_t frame_id = 0;         // +0x90 (the animator at +0x88)
+    std::uint16_t animation = 0;       // +0x94
+};
+
+// Engine: P* leader() (GetEntity(0), +0x38); std::uint16_t slot_of(P&) (+0x40); RestoreShield& entity_at(slot)
+// (+0x38); reset_shield(RestoreShield&, class, P* data) (+0x60); set_shield_animation(RestoreShield&, frames,
+// animation, force, frame) (+0x388 on its animator +0x88). P has shield, invincibility, super_state and sidekick.
+template <class P, class Engine>
+inline void shield_restore(P& player, std::uint16_t player_count, std::uint16_t shield_class,
+                           std::uint16_t ani_frames, Engine& e) {
+    P* p = &player;
+    if (p->sidekick==1) p = e.leader();
+    if (p->shield==0) {
+        RestoreShield& s = e.entity_at(static_cast<std::uint16_t>(e.slot_of(*p)+player_count));
+        if (s.class_id!=shield_class||s.state==kShieldInstaState) return;
+        e.reset_shield(s, 0, static_cast<P*>(nullptr));
+        return;
+    }
+    if (p->super_state==2||p->invincibility>0) return;
+    RestoreShield& s = e.entity_at(static_cast<std::uint16_t>(e.slot_of(*p)+player_count));
+    const std::int32_t old_type = s.type, old_frame = s.frame_id;
+    const std::uint16_t old_animation = s.animation;
+    e.reset_shield(s, shield_class, p);
+    if (old_type==static_cast<std::int8_t>(p->shield)) e.set_shield_animation(s, ani_frames, old_animation, true, old_frame);
+}
+
 }  // namespace s3k_player

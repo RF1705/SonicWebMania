@@ -108,5 +108,31 @@ int main() {
         player.super_state = 2;e = Engine();shield_draw(s,sc,e);assert(e.calls.empty());
         player.super_state = 0;s.type = 5;e = Engine();shield_draw(s,sc,e);assert(e.calls.empty());
     }
+    {   // The restore (0x1e3040): a new shield keeps the old animation when the type stays; none destroys it.
+        struct RP { std::int8_t shield = 0; std::int32_t invincibility = 0, super_state = 0, sidekick = 0; std::uint16_t slot = 0; };
+        struct RE {
+            RP* players; RestoreShield* ents; std::string calls;
+            RP* leader() { calls += 'L'; return &players[0]; }
+            std::uint16_t slot_of(RP& p) { return p.slot; }
+            RestoreShield& entity_at(std::uint16_t s) { return ents[s]; }
+            void reset_shield(RestoreShield& s, std::uint16_t cls, RP* d) {
+                calls += d ? 'R' : 'X'; s.class_id = cls; s.state = 0; s.type = d ? d->shield : 0; s.frame_id = 0; s.animation = 1;
+            }
+            void set_shield_animation(RestoreShield& s, std::uint16_t, std::uint16_t a, bool, std::int32_t f) {
+                calls += 'A'; s.animation = a; s.frame_id = f;
+            }
+        };
+        RP ps[2];ps[0].slot = 0;ps[1].slot = 1;ps[1].sidekick = 1;ps[0].shield = 3;
+        RestoreShield es[4];es[2].class_id = 9;es[2].type = 3;es[2].animation = 2;es[2].frame_id = 7;
+        RE e{ps, es, {}};
+        shield_restore(ps[1], 2, 9, 0x40, e);   // the sidekick's restore is the leader's
+        assert(e.calls=="LRA"&&es[2].animation==2&&es[2].frame_id==7&&es[2].type==3);
+        ps[0].shield = 4;e.calls.clear();shield_restore(ps[0], 2, 9, 0x40, e);
+        assert(e.calls=="R"&&es[2].animation==1&&es[2].frame_id==0);
+        ps[0].invincibility = 5;e.calls.clear();shield_restore(ps[0], 2, 9, 0x40, e);assert(e.calls.empty());
+        ps[0].invincibility = 0;ps[0].shield = 0;
+        es[2].state = kShieldInstaState;e.calls.clear();shield_restore(ps[0], 2, 9, 0x40, e);assert(e.calls.empty());
+        es[2].state = kShieldDefault;shield_restore(ps[0], 2, 9, 0x40, e);assert(e.calls=="X"&&es[2].class_id==0);
+    }
     std::cout << "player_shield ok\n";
 }

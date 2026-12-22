@@ -7,9 +7,9 @@
 // Stand-ins: S3K's ring style (4: 3K_Global/ItemBox.bin and its hitboxes); the game mode is never 1, 2 or 3 and the
 // scene has no options (no random or swap boxes forced, the swap contents only make their sounds), no respawn
 // option; the badnik touch is the Player's touch check (no insta-shield, no super flickies, no Amy); there are no
-// Shield, InvincibleStars, ImageTrail, Explosion, Music, Dust or Platform classes: the shield sets the player's
-// shield (its sound from Global/*Shield.wav), invincibility its timer, no explosion or jingle; super needs the
-// emeralds, so only the rings are given.
+// InvincibleStars, ImageTrail, Explosion, Music, Dust or Platform classes: invincibility empties the shield's slot
+// (where the stars would go) and sets its timer, no explosion or jingle; super needs the emeralds, so only the rings
+// are given. The shields are the Shield object's (Shield_Restore, its sounds).
 #include "Objects.hpp"
 
 #include <deque>
@@ -70,14 +70,16 @@ ib::ItemBoxContext Context()
     c.sfx_hyper_ring = ItemBox->sfxHyperRing;
     c.sfx_power_down = ItemBox->sfxPowerDown;
     c.sfx_recovery   = ItemBox->sfxRecovery;
-    c.sfx_blue       = ItemBox->sfxShield[0];
-    c.sfx_bubble     = ItemBox->sfxShield[1];
-    c.sfx_fire       = ItemBox->sfxShield[2];
-    c.sfx_lightning  = ItemBox->sfxShield[3];
+    if (Shield) { // the Shield static's +6..+0xc
+        c.sfx_blue      = Shield->sfxBlueShield;
+        c.sfx_bubble    = Shield->sfxBubbleShield;
+        c.sfx_fire      = Shield->sfxFireShield;
+        c.sfx_lightning = Shield->sfxLightningShield;
+    }
     c.sfx_swap_fail  = ItemBox->sfxPowerDown;
     if (Player)
         c.player_class = Player->classID;
-    c.player_count = 2;
+    c.player_count = kPlayerCount;
     return c;
 }
 
@@ -248,16 +250,21 @@ struct Glue {
             return 0;
         });
     }
-    void apply_shield(ib::ItemPlayer &) {} // Stand-in: no Shield class (0x1e3040 makes its entity).
+    void apply_shield(ib::ItemPlayer &p)
+    {
+        on_player(p, [](uint8 *e) {
+            Shield_Restore(e);
+            return 0;
+        });
+    }
     void transform(ib::ItemPlayer &) {}    // Stand-in: the super transformation 0x1de520 needs the emeralds.
     void jingle(std::int32_t) {}           // Stand-in: no Music object (0x1d50a0).
     void music(std::int32_t, std::int32_t) {}
     void run_music_state(std::uint64_t) {}
     void achievement(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
-    void reset_entity(std::uint16_t, std::uint16_t cls, std::uint64_t)
-    {
-        (void)cls; // Stand-in: no InvincibleStars or ImageTrail class (their class ids are 0).
-    }
+    // Stand-in: no InvincibleStars or ImageTrail class (their class ids are 0): the slot is emptied, so the
+    // invincibility's stars take the shield's place without showing.
+    void reset_entity(std::uint16_t slot, std::uint16_t cls, std::uint64_t) { RSDK.ResetEntitySlot(slot, cls, nullptr); }
     ib::CreatedEntity &create_entity(std::uint16_t cls, std::int64_t data, std::int32_t x, std::int32_t y)
     {
         // Only the blank entity the break makes; no Explosion or Dust class.
@@ -349,10 +356,6 @@ void ItemBox_StageLoad(void)
     ItemBox->sfxHyperRing = c.sfx_hyper_ring;
     ItemBox->sfxPowerDown = c.sfx_power_down;
     ItemBox->sfxRecovery  = c.sfx_recovery;
-    ItemBox->sfxShield[0] = static_cast<uint16>(RSDK.GetSfx("Global/BlueShield.wav"));
-    ItemBox->sfxShield[1] = static_cast<uint16>(RSDK.GetSfx("Global/BubbleShield.wav"));
-    ItemBox->sfxShield[2] = static_cast<uint16>(RSDK.GetSfx("Global/FireShield.wav"));
-    ItemBox->sfxShield[3] = static_cast<uint16>(RSDK.GetSfx("Global/LightningShield.wav"));
     Keep(c);
 }
 

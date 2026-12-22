@@ -209,7 +209,7 @@ set(SWM_S3K_CORES
     player_roll_spindash.hpp:s3k_player::RollStatePlayer,s3k_player::RollMovePlayer,s3k_player::SpindashPlayer
     player_crouch_lookup.hpp:s3k_player::CrouchPlayer
     player_late_update.hpp:s3k_player_late_update::LatePlayer
-    player_abilities.hpp:s3k_player::AbilityPlayer
+    player_abilities.hpp:s3k_player::AbilityPlayer,s3k_player::ShieldEntity
     player_drop_dash.hpp:s3k_player::DropDashPlayer
     player_bubble_bounce.hpp:s3k_player::BubblePlayer
     player_fly.hpp:s3k_player::FlyPlayer
@@ -229,7 +229,9 @@ set(SWM_S3K_CORES
     debris.hpp:s3k_debris::DebrisEntity
     spring.hpp:s3k_spring::SpringEntity,s3k_spring::SpringPlayer
     item_box.hpp:s3k_item_box::ItemBoxEntity,s3k_item_box::ItemPlayer
-    water.hpp:s3k_water::WaterEntity,s3k_water::WaterPlayer,s3k_water::RunPlayer,s3k_water::BreathPlayer)
+    water.hpp:s3k_water::WaterEntity,s3k_water::WaterPlayer,s3k_water::RunPlayer,s3k_water::BreathPlayer,s3k_water::WaterShield
+    player_shield.hpp:s3k_player::ShieldObject,s3k_player::ShieldParent,s3k_player::ShieldSpark,s3k_player::RestoreShield
+    player_late_update.hpp:s3k_player_late_update::LateShield)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -257,6 +259,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Debris.cpp
     src/sonic3k/Spring.cpp
     src/sonic3k/ItemBox.cpp
+    src/sonic3k/Shield.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

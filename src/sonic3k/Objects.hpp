@@ -45,10 +45,8 @@ struct ObjectPlayer {
     uint16 sfxDrown; // Stage/Drown.wav, for when there is no Water static (its +0xaa)
     // The abilities' sounds, at their original static offsets: Player static +0x1256 PeelRelease (super
     // drop dash), +0x1258 DropDash, +0x1262 Grab, +0x1274 Land, +0x1276 Slide, +0x1288 Earthquake,
-    // +0x128a HammerJump, +0x128c HammerDash; Shield static +0xe InstaShield, +0x10 BubbleBounce,
-    // +0x12 FireDash, +0x14 LightningJump.
+    // +0x128a HammerJump, +0x128c HammerDash (the shield moves' are the Shield static's).
     uint16 sfxPeelRelease, sfxDropDash, sfxGrab, sfxLand, sfxSlide, sfxEarthquake, sfxHammerJump, sfxHammerDash;
-    uint16 sfxInstaShield, sfxBubbleBounce, sfxFireDash, sfxLightningJump;
     int32 leaderSlot;     // the entity slot of player 1 (the screen follows it)
     int32 offscreenTimer; // +0x1218: a sidekick's frames off screen
     int32 idleTimer;      // +0x121c: a second player's frames without input
@@ -311,11 +309,49 @@ struct ObjectItemBox {
     uint16 sfxHyperRing;  // +0x1e
     uint16 sfxPowerDown;  // +0x20
     uint16 sfxRecovery;   // +0x22
-    uint16 sfxShield[4];  // stand-in for the Shield static's +6..+0xc: blue, bubble, fire, lightning
 };
 extern ObjectItemBox *ItemBox;
 
 void ItemBox_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Shield: the players' shields (blue, bubble, fire, lightning) and the insta-shield, in the slot after the players
+// (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+// Player static +0x1174, the number of players: the shields' entity slots follow them. Stand-in for
+// the stage load 0x1e5b90, with the one player of these scenes in slot 0.
+constexpr std::uint16_t kPlayerCount = 1;
+
+constexpr std::size_t kShieldEntitySize = 0xc8;
+
+struct EntityShield {
+    RSDK_ENTITY
+    uint8 body[kShieldEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityShield, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectShield {
+    RSDK_OBJECT
+    uint16 aniFrames;          // static +0x4: 3K_Global/Shields.bin (by the ring style)
+    uint16 sfxBlueShield;      // +0x6
+    uint16 sfxBubbleShield;    // +0x8
+    uint16 sfxFireShield;      // +0xa
+    uint16 sfxLightningShield; // +0xc
+    uint16 sfxInstaShield;     // +0xe
+    uint16 sfxBubbleBounce;    // +0x10
+    uint16 sfxFireDash;        // +0x12
+    uint16 sfxLightningJump;   // +0x14
+};
+extern ObjectShield *Shield;
+
+void Shield_Register();
+/** 0x1e3040: the player's shield entity made again for their shield (or a shield there destroyed without one). */
+void Shield_Restore(uint8 *player);
+/** The shield's animators: 0 at +0x88, 1 at +0xa8 (laid out as the original's). */
+inline Animator *Shield_Animator(void *shield, int which)
+{
+    return reinterpret_cast<Animator *>(static_cast<uint8 *>(shield) + (which ? 0xa8 : 0x88) + 8 - offsetof(Animator, frameID));
+}
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

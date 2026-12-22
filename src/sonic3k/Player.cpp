@@ -38,8 +38,10 @@
 #include "player_state_ground.hpp"
 #include "player_update.hpp"
 
+#include <deque>
 #include <set>
 #include <tuple>
+#include <utility>
 #include <type_traits>
 
 namespace s3k {
@@ -62,9 +64,6 @@ static_assert(offsetof(Animator, animationID) - offsetof(Animator, frameID) == 4
 constexpr std::size_t kTailAnimator = 0x160 - offsetof(Animator, frameID);
 constexpr std::size_t kGravity2c4 = 0x2c4; // cleared by Gravityfalse
 constexpr std::size_t kCamera = 0x130;     // the player's camera: a pointer (player 1's, else null)
-// Player static +0x1174, the number of players: the shields' entity slots follow them. Stand-in for
-// the stage load 0x1e5b90, with the one player of these scenes in slot 0.
-constexpr std::uint16_t kPlayerCount = 1;
 
 // Scene +0xc2cb4, Origins' options: 8 (bit 3, the insta-shield; bit 4 clear, the drop dash), the value
 // the scene's reset 0x1403a8710 sets.
@@ -424,13 +423,31 @@ struct Glue {
     {
         return onEntity(p, [&] { return Player_HitboxBottom(e); });
     }
-    template <class P> void restore_shield(P &) {} // Stand-in: the Shield object.
+    template <class P> void restore_shield(P &p)
+    {
+        FlushShields();
+        onEntity(p, [&] {
+            Shield_Restore(e);
+            return 0;
+        });
+    }
     template <class P> void try_transform(P &) {}  // Stand-in: the super transformation 0x1de520 needs the emeralds.
     void flip_gravity() {}                         // Stand-in: debug mode's gravity flip 0x1db770.
-    // Stand-in: no Shield class yet, so no player has an insta-shield to end on landing.
-    s3k_player_late_update::LateShield scratchShield;
-    s3k_player_late_update::LateShield &shield(std::uint16_t) { return scratchShield = {}, scratchShield; }
-    void set_shield_animation(std::uint16_t, int, s3k_player_late_update::LateShield &, bool, int) {}
+    // The player's shield entity, as LateUpdate reads it (an insta-shield ends on landing).
+    s3k_player_late_update::LateShield lateShield;
+    uint8 *lateShieldEntity = nullptr;
+    s3k_player_late_update::LateShield &shield(std::uint16_t slot)
+    {
+        FlushShields();
+        lateShieldEntity = reinterpret_cast<uint8 *>(RSDK.GetEntity(slot));
+        load(lateShield, lateShieldEntity);
+        return lateShield;
+    }
+    void set_shield_animation(std::uint16_t frames, int anim, s3k_player_late_update::LateShield &, bool force, int frame)
+    {
+        RSDK.SetSpriteAnimation(frames, static_cast<uint16>(anim), Shield_Animator(lateShieldEntity, 0), force, frame);
+        load(lateShield, lateShieldEntity);
+    }
     template <class P> void super_form(P &) {}     // The super form (player_super.hpp) needs the emeralds: not yet.
     bool hammer_allowed() { return false; }        // Amy's super hammer: not yet.
     void hammer_queue() {}
@@ -450,10 +467,49 @@ struct Glue {
         std::memcpy(&character, reinterpret_cast<uint8 *>(RSDK.GetEntity(slot)) + 0x1a8, 4);
         return character;
     }
-    // Stand-in: no Shield class yet, so the shield entity the abilities set up is a scratch one.
-    sp::ShieldEntity scratchShieldEntity;
-    sp::ShieldEntity &shield_at(std::uint16_t) { return scratchShieldEntity = {}, scratchShieldEntity; }
-    template <class P> void reset_entity(sp::ShieldEntity &, std::uint16_t, P &) {}
+    // The shield entities the abilities set up (the Shield object's, in the slot after the players): loaded when
+    // first asked for, their animators the entity's own, stored before any other engine call on them and at the end.
+    std::deque<std::pair<uint8 *, sp::ShieldEntity>> shields;
+    ~Glue() { FlushShields(); }
+    void FlushShields()
+    {
+        for (auto &k : shields)
+            store(k.second, k.first);
+        shields.clear();
+    }
+    static void LoadShield(sp::ShieldEntity &s, uint8 *entity)
+    {
+        load(s, entity);
+        for (int i = 0; i < 2; ++i) {
+            const Animator *an     = Shield_Animator(entity, i);
+            sp::AbilityAnimator &a = i ? s.anim2 : s.anim;
+            a.frame_id             = an->frameID;
+            a.animation            = static_cast<std::uint16_t>(an->animationID);
+            a.anim_speed           = static_cast<std::uint16_t>(an->speed);
+        }
+    }
+    sp::ShieldEntity &shield_at(std::uint16_t slot)
+    {
+        uint8 *entity = reinterpret_cast<uint8 *>(RSDK.GetEntity(slot));
+        for (auto &k : shields)
+            if (k.first == entity)
+                return k.second;
+        shields.emplace_back(entity, sp::ShieldEntity());
+        LoadShield(shields.back().second, entity);
+        return shields.back().second;
+    }
+    template <class P> void reset_entity(sp::ShieldEntity &s, std::uint16_t classID, P &p)
+    {
+        for (auto &k : shields) {
+            if (&k.second != &s)
+                continue;
+            onEntity(p, [&] {
+                RSDK.ResetEntity(k.first, classID, e);
+                return 0;
+            });
+            LoadShield(s, k.first);
+        }
+    }
     void report_stat(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {} // API +0x608: Origins' statistics.
     template <class P> void super_dash(P &) {} // Stand-in: the super dash 0x1dd9f0 needs the super form.
     void camera_shake(std::int32_t screen, int x, int y, int periodX, int periodY) { Camera_ShakeScreen(screen, x, y, periodX, periodY); }
@@ -503,7 +559,19 @@ struct Glue {
         const Hitbox *box = onEntity(p, [&] { return RSDK.GetHitbox(animator(), id); });
         return box ? reinterpret_cast<const sp::Hitbox *>(box) : &kNone;
     }
-    void set_animation(sp::AbilityAnimator &, std::uint16_t, std::uint16_t, bool, std::int32_t) {} // the scratch shield's
+    void set_animation(sp::AbilityAnimator &a, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+    {
+        for (auto &k : shields) {
+            if (&a != &k.second.anim && &a != &k.second.anim2)
+                continue;
+            Animator *an = Shield_Animator(k.first, &a == &k.second.anim ? 0 : 1);
+            an->frameID  = a.frame_id;
+            RSDK.SetSpriteAnimation(frames, anim, an, force, frame);
+            a.frame_id   = an->frameID;
+            a.animation  = static_cast<std::uint16_t>(an->animationID);
+            a.anim_speed = static_cast<std::uint16_t>(an->speed);
+        }
+    }
     sp::DropDashDust scratchDropDust;
     sp::DropDashDust &spawn_dust(sp::DropDashPlayer &, std::uint16_t, std::int32_t, std::int32_t) { return scratchDropDust = {}, scratchDropDust; }
     void set_dust_animation(sp::DropDashDust &, std::uint16_t, std::uint16_t, bool, std::int32_t) {}
@@ -573,7 +641,11 @@ struct Glue {
     }
     const s3k_player_update::UpdatePlayer *updating = nullptr; // set while Player_Update runs
     template <class P> std::uint16_t entity_slot(P &) { return static_cast<std::uint16_t>(RSDK.GetEntitySlot(self)); }
-    void reset_entity(std::uint16_t slot) { RSDK.ResetEntitySlot(slot, 0, nullptr); }
+    void reset_entity(std::uint16_t slot)
+    {
+        FlushShields();
+        RSDK.ResetEntitySlot(slot, 0, nullptr);
+    }
     void assign_input(std::uint8_t controller, std::int32_t device) { RSDK.AssignInputSlotToDevice(controller, static_cast<uint32>(device)); }
     void assign_controller(std::uint8_t controller, std::int32_t device) { assign_input(controller, device); }
     bool controller_connected(std::uint8_t) { return true; }
@@ -775,11 +847,12 @@ void Glue::Dispatch(std::uint64_t callback)
             scene.shield_slot_base = kPlayerCount;
             scene.sfx_drop_dash    = Player->sfxDropDash;
             scene.sfx_hammer       = Player->sfxHammerJump;
-            scene.shield_class     = 0xffff; // no Shield class yet
-            scene.sfx_insta        = Player->sfxInstaShield;
-            scene.sfx_bubble       = Player->sfxBubbleBounce;
-            scene.sfx_fire         = Player->sfxFireDash;
-            scene.sfx_lightning    = Player->sfxLightningJump;
+            scene.shield_class     = Shield->classID;
+            scene.shield_frames    = Shield->aniFrames;
+            scene.sfx_insta        = Shield->sfxInstaShield;
+            scene.sfx_bubble       = Shield->sfxBubbleBounce;
+            scene.sfx_fire         = Shield->sfxFireDash;
+            scene.sfx_lightning    = Shield->sfxLightningJump;
             // The transform press: +0x64 of the player's controller state (index +0x2a0, stride 0x90).
             std::int32_t controller = 0;
             std::memcpy(&controller, e + 0x2a0, 4);
@@ -808,7 +881,8 @@ void Glue::Dispatch(std::uint64_t callback)
             sp::BubbleScene scene;
             scene.floor_mode       = floorMode;
             scene.shield_slot_base = kPlayerCount;
-            scene.sfx_bounce       = Player->sfxBubbleBounce;
+            scene.shield_frames    = Shield->aniFrames;
+            scene.sfx_bounce       = Shield->sfxBubbleBounce;
             RunCore<sp::BubblePlayer>(e, [&](sp::BubblePlayer &p) { sp::state_bubble_bounce(p, scene, *this); });
             break;
         }
@@ -950,7 +1024,8 @@ void Player_LateUpdate(void)
     context.shield_base   = kPlayerCount;
     context.sfx_hurt      = Player->sfxHurt;
     context.sfx_drown     = Water ? Water->body.sfx_drown : Player->sfxDrown;
-    context.shield_class  = 0xffff; // no Shield class yet
+    context.shield_class  = Shield->classID;
+    context.shield_frames = Shield->aniFrames;
     context.debug_setting = 0;
     context.buttons       = reinterpret_cast<const std::int32_t(*)[36]>(ControllerInfo);
     RunCore<s3k_player_late_update::LatePlayer>(glue.e, [&](s3k_player_late_update::LatePlayer &p) {
@@ -1051,11 +1126,6 @@ void Player_StageLoad(void)
     Player->sfxEarthquake  = RSDK.GetSfx("Global/Earthquake.wav");
     Player->sfxHammerJump  = RSDK.GetSfx("Global/HammerJump.wav");
     Player->sfxHammerDash  = RSDK.GetSfx("Global/HammerDash.wav");
-    // The Shield object's stage load 0x1f3550 loads these into its static (no Shield class yet).
-    Player->sfxInstaShield   = RSDK.GetSfx("Global/InstaShield.wav");
-    Player->sfxBubbleBounce  = RSDK.GetSfx("Global/BubbleBounce.wav");
-    Player->sfxFireDash      = RSDK.GetSfx("Global/FireDash.wav");
-    Player->sfxLightningJump = RSDK.GetSfx("Global/LightningJump.wav");
     Player->leaderSlot     = -1;
     // As 0x1e3700 (the stage load's players outside competition): every player the scene places whose
     // characterID (+0x1a8, a mask) has the leader's character takes it and becomes player 1, in the first slot (its
@@ -1253,7 +1323,7 @@ s3k_player_hurt::Context HurtContext()
     s3k_player_hurt::Context c;
     c.player_count        = kPlayerCount;
     c.got_hit             = gotHit;
-    c.shield_class        = 0xffff; // no Shield class yet
+    c.shield_class        = Shield->classID;
     c.sfx_lose_rings      = Player->sfxLoseRings;
     c.sfx_hurt            = Player->sfxHurt;
     c.game_mode           = Glue(nullptr).gameMode;
@@ -1316,6 +1386,7 @@ void RegisterObjects()
     Debris_Register();
     Spring_Register();
     ItemBox_Register();
+    Shield_Register();
     AIZRockPile_Register();
     Player_Register();
 }
