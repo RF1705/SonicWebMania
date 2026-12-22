@@ -425,6 +425,25 @@ void Music_ClearStack();                             // 0x1d5820
 void Music_RestoreFade(float speed);                 // 0x1d4d00
 
 // ---------------------------------------------------------------------------------------------------
+// StarPost: the checkpoints (the original's layout; the static's fields live in StarPost.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kStarPostEntitySize = 0x110;
+
+struct EntityStarPost {
+    RSDK_ENTITY
+    uint8 body[kStarPostEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityStarPost, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectStarPost {
+    RSDK_OBJECT
+};
+extern ObjectStarPost *StarPost;
+
+void StarPost_Register();
+void StarPost_ResetStarPosts(); // 0x1fa650
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

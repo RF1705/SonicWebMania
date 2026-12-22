@@ -1390,6 +1390,7 @@ void RegisterObjects()
     Explosion_Register();
     InvincibleStars_Register();
     Music_Register();
+    StarPost_Register();
     AIZRockPile_Register();
     Player_Register();
 }
