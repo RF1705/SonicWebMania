@@ -1050,10 +1050,27 @@ void Player_StageLoad(void)
     Player->sfxFireDash      = RSDK.GetSfx("Global/FireDash.wav");
     Player->sfxLightningJump = RSDK.GetSfx("Global/LightningJump.wav");
     Player->leaderSlot     = -1;
-    // As the original does: the scene's player becomes player 1, in the first slot (its controller is slot + 1).
+    // As 0x1e3700 (the stage load's players outside competition): every player the scene places whose
+    // characterID (+0x1a8, a mask) has the leader's character takes it and becomes player 1, in the first slot (its
+    // controller is slot + 1; of several, the last one); the others go (ResetEntity), so in AIZ2 Sonic starts at
+    // Sonic's place and Knuckles' is removed. The leader is scene +4's low byte (0x10 and 0x20 use Sonic's
+    // places); stand-in: Sonic alone (1).
+    const int32 leader = 1;
+    const int32 mask   = (leader == 0x10 || leader == 0x20) ? 1 : leader;
     EntityPlayer *spawn = nullptr;
-    if (RSDK.GetAllEntities(Player->classID, reinterpret_cast<void **>(&spawn)) && RSDK.GetEntitySlot(spawn) != 0)
-        RSDK.CopyEntity(RSDK.GetEntity(0), spawn, true);
+    while (RSDK.GetAllEntities(Player->classID, reinterpret_cast<void **>(&spawn))) {
+        uint8 *e = reinterpret_cast<uint8 *>(spawn);
+        int32 character = 0;
+        std::memcpy(&character, e + 0x1a8, 4);
+        if (character & mask) {
+            std::memcpy(e + 0x1a8, &leader, 4);
+            if (RSDK.GetEntitySlot(spawn) != 0)
+                RSDK.CopyEntity(RSDK.GetEntity(0), spawn, true);
+        }
+        else {
+            RSDK.ResetEntity(spawn, TYPE_BLANK, nullptr);
+        }
+    }
     // As 0x1e5d76: player 1's camera (+0x130) is the first screen's, following it.
     EntityPlayer *player1 = static_cast<EntityPlayer *>(RSDK.GetEntity(0));
     if (player1->classID == Player->classID) {
