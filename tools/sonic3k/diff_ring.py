@@ -40,12 +40,12 @@ RING_STATIC, PLAYER_STATIC, ZONE = 0x143db59b8, 0x143db5958, 0x143db5ce0
 PLATFORM_STATIC, BRIDGE_STATIC, SPIKES_STATIC = 0x143db4ee8, 0x143db4968, 0x143db5b78
 API, STUBS, DATA, ENTS, NEW, SLOTS, STACK, RET = (0x310000000, 0x320000000, 0x330000000, 0x340000000, 0x350000000,
                                                   0x360000000, 0x7ff00000, 0x370000000)
-SCENE = 0x380000000
+SCENE, SCREENS, SCREEN_PTR = 0x380000000, 0x390000000, 0x142e70190
 RING_CLASS, PLAYER_CLASS, PLATFORM_CLASS, BRIDGE_CLASS, SPIKES_CLASS = 11, 7, 20, 21, 22
 TOUCH, JINGLE, PLATFORM_SIDE = BASE + 0x1dff50, BASE + 0x1d50a0, BASE + 0x1eee50
 ENTRY = {0: 0x1ee0d0, 1: 0x1ee0d0, 2: 0x1effb0, 3: 0x1efc00, 4: 0x1ef8e0, 5: 0x1f0120, 6: 0x1efff0, 7: 0x1ef7d0,
          8: 0x1f0090, 9: 0x1ef020, 10: 0x1e2e20, 11: 0x1efcc0, 12: 0x1efea0, 13: 0x1ef9b0, 14: 0x1eea60,
-         15: 0x1ee8c0, 16: 0x1f01d0}
+         15: 0x1ee8c0, 16: 0x1f01d0, 17: 0x1eff20}
 FN = {0x18: 'active', 0x28: 'break', 0x38: 'get', 0x60: 'reset', 0x70: 'create', 0x108: 'sin', 0x110: 'cos',
       0x130: 'sin512', 0x158: 'sin256', 0x160: 'cos256', 0x180: 'rand', 0x388: 'anim', 0x3c8: 'process',
       0x410: 'touch', 0x418: 'circle', 0x420: 'box', 0x430: 'tile', 0x4d0: 'sfx', 0x4e8: 'channel', 0x608: 'stats'}
@@ -63,7 +63,7 @@ PLAYER = [(0x8, 'i'), (0xc, 'i'), (0x59, 'B'), (0xd0, 'i'), (0xd4, 'i'), (0xdc, 
           (0x20c, 'i')]
 CTX = ['ring_frame', 'zone_timer', 'zone_25e', 'zone_25f', 'ring_style', 'mission_mode', 'mission_flags',
        'gift_flag', 'game_mode', 'scene_seconds', 'scene_minutes', 'pan_left', 'hitbox_bottom', 'gravity',
-       'collision_layers', 'auto_scroll', 'competition']
+       'collision_layers', 'auto_scroll', 'competition', 'screen_x', 'screen_y', 'clip_x2', 'clip_y2']
 NR, NP, NC = len(RING), len(PLAYER), len(CTX)
 STATE_SLOTS = (16, 19)   # the state and draw callbacks, absolute in the original
 TARGET = 31              # the speed: Path's target slot
@@ -227,6 +227,7 @@ extern "C" int run(int which, i64* ring, i64* pl, int np, const int* order, int 
     c.mission_mode = ctx[5]; c.mission_flags = ctx[6]; c.gift_flag = ctx[7]; c.game_mode = ctx[8];
     c.scene_seconds = ctx[9]; c.scene_minutes = ctx[10]; c.pan_left = ctx[11]; c.hitbox_bottom = ctx[12];
     c.gravity = ctx[13]; c.collision_layers = ctx[14]; c.auto_scroll = ctx[15]; c.competition = ctx[16];
+    c.screen_x = ctx[17]; c.screen_y = ctx[18]; c.clip_x2 = ctx[19]; c.clip_y2 = ctx[20];
     Eng e{ps.data(), np, order, slot0, addr, sin_t, cos_t, rnd, nrnd, 0, touches, circles, fc, tx, ty,
           (unsigned short)self.class_id, {}, log, 0, &self, w, 0, 0, {}};
     for (int i = 0; i < w->nbridge; ++i) {
@@ -253,6 +254,7 @@ extern "C" int run(int which, i64* ring, i64* pl, int np, const int* order, int 
     case 14: lose_rings(args[0], args[1], args[2], (std::uint8_t)args[3], (std::uint8_t)args[4], c, e); break;
     case 15: lose_hyper_rings(args[0], args[1], args[2], (std::uint8_t)args[3], e); break;
     case 16: bounce(self, args[0], args[1], c, e); break;
+    case 17: state_mission_wait(self, c, e); break;
     }
     put_ring(self, ring);
     for (int i = 0; i < np; ++i) {
@@ -310,11 +312,12 @@ class Original:
         self.mu = mu = Uc(UC_ARCH_X86, UC_MODE_64)
         load(mu, exe)
         for va, size in ((API, 0x1000), (STUBS, 0x1000), (DATA, 0x10000), (ENTS, 0x10000), (NEW, 0x10000),
-                         (SLOTS, 0x110000), (RET, 0x1000), (SCENE, 0x4c4000)):
+                         (SLOTS, 0x110000), (RET, 0x1000), (SCENE, 0x4c4000), (SCREENS, 0x97000)):
             mu.mem_map(va, size, UC_PROT_ALL)
         mu.mem_map(STACK - 0x10000, 0x20000, UC_PROT_ALL)
         mu.mem_write(API_PTR, struct.pack('<Q', API))
         mu.mem_write(SCENE_PTR, struct.pack('<Q', SCENE))
+        mu.mem_write(SCREEN_PTR, struct.pack('<Q', SCREENS))
         for off in FN:
             mu.mem_write(API + off, struct.pack('<Q', STUBS + off))
             mu.mem_write(STUBS + off, b'\xc3')
@@ -496,6 +499,8 @@ class Original:
                        (0x4c34dc, ctx[16])):
             mu.mem_write(SCENE + off, struct.pack('<i', v))
         mu.mem_write(SCENE + 0x4c34ac, bytes([ctx[13]]))
+        mu.mem_write(SCREENS + 0x96000, struct.pack('<ii', ctx[17], ctx[18]))
+        mu.mem_write(SCREENS + 0x96024, struct.pack('<ii', ctx[19], ctx[20]))
         si = DATA + 0x2000
         mu.mem_write(si + 0x45, bytes([ctx[9], ctx[10]]))
         mu.mem_write(SCENEINFO_PTR, struct.pack('<Q', si))
@@ -577,7 +582,17 @@ def scenario(r, which):
            r.choice([3, 4, 4, r.randint(0, 6)]), r.choice([0, 4, 4]), r.randint(0, 3), r.choice([0, 0, 1]),
            r.choice([0, 1, 2, 3, r.randint(-1, 5)]), r.randint(0, 59), r.randint(0, 9), r.randint(0, 1),
            r.choice([8, 8, r.randint(-16, 16)]), r.choice([0, 0, 2, 1, 3]), r.randint(0, 255),
-           r.choice([0, 0, r.randint(-0x40000, 0x40000), -3, 3]), r.choice([0, 0, 1, r.randint(-2, 2)])]
+           r.choice([0, 0, r.randint(-0x40000, 0x40000), -3, 3]), r.choice([0, 0, 1, r.randint(-2, 2)]),
+           0, 0, r.choice([424, 320, r.randint(-10, 1000)]), r.choice([240, 224, r.randint(-10, 600)])]
+    # the first screen around the ring's pixel: at, just inside or just outside an edge
+    px, py = s32(ring[0]) >> 16, s32(ring[1]) >> 16
+    ctx[17] = r.choice([px - r.randint(0, 500), px + 8, px + 9, px - 8 - ctx[19], px - 9 - ctx[19], r.randint(-0x8000, 0x8000)])
+    ctx[18] = r.choice([py - r.randint(0, 300), py + ctx[12], py + ctx[12] + 1, py - 8 - ctx[20], py - 9 - ctx[20],
+                        r.randint(-0x8000, 0x8000)])
+    if which == 17:
+        ring[16] = 0x1eff20
+        now = ctx[10] * 60 + ctx[9]
+        ring[38] = r.choice([now, now - 19, now - 20, now - 21, now + 1, r.randint(-5, 700), rnd32(r)])
     sin_t = [r.randint(-1024, 1024) for _ in range(1024)]
     cos_t = [r.randint(-1024, 1024) for _ in range(1024)]
     rnd = [r.randint(0, 0x7fffffff) for _ in range(64)]
@@ -634,7 +649,7 @@ def norm(vals, fields):
 def main(exe, iterations=5000):
     r = random.Random(11)
     entries = [int(x) for x in os.environ.get('RING_ENTRIES', '').split(',') if x] or \
-        [0, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9, 9, 9, 10, 10, 11, 11, 11, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16, 16]
+        [0, 1, 2, 2, 3, 4, 5, 6, 7, 7, 8, 9, 9, 9, 10, 10, 11, 11, 11, 12, 13, 13, 13, 14, 14, 15, 15, 16, 16, 16, 17, 17]
     bad = 0
     I64, I32 = ctypes.c_longlong, ctypes.c_int
     with tempfile.TemporaryDirectory() as tmp:

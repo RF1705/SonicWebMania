@@ -292,5 +292,31 @@ int main() {
         bounce(r, 0x80000, 0x80000, cc, e);
         assert(r.y==(200 << 16)-(8 << 16)+0x80000&&r.vel_y==(0x20000 >> 2)-0x20000);
     }
+    // A mission's collected ring comes back 20 seconds after it was last on screen.
+    {
+        Engine e;
+        RingContext cc = c;
+        cc.screen_x = 0; cc.screen_y = 0; cc.clip_x2 = 424; cc.clip_y2 = 240;
+        cc.scene_minutes = 1; cc.scene_seconds = 10;   // 70 s
+        RingEntity r;
+        r.x = 100 << 16; r.y = 50 << 16; r.reborn_timer = 60;
+        state_set(r.state, kStateMissionWait);
+        state_mission_wait(r, cc, e);                  // on screen: waits again from now
+        assert(r.reborn_timer==70&&r.state.callback==kStateMissionWait);
+        cc.screen_x = 109;                             // its right edge (108) just off the screen's left
+        cc.scene_seconds = 29;
+        state_mission_wait(r, cc, e);
+        assert(r.reborn_timer==70&&r.state.callback==kStateMissionWait);
+        cc.screen_x = 108;                             // just on it
+        state_mission_wait(r, cc, e);
+        assert(r.reborn_timer==89);
+        cc.screen_x = 1000;
+        cc.scene_seconds = 48;                         // 108 s: 19 seconds off screen
+        state_mission_wait(r, cc, e);
+        assert(r.reborn_timer==89&&r.state.callback==kStateMissionWait);
+        cc.scene_seconds = 49;                         // 109 s: 20 seconds, made again
+        state_mission_wait(r, cc, e);
+        assert(r.state.callback==kStateNormal&&r.active==4&&r.visible==1);
+    }
     std::cout << "ring: all checks pass\n";
 }

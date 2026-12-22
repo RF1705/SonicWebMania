@@ -26,7 +26,9 @@
 //   0x1ee8c0  Ring_LoseHyperRings: with the hyper ring, 1..8 big rings sharing the count (State_Combi 0x1ef9b0)
 //   0x1efcc0  State_Lost: falls and bounces (0x1f01d0, off the tiles, Platforms, Bridges and Spikes), collected
 //             after 64 frames, fading from 240, gone after 256
-// Left out: State_MissionWaitReborn 0x1eff20, the stats call (API +0x608, absent here), the debug names the
+//   0x1eff20  State_MissionWaitReborn: a mission's collected ring back (Create) after 20 seconds of the scene's
+//             time off the first screen (0x1403a8a60 with the static's hitbox +4)
+// Left out: the stats call (API +0x608, absent here), the debug names the
 // states store (0x142e8c1d0).
 #pragma once
 
@@ -111,6 +113,9 @@ struct RingContext {
     std::uint8_t collision_layers = 0;    // Zone static +0x240
     std::int32_t auto_scroll = 0;         // Zone static +0x220 (half of it goes to the lost rings' x speed)
     std::int32_t competition = 0;         // scene +0x4c34dc (a third circle of lost rings, an effect only)
+    std::int32_t screen_x = 0, screen_y = 0;   // ScreenInfo +0x96000, +0x96004 (the first screen)
+    std::int32_t clip_x2 = 0, clip_y2 = 0;     // ScreenInfo +0x96024, +0x96028
+    std::int16_t hitbox_left = -8, hitbox_top = -8, hitbox_right = 8;   // Ring static +4, +6, +8
 };
 
 struct Hitbox {
@@ -694,6 +699,28 @@ inline void lose_hyper_rings(std::int32_t x, std::int32_t y, std::int32_t count,
         state_set(s.draw, kDrawNormal);
         angle = add32(angle, 0x20);
     }
+}
+
+/** 0x1403a8a60: the hitbox around the position's pixel within the first screen (its position to the clip edges). */
+inline bool on_screen(const RingEntity& self, const RingContext& c) {
+    const std::int32_t x = static_cast<std::int16_t>(static_cast<std::uint32_t>(self.x)>>16);
+    const std::int32_t y = static_cast<std::int16_t>(static_cast<std::uint32_t>(self.y)>>16);
+    return x+c.hitbox_right>=c.screen_x&&x+c.hitbox_left<=detail::add32(c.screen_x, c.clip_x2)&&
+           y+c.hitbox_bottom>=c.screen_y&&y+c.hitbox_top<=detail::add32(c.screen_y, c.clip_y2);
+}
+
+/** 0x1eff20: State_MissionWaitReborn: on screen the wait starts again (the scene's time in seconds, SceneInfo
+ * +0x45/+0x46); 20 seconds after the ring was last seen (unsigned) the state is cleared and the ring made again
+ * (Create). */
+template <class Engine>
+inline void state_mission_wait(RingEntity& self, const RingContext& c, Engine& engine) {
+    const std::int32_t now = c.scene_minutes*60+c.scene_seconds;
+    if (static_cast<std::uint32_t>(detail::sub32(now, self.reborn_timer))>=20) {
+        state_set(self.state, 0);
+        create(self, false, c, engine);
+        return;
+    }
+    if (on_screen(self, c)) self.reborn_timer = now;
 }
 
 }  // namespace s3k_ring

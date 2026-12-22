@@ -57,7 +57,14 @@ sr::RingContext Context()
     c.scene_seconds = SceneInfo->seconds;
     c.scene_minutes = SceneInfo->minutes;
     c.pan_left      = Ring->panLeft;
+    c.hitbox_left   = Ring->hitbox.left;
+    c.hitbox_top    = Ring->hitbox.top;
+    c.hitbox_right  = Ring->hitbox.right;
     c.hitbox_bottom = Ring->hitbox.bottom;
+    c.screen_x      = ScreenInfo->position.x;
+    c.screen_y      = ScreenInfo->position.y;
+    c.clip_x2       = ScreenInfo->clipBound_X2;
+    c.clip_y2       = ScreenInfo->clipBound_Y2;
     c.gravity       = 0;
     if (Zone) {
         c.collision_layers = Zone->fgLayers;
@@ -263,6 +270,7 @@ void Ring_Update(void)
         case sr::kStateLost: sr::state_lost(*self, c, glue); break;
         case sr::kStateLostFX: sr::state_lost_fx(*self, glue); break;
         case sr::kStateCombi: sr::state_combi(*self, c, glue); break;
+        case sr::kStateMissionWait: sr::state_mission_wait(*self, c, glue); break; // (no missions here)
         default: break;
     }
     glue.finish(c);
