@@ -380,6 +380,25 @@ extern ObjectExplosion *Explosion;
 void Explosion_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// InvincibleStars: the stars around an invincible player, in the slot after the players (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kInvincibleStarsEntitySize = 0x138;
+
+struct EntityInvincibleStars {
+    RSDK_ENTITY
+    uint8 body[kInvincibleStarsEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityInvincibleStars, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectInvincibleStars {
+    RSDK_OBJECT
+    uint16 aniFrames; // static +0x4: 3K_Global/Invincible.bin (by the ring style)
+};
+extern ObjectInvincibleStars *InvincibleStars;
+
+void InvincibleStars_Register();
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

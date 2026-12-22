@@ -1388,6 +1388,7 @@ void RegisterObjects()
     ItemBox_Register();
     Shield_Register();
     Explosion_Register();
+    InvincibleStars_Register();
     AIZRockPile_Register();
     Player_Register();
 }

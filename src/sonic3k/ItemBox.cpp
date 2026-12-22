@@ -7,9 +7,9 @@
 // Stand-ins: S3K's ring style (4: 3K_Global/ItemBox.bin and its hitboxes); the game mode is never 1, 2 or 3 and the
 // scene has no options (no random or swap boxes forced, the swap contents only make their sounds), no respawn
 // option; the badnik touch is the Player's touch check (no insta-shield, no super flickies, no Amy); there are no
-// InvincibleStars, ImageTrail, Music, Dust or Platform classes: invincibility empties the shield's slot (where the
-// stars would go) and sets its timer, no jingle; super needs the emeralds, so only the rings are given. The shields
-// are the Shield object's (Shield_Restore, its sounds), the explosions the Explosion object's.
+// ImageTrail, Music, Dust or Platform classes: no trail or jingle; super needs the emeralds, so only the rings are
+// given. The shields are the Shield object's (Shield_Restore, its sounds), the explosions the Explosion object's,
+// the invincibility's stars the InvincibleStars object's.
 #include "Objects.hpp"
 
 #include <deque>
@@ -81,6 +81,8 @@ ib::ItemBoxContext Context()
         c.player_class = Player->classID;
     if (Explosion)
         c.explosion_class = Explosion->classID;
+    if (InvincibleStars)
+        c.stars_class = InvincibleStars->classID;
     c.player_count = kPlayerCount;
     return c;
 }
@@ -264,9 +266,15 @@ struct Glue {
     void music(std::int32_t, std::int32_t) {}
     void run_music_state(std::uint64_t) {}
     void achievement(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
-    // Stand-in: no InvincibleStars or ImageTrail class (their class ids are 0): the slot is emptied, so the
-    // invincibility's stars take the shield's place without showing.
-    void reset_entity(std::uint16_t slot, std::uint16_t cls, std::uint64_t) { RSDK.ResetEntitySlot(slot, cls, nullptr); }
+    // The invincibility's stars take the shield's slot (the InvincibleStars class, the player as data). Stand-in:
+    // no ImageTrail class (its class id is 0): the speed shoes' trail slot is emptied.
+    void reset_entity(std::uint16_t slot, std::uint16_t cls, std::uint64_t data)
+    {
+        // The players are written back first: the stars' Create reads the player.
+        for (auto &k : players)
+            store(k.second, k.first);
+        RSDK.ResetEntitySlot(slot, cls, cls ? reinterpret_cast<void *>(static_cast<std::uintptr_t>(data)) : nullptr);
+    }
     ib::CreatedEntity &create_entity(std::uint16_t cls, std::int64_t data, std::int32_t x, std::int32_t y)
     {
         // The blank entity the break makes and the explosions; no Dust class.
