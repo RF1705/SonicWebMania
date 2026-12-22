@@ -1391,6 +1391,7 @@ void RegisterObjects()
     InvincibleStars_Register();
     Music_Register();
     StarPost_Register();
+    HUD_Register();
     AIZRockPile_Register();
     Player_Register();
 }

@@ -444,6 +444,24 @@ void StarPost_Register();
 void StarPost_ResetStarPosts(); // 0x1fa650
 
 // ---------------------------------------------------------------------------------------------------
+// HUD: score, time, rings and lives (the original's layout; the static's fields live in HUD.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kHudEntitySize = 0x340;
+
+struct EntityHUD {
+    RSDK_ENTITY
+    uint8 body[kHudEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityHUD, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectHUD {
+    RSDK_OBJECT
+};
+extern ObjectHUD *HUD;
+
+void HUD_Register();
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;
