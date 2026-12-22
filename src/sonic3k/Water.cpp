@@ -26,7 +26,6 @@
 //
 // Stand-ins:
 //  - there is no Dust class yet: the fire shield's dust puffs are not made.
-//  - the drowning jingle (0x1d50a0) and the music (0x1d6e70) belong to the Music object: none here.
 //  - the scene values: game mode 0, the S3K stage kind 4 (scene +0x4c3404), no competition (+0x4c34dc); the Zone
 //    static's draw groups are the values the original Zone's stage load (0x1fef16) sets: +0x25e 2, +0x260 4,
 //    +0x261 12, +0x262 14.
@@ -421,8 +420,8 @@ struct Glue {
         RSDK.SetChannelAttributes(channel, volume, pan, speed);
     }
     void process_wake() { RSDK.ProcessAnimation(&Water->wakeAnimator); }
-    void drown_jingle(int) {} // Stand-in: the Music object.
-    void music(int, int) {}   // Stand-in: the Music object.
+    void drown_jingle(int track) { Music_PlayJingle(track); }                 // 0x1d50a0
+    void music(int track, int transition) { Music_JingleFadeOut(track, transition); } // 0x1d6e70
     std::int32_t rand(std::int32_t lo, std::int32_t hi) { return RSDK.Rand(lo, hi); }
     std::int32_t sin(std::int32_t angle) { return RSDK.Sin512(angle); }
     std::int32_t sin256(std::int32_t angle) { return RSDK.Sin256(angle); }

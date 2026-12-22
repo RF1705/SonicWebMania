@@ -327,6 +327,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_explosion')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_invincible_stars.cpp', '-o', build / 'test_invincible_stars')
         run(build / 'test_invincible_stars')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_music.cpp', '-o', build / 'test_music')
+        run(build / 'test_music')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_death.cpp', '-o', build / 'test_player_death')
         run(build / 'test_player_death')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fx_ani_tiles.cpp', '-o', build / 'test_fx_ani_tiles')

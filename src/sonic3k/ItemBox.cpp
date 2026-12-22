@@ -7,9 +7,9 @@
 // Stand-ins: S3K's ring style (4: 3K_Global/ItemBox.bin and its hitboxes); the game mode is never 1, 2 or 3 and the
 // scene has no options (no random or swap boxes forced, the swap contents only make their sounds), no respawn
 // option; the badnik touch is the Player's touch check (no insta-shield, no super flickies, no Amy); there are no
-// ImageTrail, Music, Dust or Platform classes: no trail or jingle; super needs the emeralds, so only the rings are
-// given. The shields are the Shield object's (Shield_Restore, its sounds), the explosions the Explosion object's,
-// the invincibility's stars the InvincibleStars object's.
+// ImageTrail, Dust or Platform classes: no trail; super needs the emeralds, so only the rings are given. The shields
+// are the Shield object's (Shield_Restore, its sounds), the explosions the Explosion object's, the invincibility's
+// stars the InvincibleStars object's, the jingles the Music object's.
 #include "Objects.hpp"
 
 #include <deque>
@@ -262,9 +262,9 @@ struct Glue {
         });
     }
     void transform(ib::ItemPlayer &) {}    // Stand-in: the super transformation 0x1de520 needs the emeralds.
-    void jingle(std::int32_t) {}           // Stand-in: no Music object (0x1d50a0).
-    void music(std::int32_t, std::int32_t) {}
-    void run_music_state(std::uint64_t) {}
+    void jingle(std::int32_t track) { Music_PlayJingle(track); }
+    void music(std::int32_t track, std::int32_t transition) { Music_JingleFadeOut(track, transition); }
+    void run_music_state(std::uint64_t) {} // The Music static's slot +0x278: nothing sets it here.
     void achievement(std::int32_t, std::int32_t, std::int32_t, std::int32_t) {}
     // The invincibility's stars take the shield's slot (the InvincibleStars class, the player as data). Stand-in:
     // no ImageTrail class (its class id is 0): the speed shoes' trail slot is emptied.

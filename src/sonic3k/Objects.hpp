@@ -399,6 +399,32 @@ extern ObjectInvincibleStars *InvincibleStars;
 void InvincibleStars_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// Music: the scene's track and the music stack (slots 40..47) with the music slot 9 (the original's layout; the
+// static's fields live in Music.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kMusicEntitySize = 0xd8;
+
+struct EntityMusic {
+    RSDK_ENTITY
+    uint8 body[kMusicEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityMusic, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectMusic {
+    RSDK_OBJECT
+};
+extern ObjectMusic *Music;
+
+void Music_Register();
+void Music_PlayJingle(int32 track);                  // 0x1d50a0
+void Music_PlayTrack(int32 track, bool stop);        // 0x1d5590
+void Music_TransitionTrack(int32 track, float speed); // 0x1d4ec0
+void Music_FadeOut(float speed);                     // 0x1d4e30
+void Music_JingleFadeOut(int32 track, int32 transition); // 0x1d6e70
+void Music_ClearStack();                             // 0x1d5820
+void Music_RestoreFade(float speed);                 // 0x1d4d00
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

@@ -9,9 +9,9 @@
 // collected again after 64 frames; a ring a lightning shield drew in falls the same way when the shield goes.
 //
 // Stand-ins: S3K's ring style (4: 3K_Global/Ring.bin, one sparkle); the StageLoad's DebugMode entry and the
-// scene's remove-all-rings flag are left out; there is no Music object, so the extra life's jingle is not played;
-// the game mode is never competition and there are no missions; gravity is always down (as for the players); the
-// lost rings bounce off the Spikes, not yet off Platforms or Bridges (those classes are not here).
+// scene's remove-all-rings flag are left out (the extra life's jingle is the Music object's); the game mode is
+// never competition and there are no missions; gravity is always down (as for the players); the lost rings bounce
+// off the Spikes, not yet off Platforms or Bridges (those classes are not here).
 #include "Objects.hpp"
 
 #include <deque>
@@ -241,7 +241,7 @@ struct Glue {
         const int32 channel = RSDK.PlaySfx(Ring->sfxRing, false, 0xff);
         RSDK.SetChannelAttributes(channel, 1.0f, pan, 1.0f);
     }
-    void jingle_extra_life() {} // Stand-in: the Music object (0x1d50a0, track 11).
+    void jingle_extra_life() { Music_PlayJingle(11); } // 0x1d50a0, the 1up
 };
 
 void Ring_Update(void)

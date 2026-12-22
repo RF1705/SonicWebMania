@@ -11,7 +11,7 @@
 //
 // Not reconstructed yet, so stand-ins here (each marked "Stand-in"): Player_StageLoad (0x1e5b90),
 // Player_Draw, the dust entities, the shield, the
-// super transformation, the gravity flip of debug mode and the music.
+// super transformation and the gravity flip of debug mode. The music is the Music object's.
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
@@ -367,7 +367,7 @@ struct Glue {
             RSDK.SetChannelAttributes(static_cast<uint8>(channel), volume, pan, speed);
     }
     float spindash_pitch(std::int32_t count) { return kSpindashPitch[count < 0 ? 0 : count > 12 ? 12 : count]; }
-    void music(int, int) {} // Stand-in: the Music object.
+    void music(int track, int transition) { Music_JingleFadeOut(track, transition); } // 0x1d6e70
 
     void clear_time() { SceneInfo->timeEnabled = false; }
 
@@ -726,7 +726,7 @@ struct Glue {
     void set_game_over_player(std::uint32_t) {}
     pd::DeathSave *save_ram() { return nullptr; } // Stand-in: no SaveGame class yet, so no save RAM.
     void save_file() {}
-    void music_fade_out(float) {} // Stand-in: the Music object (the reload starts the zone's track again).
+    void music_fade_out(float speed) { Music_FadeOut(speed); } // 0x1d4e30 (the reload starts the zone's track again)
     void restart_fade()           // 0x1fded0: API +0x618 (not identified), the fade out, the music's fade
     {
         Zone_StartFadeOut(16, 0);
@@ -759,7 +759,7 @@ struct Glue {
     template <class P> void run_state(std::uint64_t callback, P *owner)
     {
         if (!owner)
-            return; // The music slot: the Music object is a stand-in.
+            return; // The Music static's slot +0x288: nothing sets it here.
         run_state(*owner, callback);
     }
 };
@@ -1389,6 +1389,7 @@ void RegisterObjects()
     Shield_Register();
     Explosion_Register();
     InvincibleStars_Register();
+    Music_Register();
     AIZRockPile_Register();
     Player_Register();
 }

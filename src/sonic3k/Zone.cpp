@@ -1,8 +1,7 @@
-// Sonic 3 & Knuckles Zone: the stage's collision layers, for the player, its bounds and its music.
+// Sonic 3 & Knuckles Zone: the stage's collision layers, for the player, and its bounds.
 // Not the original Zone object yet, apart from the players' bounds (tools/sonic3k/zone_bounds.hpp), the players'
 // colours its stage load copies from the global palette (tools/sonic3k/zone_palette.hpp) and the fade out that
-// reloads the act after a death (tools/sonic3k/player_death.hpp); the music is a stand-in for the Music
-// object.
+// reloads the act after a death (tools/sonic3k/player_death.hpp). The zone's track is the scene's Music entity's.
 #include "Objects.hpp"
 
 #include <ctime>
@@ -17,27 +16,6 @@ namespace s3k {
 ObjectZone *Zone = nullptr;
 
 namespace {
-
-/** Stand-in for the Music object: the zone's track, as the game asks for it ("3K/<name>.ogg"). Converted from
- * Sonic Origins' Music03_S3K files into retro/sonic3-origins-audio.rsdk, it loops at Sonic Origins' own loop point. */
-struct ZoneMusic {
-    const char *folder; ///< The scene's stage folder.
-    const char *track;
-};
-constexpr ZoneMusic kZoneMusic[] = {
-    { "3K_AIZ1", "3K/AngelIsland1.ogg" },
-    { "3K_AIZ2", "3K/AngelIsland2.ogg" },
-};
-
-void PlayZoneMusic()
-{
-    for (const ZoneMusic &music : kZoneMusic) {
-        if (RSDK.CheckSceneFolder(music.folder)) {
-            RSDK.PlayStream(music.track, 0, 0, 0, true);
-            return;
-        }
-    }
-}
 
 namespace zb = s3k_zone_bounds;
 namespace pd = s3k_player_death;
@@ -214,7 +192,6 @@ void Zone_StageLoad(void)
     std::memcpy(Zone->drawGroups, kDrawGroups, sizeof(kDrawGroups));
     // As the original's slot 12 (0x1fd520 handles the bounds only there): the Zone entity, after the players.
     RSDK.ResetEntitySlot(zb::kZoneSlot, Zone->classID, nullptr);
-    PlayZoneMusic();
 }
 
 void Zone_Serialize(void) {}
