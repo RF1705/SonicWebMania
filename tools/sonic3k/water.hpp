@@ -27,6 +27,10 @@
 //   0x1b9c60  State_Bubbler (types 2 and 4): seen below the level or in a pool, on the screen, it lets out rounds
 //             of bubbles, now and then a big one; 0x1ba550 State_Pool animates a pool's waves, 0x1b81a0 draws them
 //             and its colour
+//   0x1ba310  State_HeightTrigger (type 3, also run once by Create): player 1 (or a DebugMode object in slot 0)
+//             inside its box sets the target level, its left or right height by the side the player is on, and
+//             the level's speed (+0xb4 << 15; negative: the level jumps there, -1 also stopping it); it may go
+//             then. 0x1b93d0, type 5's state, only stores its debug name.
 //   0x1bb000  StaticUpdate: the base level moves to its target (with HCZ's two level sounds), the wake animates
 //             and its skim sound loops while a player runs on the water
 //
@@ -35,7 +39,7 @@
 // +0x278/+0x280, SetSpriteAnimation +0x388, ProcessAnimation +0x3c8, LoadSpriteAnimation +0x378, GetHitbox +0x3b0,
 // CheckCollisionTouchBox +0x410, GetSfx +0x4c8, PlaySfx +0x4d0; the routines called: whether a player can act
 // 0x1df450, Player_UpdatePhysicsState 0x1e5670, the drowning jingle 0x1d50a0, the music 0x1d6e70, the height
-// trigger 0x1ba310; running on the water calls the air control 0x1deb50 and the jump start 0x1ddbb0. Each state also stores its name ("State_Water", "State_Splash") in a debug global
+// trigger 0x1ba310 (below); running on the water calls the air control 0x1deb50 and the jump start 0x1ddbb0. Each state also stores its name ("State_Water", "State_Splash") in a debug global
 // (0x142e8c1d0); that is left out.
 #pragma once
 
@@ -111,6 +115,9 @@ struct WaterEntity {
     std::int32_t number = 0;                    // +0x9c: a countdown number's digit
     std::uint8_t breathing = 0;                 // +0xa0: the player breathing the bubble is in its breathing pose
     std::int32_t size_x = 0, size_y = 0;        // +0xa4, +0xa8
+    std::int32_t height_left = 0, height_right = 0;   // +0xac, +0xb0: a height trigger's levels (player left, right)
+    std::int32_t destroy_on_trigger = 0;        // +0xc8
+    std::uint64_t tagged_button = 0;            // +0xf8: a height trigger's button (none in this game: then it never fires)
     std::int32_t button_tag = 0;                // +0xb8
     std::uint8_t color_r = 0, color_g = 0, color_b = 0;   // +0xbc, +0xbd, +0xbe: a pool's colour
     std::uint8_t priority = 0;                  // +0xc4
@@ -524,6 +531,45 @@ inline void state_run_on_water(RunPlayer& p, const WaterStatic& w, Engine& engin
     }
 }
 
+namespace detail {
+/** |a - b| as 0x1ba310 takes it: the wrapped difference, or its wrapped negation when that is negative. */
+inline std::int32_t distance32(std::int32_t a, std::int32_t b) {
+    const std::int32_t d = sub32(a, b);
+    return d>=0 ? d : sub32(b, a);
+}
+}  // namespace detail
+
+// 0x1ba310, State_HeightTrigger. With no tagged button (+0xf8) the entities of the Player class, then those of the
+// DebugMode class (the engine's for_each_entity, kind 0 and 1, gives each one's slot and position), are looked at:
+// one in slot 0 nearer than the half size (+0x20, +0x24) on both axes triggers it, the last such one counting. Then
+// the target level is the right height (+0xb0) if that one is right of the trigger, else the left one (+0xac); a
+// speed (+0xb4) of 0 or more sets the level's speed (<< 15), a negative one sets the level and the base level to the
+// target, -1 also clearing the speed; with destroyOnTrigger (+0xc8) the trigger goes (ResetEntity).
+template <class Engine>
+inline void state_height_trigger(WaterEntity& self, WaterStatic& w, Engine& engine) {
+    if (self.tagged_button!=0) return;
+    bool hit = false;
+    std::int32_t hit_x = 0;
+    for (int kind = 0; kind<2; ++kind)
+        engine.for_each_entity(kind, [&](std::uint16_t slot, std::int32_t x, std::int32_t y) {
+            if (slot!=0) return;
+            if (detail::distance32(self.x, x)<self.range_x&&detail::distance32(self.y, y)<self.range_y) {
+                hit = true;
+                hit_x = x;
+            }
+        });
+    if (!hit) return;
+    w.target_level = hit_x>self.x ? self.height_right : self.height_left;
+    if (self.speed>=0) {
+        w.level_speed = static_cast<std::int32_t>(static_cast<std::uint32_t>(self.speed)<<15);
+    } else {
+        w.level = w.target_level;
+        w.base_level = w.target_level;
+        if (self.speed==-1) w.level_speed = 0;
+    }
+    if (self.destroy_on_trigger!=0) engine.reset(self);
+}
+
 // 0x1b7ad0, Create. @p data is the CreateEntity data (0 for a scene's entity, whose type is set).
 template <class Engine>
 inline void create(WaterEntity& self, std::uint64_t data, std::int32_t in_editor, WaterStatic& w,
@@ -596,7 +642,7 @@ inline void create(WaterEntity& self, std::uint64_t data, std::int32_t in_editor
         self.range_x = self.size_x>>1;
         self.range_y = self.size_y>>1;
         state_set(self.state, kStateHeightTrigger, 0);
-        engine.height_trigger(self);
+        state_height_trigger(self, w, engine);
         return;
     case kType5:
         self.draw_group = c.zone_group_25e;

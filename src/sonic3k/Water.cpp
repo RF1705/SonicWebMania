@@ -18,11 +18,13 @@
 // waves (0x1ba550) and draws them and its colour, subtracted (0x1b81a0). StaticLoad (0x1b73d0: the bubble sizes, no
 // sprites or sounds) runs at the start of StageLoad.
 // StaticUpdate (0x1bb000) moves the base level to its target (HCZ's level sounds with it), animates the wake and
-// loops the skim sound while a player runs on the water. Nothing sets a target other than the level's own yet
-// (the height triggers are stand-ins), so in AIZ1 only the wake and its sound can show.
+// loops the skim sound while a player runs on the water. The height triggers (type 3, State_HeightTrigger
+// 0x1ba310, also run once from Create) set that target when player 1 is in their box: the left or right height by
+// the player's side, moving at their speed or jumping there; AIZ2's rising water is made of them. Its loop over
+// DebugMode's objects finds none: there is no DebugMode class here (the original's has objects only in debug mode).
+// Type 5's state (0x1b93d0) only names itself in a debug global.
 //
 // Stand-ins:
-//  - the height triggers (0x1ba310) and the type 5 state (0x1b93d0) do nothing yet. Each logs once.
 //  - there are no Dust and Shield classes yet: the fire shield's dust puffs are not made and the lightning shield's
 //    flash state goes to a scratch slot.
 //  - the drowning jingle (0x1d50a0) and the music (0x1d6e70) belong to the Music object: none here.
@@ -368,7 +370,17 @@ struct Glue {
             return 0;
         });
     }
-    void height_trigger(sw::WaterEntity &) { ReportStandIn(sw::kStateHeightTrigger, "height trigger"); }
+    /** Kind 0: the Player class's entities (GetAllEntities), kind 1: DebugMode's (none here); slot and position. */
+    template <class F> void for_each_entity(int kind, F f)
+    {
+        if (kind != 0 || !Player)
+            return;
+        void *e = nullptr;
+        while (RSDK.GetAllEntities(Player->classID, &e)) {
+            const Entity *entity = static_cast<const Entity *>(e);
+            f(static_cast<std::uint16_t>(RSDK.GetEntitySlot(e)), entity->position.x, entity->position.y);
+        }
+    }
 
     // --- Animation ---
     void process_animation(sw::WaterEntity &water)
@@ -436,6 +448,8 @@ void Water_Update(void)
         case sw::kStateCountdownEnd: sw::state_countdown_end(self, glue); break;
         case sw::kStateBubbler: sw::state_bubbler(self, Water->body, c, glue); break;
         case sw::kStatePool: sw::state_pool(self, glue); break;
+        case sw::kStateHeightTrigger: sw::state_height_trigger(self, Water->body, glue); break;
+        case sw::kStateType5: break; // only its debug name
         default: ReportStandIn(self.state.callback, "state"); break;
     }
 }

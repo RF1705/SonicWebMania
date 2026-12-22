@@ -29,14 +29,15 @@ from unicorn.x86_const import (UC_X86_REG_R8, UC_X86_REG_R9, UC_X86_REG_RAX, UC_
 ROOT = Path(__file__).resolve().parent
 BASE = 0x140000000
 ENTRIES = [0x1b7ad0, 0x1b9050, 0x1ba610, 0x1ba580, 0x1b8d50, 0x1b93e0, 0x1b9b40, 0x1ba020, 0x1ba240, 0x1b80d0,
-           0x1b82e0, 0x1bb320, 0x1b79e0, 0x1bb000, 0x1b9c60, 0x1ba550, 0x1b81a0, 0x1b73c0]
+           0x1b82e0, 0x1bb320, 0x1b79e0, 0x1bb000, 0x1b9c60, 0x1ba550, 0x1b81a0, 0x1b73c0,
+           0x1ba310, 0x1b93d0]
 SCENE = 0x340000000
 SCR, SCR_SIZE, FRAMES, NFRAMES = 0x370000000, 0x96030, 0x301034000, 16   # ScreenInfo (two screens), the waves' frames
 API, STUBS, DONE, STACK = 0x310000000, 0x320000000, 0x360000000, 0x7ff00000
-WATER_CLASS, DUST_CLASS, PLAYER_CLASS = 23, 31, 7
+WATER_CLASS, DUST_CLASS, PLAYER_CLASS, DEBUG_CLASS = 23, 31, 7, 40
 NPOOL, NNEW, ESIZE = 4, 40, 0x200
 SELF_SLOT, POOL_SLOT0 = 19, 20
-CALLEES = {0x1df450: 'can_act', 0x1e5670: 'physics', 0x1d50a0: 'jingle', 0x1d6e70: 'music', 0x1ba310: 'height',
+CALLEES = {0x1df450: 'can_act', 0x1e5670: 'physics', 0x1d50a0: 'jingle', 0x1d6e70: 'music',
            0x1deb50: 'air', 0x1ddbb0: 'jump', 0xa4c040: 'memset'}
 API_STUBS = {0x18: 'active', 0x20: 'all', 0x38: 'entity', 0x40: 'slot', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder',
              0x130: 'sin', 0x180: 'rand', 0x278: 'set_pal', 0x280: 'get_pal', 0x388: 'anim', 0x3c8: 'process',
@@ -54,8 +55,9 @@ REGIONS = {'self': (0x301000000, ESIZE), 'p0': (0x301001000, 0x400), 'p1': (0x30
            'p2': (0x301003000, 0x400), 'p3': (0x301004000, 0x400), 'pools': (0x301010000, ESIZE * NPOOL),
            'new': (0x301020000, ESIZE * NNEW), 'shield': (0x301030000, 0x100), 'misc': (0x301031000, ESIZE),
            'tgt': (0x301032000, 0x100), 'hb': (0x301033000, 0x10),
+           'dbge': (0x301038000, 0x100),
            'ws': (0x350000000, 0x600), 'zs': (0x350001000, 0x300), 'ps': (0x350002000, 0x1200),
-           'ds': (0x350004000, 0x10), 'sinfo': (0x350005000, 0x100), 'scene0': (SCENE, 0x10),
+           'ds': (0x350004000, 0x10), 'dbg': (0x350004800, 0x10), 'sinfo': (0x350005000, 0x100), 'scene0': (SCENE, 0x10),
            'scene4c3': (SCENE + 0x4c3000, 0x1000), 'defhb': (0x144000218, 8),
            'frames': (FRAMES, 0x52 * NFRAMES), 'scr0': (SCR + 0x96000, 0x30), 'scr1': (SCR + SCR_SIZE + 0x96000, 0x30)}
 NAMES = list(REGIONS)
@@ -65,6 +67,16 @@ POOL_ADDR = [REGIONS['pools'][0] + ESIZE * k for k in range(NPOOL)]
 NEW_ADDR = [REGIONS['new'][0] + ESIZE * k for k in range(NNEW)]
 SELF, SHIELD, MISC, TGT, HB = (REGIONS[n][0] for n in ('self', 'shield', 'misc', 'tgt', 'hb'))
 WS = REGIONS['ws'][0]
+
+
+def entities_of(cls):
+    """The entities a class loop yields: the players; for the DebugMode class player 2 and a DebugMode object (its
+    slot 0, as in debug mode); else the waters."""
+    if cls == PLAYER_CLASS:
+        return PLAYER_ADDR
+    if cls == DEBUG_CLASS:
+        return [PLAYER_ADDR[1], REGIONS['dbge'][0]]
+    return [SELF] + POOL_ADDR
 
 
 def slot_fields(name, off):
@@ -84,7 +96,9 @@ WATERF += [('type', 'B', 0x80), ('link', 'Q', 0x88), ('link_x', 'i', 0x90), ('nu
            ('extra_vx', 'i', 0xe4), ('extra_vy', 'i', 0xe8), ('alt_vx', 'i', 0xec), ('alt_vy', 'i', 0xf0),
            ('frame_id', 'i', 0x110), ('animation', 'H', 0x114), ('frame_count', 'H', 0x11e),
            ('bubble_index', 'b', 0x94), ('duds_left', 'b', 0x95), ('size_offset', 'B', 0x97), ('num_duds', 'B', 0x98),
-           ('loop_index', 'B', 0x120), ('color_r', 'B', 0xbc), ('color_g', 'B', 0xbd), ('color_b', 'B', 0xbe)]
+           ('loop_index', 'B', 0x120), ('color_r', 'B', 0xbc), ('color_g', 'B', 0xbd), ('color_b', 'B', 0xbe),
+           ('height_left', 'i', 0xac), ('height_right', 'i', 0xb0), ('destroy_on_trigger', 'i', 0xc8),
+           ('tagged_button', 'Q', 0xf8)]
 PLAYERF = [('x', 'i', 8), ('y', 'i', 0xc), ('vx', 'i', 0x18), ('vy', 'i', 0x1c), ('interaction', 'i', 0x4c),
            ('direction', 'B', 0x56), ('draw_group', 'B', 0x57), ('shield', 'B', 0xe8)]
 PLAYERF += slot_fields('state', 0xf0) + slot_fields('next_air_state', 0x100)
@@ -295,6 +309,26 @@ struct Eng {
         add(9, 10 + bindex(p), frames, anim, force, frame);
     }
     void player2_field_2e8(std::int32_t v) { std::memcpy(R[%(ip0)d + 1] + 0x2e8, &v, 4); }
+    template <class F> void for_each_entity(int kind, F f) {
+        std::uint16_t cls; std::memcpy(&cls, R[kind == 0 ? %(ips)d : %(idbg)d], 2);
+        add(17, 1, cls);
+        std::vector<unsigned long long> items;
+        if (cls == %(pc)d) for (int k = 0; k < 4; ++k) items.push_back(0x%(p0)xull + 0x1000ull * k);
+        else if (cls == %(dc)d) {   // player 2, then the DebugMode object in slot 0
+            std::int32_t x, y; std::memcpy(&x, R[%(ip0)d + 1] + 8, 4); std::memcpy(&y, R[%(ip0)d + 1] + 0xc, 4);
+            f(1, x, y);
+            std::memcpy(&x, R[%(idbge)d] + 8, 4); std::memcpy(&y, R[%(idbge)d] + 0xc, 4);
+            f(0, x, y);
+            return;
+        }
+        else { items.push_back(0x%(self)xull); for (int k = 0; k < %(npool)d; ++k) items.push_back(0x%(pools)xull + %(es)d * k); }
+        for (unsigned long long a : items) {
+            Ent en = at(a);
+            std::int32_t x, y; std::memcpy(&x, en.b + 8, 4); std::memcpy(&y, en.b + 0xc, 4);
+            if (en.id == %(self_slot)d && self) { x = self->x; y = self->y; }
+            f((std::uint16_t)en.id, x, y);
+        }
+    }
     int touch_water(WaterEntity&, std::uint64_t h, WaterEntity&) { add(14, id_of(h), %(self_slot)d); return touch.next(); }
     bool tile_collision(WaterEntity&, std::uint8_t layers, std::uint8_t mode, std::uint8_t plane, std::int32_t xo, std::int32_t yo) {
         add(22, layers, mode, plane, xo, yo); return misc.next() != 0;
@@ -399,6 +433,8 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
     case 15: state_pool(self, e); break;
     case 16: draw_pool(self, e); break;
     case 17: std::memset(R[%(iws)d], 0, 0x518); static_load(w); break;
+    case 18: state_height_trigger(self, w, e); break;
+    case 19: break;   // 0x1b93d0, type 5's state: only its debug name
     default: {
         RunPlayer rp; load_run(rp, R[%(ip0)d]);
         state_run_on_water(rp, w, e);
@@ -419,7 +455,8 @@ extern "C" void run(int which, unsigned char** regions, const int* seq, int nseq
            npool=NPOOL, pools=REGIONS['pools'][0], pool0=POOL_SLOT0, es=ESIZE, nnew=NNEW, new=REGIONS['new'][0],
            shield=SHIELD, misc=MISC, wc=WATER_CLASS, ip0=IDX['p0'], iself=IDX['self'], ipools=IDX['pools'],
            inew=IDX['new'], ishield=IDX['shield'], imisc=IDX['misc'], itgt=IDX['tgt'], ihb=IDX['hb'],
-           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS, iscr0=IDX['scr0'], ifr=IDX['frames'], iws=IDX['ws'])
+           idef=IDX['defhb'], isinfo=IDX['sinfo'], pc=PLAYER_CLASS, iscr0=IDX['scr0'], ifr=IDX['frames'], iws=IDX['ws'],
+           ips=IDX['ps'], idbg=IDX['dbg'], dc=DEBUG_CLASS, idbge=IDX['dbge'])
 
 
 class Log(ctypes.Structure):
@@ -478,6 +515,7 @@ class WaterEmu:
             mu.mem_map(va, size, UC_PROT_ALL)
         for va, ptr in ((0x142e70150, API), (0x142e70188, REGIONS['sinfo'][0]), (0x142e70190, SCR), (0x144000210, SCENE),
                         (0x143db5958, REGIONS['ps'][0]), (0x143db5520, REGIONS['ds'][0]),
+                        (0x143db54c8, REGIONS['dbg'][0]),
                         (0x143db5ce0, REGIONS['zs'][0]), (0x143db5258, WS)):
             mu.mem_write(va, struct.pack('<Q', ptr))
         mu.mem_write(STUBS, b'\xc3' * 0x1000)
@@ -539,9 +577,6 @@ class WaterEmu:
             self.log.append((6, s32(rcx), 0, 0, 0, 0))
         elif kind == 'music':
             self.log.append((7, s32(rcx), s32(rdx), 0, 0, 0))
-        elif kind == 'height':
-            assert rcx == SELF
-            self.log.append((8, 0, 0, 0, 0, 0))
         elif kind == 'air':
             assert rcx == PLAYER_ADDR[0]
             self.log.append((20, 0, 0, 0, 0, 0))
@@ -559,7 +594,7 @@ class WaterEmu:
         ret = 0
         if kind in ('active', 'all'):
             cls = rcx & 0xffff
-            items = PLAYER_ADDR if cls == PLAYER_CLASS else [SELF] + POOL_ADDR
+            items = entities_of(cls)
             cur = struct.unpack('<Q', bytes(mu.mem_read(rdx, 8)))[0]
             if cur == 0:
                 self.log.append((17, 0 if kind == 'active' else 1, cls, 0, 0, 0))
@@ -572,7 +607,7 @@ class WaterEmu:
         elif kind == 'entity':
             ret = self.slot_entity(rcx & 0xffff)
         elif kind == 'slot':
-            ret = self.id_of(rcx)
+            ret = 0 if rcx == REGIONS['dbge'][0] else self.id_of(rcx)
         elif kind == 'reset':
             self.log.append((2, self.id_of(rcx), rdx & 0xffff, r8, 0, 0))
         elif kind == 'create':
@@ -686,7 +721,7 @@ AIR_STEPS = [0, 359, 360, 659, 660, 959, 960, 1079, 1080, 1139, 1140, 1199, 1200
 
 
 ENTRY_MIX = [0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 10, 10, 10, 11, 11, 12,
-             13, 13, 13, 14, 14, 14, 14, 15, 16, 16, 17]
+             13, 13, 13, 14, 14, 14, 14, 15, 16, 16, 17, 18, 18, 18, 18, 19]
 if os.environ.get('WATER_ENTRIES'):   # e.g. WATER_ENTRIES=0,1 runs only those entry points
     ENTRY_MIX = [int(x) for x in os.environ['WATER_ENTRIES'].split(',')]
 
@@ -793,7 +828,38 @@ def scenario(r):
         put(s, 'i', 0xa4, r.choice([0x400000, 0x800000, 0x100000, 0x10000, -0x400000, 0, r.randint(-0x2000000, 0x2000000)]))
     if which == 13:
         static_update(r, regions)
+    if which == 18 or (which == 0 and r.random() < 0.3):
+        height_trigger(r, regions, which)
     return which, regions, seq, folders, data
+
+
+def height_trigger(r, regions, which):
+    """A height trigger with player 1 (or the DebugMode object, players 2 and 1) about its box's edges."""
+    s = regions['self']
+    if which == 0:
+        put(s, 'B', 0x80, 3)
+        put(s, 'i', 0xa4, r.choice([0x400000, 0x200000, 1, 0, r.randint(-0x1000000, 0x1000000)]))
+        put(s, 'i', 0xa8, r.choice([0x400000, 0x200000, 1, 0, r.randint(-0x1000000, 0x1000000)]))
+        hx, hy = struct.unpack_from('<i', s, 0xa4)[0] >> 1, struct.unpack_from('<i', s, 0xa8)[0] >> 1
+    else:
+        hx = r.choice([0x200000, 0x100000, 1, 0, -1, r.randint(-0x1000000, 0x1000000)])
+        hy = r.choice([0x200000, 0x100000, 1, 0, -1, r.randint(-0x1000000, 0x1000000)])
+        put(s, 'i', 0x20, hx)
+        put(s, 'i', 0x24, hy)
+    sx, sy = r.choice([0, 0x10000000, -0x7fff0000, s32(r.getrandbits(32))]), r.choice([0, 0x4000000, s32(r.getrandbits(32))])
+    put(s, 'i', 8, sx)
+    put(s, 'i', 0xc, sy)
+    put(s, 'Q', 0xf8, r.choice([0, 0, 0, 0, 1, TGT]))
+    put(s, 'i', 0xb4, r.choice([-1, -1, -2, 0, 1, 2, 0x10000, -0x80000000, s32(r.getrandbits(32))]))
+    put(s, 'i', 0xc8, r.choice([0, 0, 1, s32(r.getrandbits(32))]))
+    put(regions['dbg'], 'H', 0, r.choice([DEBUG_CLASS, DEBUG_CLASS, 0, PLAYER_CLASS, WATER_CLASS, r.getrandbits(16)]))
+    if r.random() < 0.1:
+        put(regions['ps'], 'H', 0, r.choice([0, WATER_CLASS, DEBUG_CLASS]))
+    for name in ('p0', 'p1', 'p2', 'p3', 'dbge'):
+        p = regions[name]
+        for off, base, h in ((8, sx, hx), (0xc, sy, hy)):
+            put(p, 'i', off, s32(base + r.choice([0, h - 1, -(h - 1), h, -h, h + 1, -h - 1, 1, -1,
+                                                   r.randint(-0x400000, 0x400000), r.getrandbits(32)])))
 
 
 def bubbles(r, which, regions, level):

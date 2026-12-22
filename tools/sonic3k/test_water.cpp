@@ -76,7 +76,13 @@ struct Eng {
     }
     void process_wake() {calls.push_back("wake animates");}
     void set_animation(int, std::uint16_t, std::uint16_t, bool, std::int32_t) {}
-    void height_trigger(WaterEntity&) {calls.push_back("height");}
+    // The entities the height trigger looks at: kind 0 the players, kind 1 the DebugMode objects (slot, x, y).
+    struct Seen { int kind; std::uint16_t slot; std::int32_t x, y; };
+    std::vector<Seen> seen;
+    template <class F> void for_each_entity(int kind, F f) {
+        calls.push_back("loop "+std::to_string(kind));
+        for (const Seen& s : seen) if (s.kind==kind) f(s.slot, s.x, s.y);
+    }
     std::uint16_t load_sprite(const char* s) {calls.push_back(std::string("load ")+s); return 3;}
     std::uint16_t get_sfx(const char*) {return 9;}
     // The bubbles and countdown numbers.
@@ -506,6 +512,56 @@ int main() {
         draw_pool(pool, e);
         assert(e.waves.size()==4&&e.waves[0]==(176<<16)&&e.waves[3]==(224<<16)&&e.drawn_y==(280<<16));
         assert(e.count("rect 168 280 64 40 1056816 256 4 0")==1);
+    }
+    {
+        // A height trigger (Create runs it once): player 1 inside its 64x32 box on the right sets the right height
+        // and the speed << 15; player 2 there, or player 1 on the edge, does not count.
+        Eng e;
+        WaterStatic w;
+        WaterEntity t;
+        t.type = kHeightTrigger;
+        t.x = 1000<<16;
+        t.y = 500<<16;
+        t.size_x = 64<<16;
+        t.size_y = 32<<16;
+        t.height_left = 700<<16;
+        t.height_right = 900<<16;
+        t.speed = 2;
+        e.seen = {{0, 1, 1010<<16, 500<<16}, {0, 0, 1032<<16, 500<<16}};
+        create(t, 0, 0, w, WaterContext{}, e);
+        assert(t.active==4&&t.visible==0&&t.range_x==(32<<16)&&t.range_y==(16<<16));
+        assert(t.state.callback==kStateHeightTrigger&&e.count("loop 0")==1&&e.count("loop 1")==1);
+        assert(w.target_level==0&&w.level_speed==0);
+        e.seen = {{0, 0, 1010<<16, 490<<16}};
+        state_height_trigger(t, w, e);
+        assert(w.target_level==(900<<16)&&w.level_speed==(2<<15)&&w.level==0&&w.base_level==0);
+        // On the left, or right on the trigger's x, the left height. A DebugMode object counts too, the last one
+        // found deciding; a speed of -1 sets the level at once and stops it, with destroyOnTrigger the trigger goes.
+        e.seen = {{0, 0, 1010<<16, 500<<16}, {1, 0, 1000<<16, 500<<16}};
+        t.speed = -1;
+        t.destroy_on_trigger = 1;
+        state_height_trigger(t, w, e);
+        assert(w.target_level==(700<<16)&&w.level==(700<<16)&&w.base_level==(700<<16)&&w.level_speed==0);
+        assert(e.count("reset 3")==1);
+        // Another negative speed keeps the level's speed; a tagged button keeps the trigger from looking at all.
+        WaterStatic w2;
+        w2.level_speed = 77;
+        t.type = kHeightTrigger;
+        t.speed = -2;
+        t.destroy_on_trigger = 0;
+        e.seen = {{0, 0, 1020<<16, 500<<16}};
+        state_height_trigger(t, w2, e);
+        assert(w2.target_level==(900<<16)&&w2.level==(900<<16)&&w2.level_speed==77);
+        t.tagged_button = 0x1234;
+        e.calls.clear();
+        state_height_trigger(t, w2, e);
+        assert(e.calls.empty());
+        // A button tag makes it a normal-priority (active 2) object.
+        WaterEntity b;
+        b.type = kHeightTrigger;
+        b.button_tag = 1;
+        create(b, 0, 0, w2, WaterContext{}, e);
+        assert(b.active==2);
     }
     std::cout << "water: all checks pass\n";
 }
