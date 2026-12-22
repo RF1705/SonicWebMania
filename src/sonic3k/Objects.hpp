@@ -227,6 +227,40 @@ extern ObjectSpikes *Spikes;
 void Spikes_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// AIZRockPile: piles of rocks, solid, pushed along or smashed by the right moves into Debris (the original's layout).
+// Debris: the pieces of broken things, flying and falling until off screen.
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kAIZRockPileEntitySize = 0xc8, kDebrisEntitySize = 0x148;
+
+struct EntityAIZRockPile {
+    RSDK_ENTITY
+    uint8 body[kAIZRockPileEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityAIZRockPile, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct EntityDebris {
+    RSDK_ENTITY
+    uint8 body[kDebrisEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityDebris, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectAIZRockPile {
+    RSDK_OBJECT
+    uint16 aniFrames; // static +0x234: <zone folder>/Platform.bin
+    uint16 sfxBreak;  // +0x236: Stage/LedgeBreak3.wav
+    uint16 sfxPush;   // +0x238: Stage/Push.wav
+};
+extern ObjectAIZRockPile *AIZRockPile;
+
+struct ObjectDebris {
+    RSDK_OBJECT
+};
+extern ObjectDebris *Debris;
+
+void AIZRockPile_Register();
+void Debris_Register();
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

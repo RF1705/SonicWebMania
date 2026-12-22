@@ -225,6 +225,8 @@ set(SWM_S3K_CORES
     ring.hpp:s3k_ring::RingEntity,s3k_ring::RingPlayer
     player_hurt.hpp:s3k_player_hurt::Player,s3k_player_hurt::HurtStatePlayer
     spikes.hpp:s3k_spikes::SpikesEntity,s3k_spikes::SpikesPlayer
+    aiz_rock_pile.hpp:s3k_rock_pile::RockPileEntity,s3k_rock_pile::RockPlayer
+    debris.hpp:s3k_debris::DebrisEntity
     water.hpp:s3k_water::WaterEntity,s3k_water::WaterPlayer,s3k_water::RunPlayer,s3k_water::BreathPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
@@ -249,6 +251,8 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/PlaneSwitch.cpp
     src/sonic3k/Ring.cpp
     src/sonic3k/Spikes.cpp
+    src/sonic3k/AIZRockPile.cpp
+    src/sonic3k/Debris.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

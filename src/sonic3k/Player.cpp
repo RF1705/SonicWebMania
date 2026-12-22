@@ -1265,6 +1265,8 @@ void RegisterObjects()
     PlaneSwitch_Register();
     Ring_Register();
     Spikes_Register();
+    Debris_Register();
+    AIZRockPile_Register();
     Player_Register();
 }
 
