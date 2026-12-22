@@ -1392,6 +1392,7 @@ void RegisterObjects()
     Music_Register();
     StarPost_Register();
     HUD_Register();
+    TitleCard_Register();
     AIZRockPile_Register();
     Player_Register();
 }

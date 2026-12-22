@@ -462,6 +462,36 @@ extern ObjectHUD *HUD;
 void HUD_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// TitleCard and FXFade: the act's title card and the screen fade (the original's layouts; the statics' fields live
+// in TitleCard.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kTitleCardEntitySize = 0x150;
+constexpr std::size_t kFXFadeEntitySize    = 0xa8;
+
+struct EntityTitleCard {
+    RSDK_ENTITY
+    uint8 body[kTitleCardEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityTitleCard, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct EntityFXFade {
+    RSDK_ENTITY
+    uint8 body[kFXFadeEntitySize - 0x5f];
+};
+static_assert(offsetof(EntityFXFade, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectTitleCard {
+    RSDK_OBJECT
+};
+struct ObjectFXFade {
+    RSDK_OBJECT
+};
+extern ObjectTitleCard *TitleCard;
+extern ObjectFXFade *FXFade;
+
+void TitleCard_Register(); // TitleCard and FXFade
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

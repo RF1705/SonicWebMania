@@ -269,6 +269,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Music.cpp
     src/sonic3k/StarPost.cpp
     src/sonic3k/HUD.cpp
+    src/sonic3k/TitleCard.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp
