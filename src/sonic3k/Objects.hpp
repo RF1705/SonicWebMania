@@ -75,6 +75,10 @@ bool32 Player_CheckHit(uint8 *player, int32 entityX);
 /** Player_CheckCollisionTouch 0x1dff50: whether @p player (not a ghost, +0x304) touches @p entity's @p hitbox, with
  * the player's hitbox (the override +0x198, else its body animation's hitbox 0, else none). */
 bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox);
+/** Player_CheckCollisionPlatform 0x1dfab0: the platform check of @p player (not a ghost, +0x304) with its hitbox on
+ * @p entity's @p hitbox, landing it: the control lock ends, the collision mode becomes the floor mode, the balance
+ * bits are marked and +0x21c gets bit 0 (an entity not moving down; bit 1 with the gravity turned, not moving up). */
+bool32 Player_CheckCollisionPlatform(uint8 *player, void *entity, Hitbox *hitbox);
 
 // ---------------------------------------------------------------------------------------------------
 // Zone: the stage's collision layers (not the original object yet).
@@ -259,6 +263,26 @@ extern ObjectDebris *Debris;
 
 void AIZRockPile_Register();
 void Debris_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Spring: springs up, down, sideways and diagonally, launching the players (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kSpringEntitySize = 0xb8;
+
+struct EntitySpring {
+    RSDK_ENTITY
+    uint8 body[kSpringEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntitySpring, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectSpring {
+    RSDK_OBJECT
+    uint16 aniFrames; // static +0x4: 3K_Global/Springs.bin (by the ring style)
+    uint16 sfxSpring; // +0x6: Global/Spring3.wav
+};
+extern ObjectSpring *Spring;
+
+void Spring_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

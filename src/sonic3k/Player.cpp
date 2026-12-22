@@ -1110,6 +1110,54 @@ bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox)
     return RSDK.CheckObjectCollisionTouchBox(entity, hitbox, player, box ? box : &zero);
 }
 
+bool32 Player_CheckCollisionPlatform(uint8 *player, void *entity, Hitbox *hitbox)
+{
+    int32 ghost = 0;
+    std::memcpy(&ghost, player + 0x304, sizeof(ghost));
+    if (ghost)
+        return false;
+    Hitbox *box = nullptr;
+    std::memcpy(&box, player + 0x198, sizeof(box));
+    if (!box)
+        box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
+    static Hitbox zero = {};
+    if (!RSDK.CheckObjectCollisionPlatform(entity, hitbox, player, box ? box : &zero, true))
+        return false;
+    // The side effects as s3k_player_collision::check_platform.
+    Entity *p        = reinterpret_cast<Entity *>(player);
+    const Entity *o  = reinterpret_cast<const Entity *>(entity);
+    const uint8 floor = Glue(nullptr).floorMode;
+    const int32 lock  = 0;
+    std::memcpy(player + 0x2a4, &lock, sizeof(lock));
+    p->collisionMode = floor;
+    int32 lo, hi;
+    if (o->direction & FLIP_X) {
+        lo = o->position.x - (hitbox->right << 16);
+        hi = o->position.x - (hitbox->left << 16);
+    }
+    else {
+        lo = o->position.x + (hitbox->left << 16);
+        hi = o->position.x + (hitbox->right << 16);
+    }
+    int32 mask = 0, sensor[5];
+    std::memcpy(&mask, player + 0x250, sizeof(mask));
+    std::memcpy(sensor, player + 0x254, sizeof(sensor));
+    for (int32 i = 0; i < 5; ++i) {
+        const int32 x = sensor[i] + p->position.x;
+        if (x >= lo && x <= hi)
+            mask |= 1 << i;
+    }
+    std::memcpy(player + 0x250, &mask, sizeof(mask));
+    int32 flags = 0;
+    std::memcpy(&flags, player + 0x21c, sizeof(flags));
+    if (floor == 0 && o->velocity.y <= 0)
+        flags |= 1;
+    else if (floor == 2 && o->velocity.y >= 0)
+        flags |= 2;
+    std::memcpy(player + 0x21c, &flags, sizeof(flags));
+    return true;
+}
+
 uint8 Player_CheckCollisionBox(uint8 *player, void *entity, Hitbox *hitbox)
 {
     int32 ghost = 0;
@@ -1266,6 +1314,7 @@ void RegisterObjects()
     Ring_Register();
     Spikes_Register();
     Debris_Register();
+    Spring_Register();
     AIZRockPile_Register();
     Player_Register();
 }
