@@ -1089,6 +1089,20 @@ void Player_Serialize(void) { RSDK.SetEditableVar(VAR_INT32, "characterID", stat
 
 void Player_NewGame() { death = NewGame(); }
 
+bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox)
+{
+    int32 ghost = 0;
+    std::memcpy(&ghost, player + 0x304, sizeof(ghost));
+    if (ghost)
+        return false;
+    Hitbox *box = nullptr;
+    std::memcpy(&box, player + 0x198, sizeof(box));
+    if (!box)
+        box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
+    static Hitbox zero = {};
+    return RSDK.CheckObjectCollisionTouchBox(entity, hitbox, player, box ? box : &zero);
+}
+
 int16 Player_HitboxBottom(uint8 *player)
 {
     // The override (+0x198, a pointer), else the body animation's hitbox 0, else the zero hitbox (0x144000218).
@@ -1115,6 +1129,7 @@ void RegisterObjects()
     FXAniTiles_Register();
     Water_Register();
     PlaneSwitch_Register();
+    Ring_Register();
     Player_Register();
 }
 

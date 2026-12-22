@@ -139,7 +139,13 @@ void Zone_LateUpdate(void) {}
 
 // The zone's timer (static +0x14c), as the zone update 0x1401ff770 counts it: every frame, kept to 15 bits.
 // The cameras' bounds step with it.
-void Zone_StaticUpdate(void) { Zone->timer = (Zone->timer + 1) & 0x7fff; }
+// With it the rings' frame (+0x148): with S3K's rings (ring style 4) one of 8 every fourth frame.
+void Zone_StaticUpdate(void)
+{
+    Zone->timer = (Zone->timer + 1) & 0x7fff;
+    if (!(Zone->timer & 3))
+        Zone->ringFrame = (Zone->ringFrame + 1) & 7;
+}
 
 // The Zone's draw slot (+0x70): of its draws only Draw_Fade 0x1fcd50.
 void Zone_Draw(void)
@@ -182,6 +188,7 @@ void Zone_StageLoad(void)
     const int32 width  = layer ? layer->width << 4 : 0x7fff;
     const int32 height = layer ? layer->height << 4 : 0x7fff;
     Zone->timer        = 0;
+    Zone->ringFrame    = 0;
     for (int32 i = 0; i < 4; ++i) {
         Zone->cameraBoundsL[i] = 0;
         Zone->cameraBoundsR[i] = width;

@@ -222,6 +222,7 @@ set(SWM_S3K_CORES
     player_death.hpp:s3k_player_death::DeathPlayer,s3k_player_death::ZoneFade
     fx_ani_tiles.hpp:s3k_fx_ani_tiles::AniTiles
     plane_switch.hpp:s3k_plane_switch::PlaneSwitchEntity,s3k_plane_switch::Passer
+    ring.hpp:s3k_ring::RingEntity,s3k_ring::RingPlayer
     water.hpp:s3k_water::WaterEntity,s3k_water::WaterPlayer,s3k_water::RunPlayer,s3k_water::BreathPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
@@ -244,6 +245,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/FXAniTiles.cpp
     src/sonic3k/Game.cpp
     src/sonic3k/PlaneSwitch.cpp
+    src/sonic3k/Ring.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

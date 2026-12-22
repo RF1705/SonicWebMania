@@ -61,6 +61,9 @@ void Player_Register();
 void Player_NewGame();
 /** The bottom of a player's outer hitbox: its override (+0x198) or its animation's hitbox 0, else 0. */
 int16 Player_HitboxBottom(uint8 *player);
+/** Player_CheckCollisionTouch 0x1dff50: whether @p player (not a ghost, +0x304) touches @p entity's @p hitbox, with
+ * the player's hitbox (the override +0x198, else its body animation's hitbox 0, else none). */
+bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox);
 
 // ---------------------------------------------------------------------------------------------------
 // Zone: the stage's collision layers (not the original object yet).
@@ -80,6 +83,7 @@ struct ObjectZone {
     uint8 fgLayers; // the foreground layers, as a mask of layer IDs (FG Low, FG High)
     // The original static's camera part (+0x14c..+0x1cc): the timer, the zone's camera bounds per screen
     // (pixels) and the players' bounds the cameras write (16.16), in its order.
+    int32 ringFrame; // +0x148: the rings' frame
     int32 timer;
     int32 cameraBoundsL[4], cameraBoundsR[4], cameraBoundsT[4], cameraBoundsB[4];
     int32 playerBoundsL[4], playerBoundsR[4], playerBoundsT[4], playerBoundsB[4];
@@ -160,6 +164,28 @@ struct ObjectPlaneSwitch {
 extern ObjectPlaneSwitch *PlaneSwitch;
 
 void PlaneSwitch_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Ring: the stage's rings, their sparkles and the players' ring count (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kRingEntitySize = 0xe8;
+
+struct EntityRing {
+    RSDK_ENTITY
+    uint8 body[kRingEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityRing, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectRing {
+    RSDK_OBJECT
+    Hitbox hitbox;   // +4: -8..8
+    int32 panLeft;   // +0xc: the next ring sound to the left
+    uint16 aniFrames; // +0x10
+    uint16 sfxRing;   // +0x12
+};
+extern ObjectRing *Ring;
+
+void Ring_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
