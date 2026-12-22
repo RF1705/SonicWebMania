@@ -7,9 +7,9 @@
 // Stand-ins: S3K's ring style (4: 3K_Global/ItemBox.bin and its hitboxes); the game mode is never 1, 2 or 3 and the
 // scene has no options (no random or swap boxes forced, the swap contents only make their sounds), no respawn
 // option; the badnik touch is the Player's touch check (no insta-shield, no super flickies, no Amy); there are no
-// InvincibleStars, ImageTrail, Explosion, Music, Dust or Platform classes: invincibility empties the shield's slot
-// (where the stars would go) and sets its timer, no explosion or jingle; super needs the emeralds, so only the rings
-// are given. The shields are the Shield object's (Shield_Restore, its sounds).
+// InvincibleStars, ImageTrail, Music, Dust or Platform classes: invincibility empties the shield's slot (where the
+// stars would go) and sets its timer, no jingle; super needs the emeralds, so only the rings are given. The shields
+// are the Shield object's (Shield_Restore, its sounds), the explosions the Explosion object's.
 #include "Objects.hpp"
 
 #include <deque>
@@ -79,6 +79,8 @@ ib::ItemBoxContext Context()
     c.sfx_swap_fail  = ItemBox->sfxPowerDown;
     if (Player)
         c.player_class = Player->classID;
+    if (Explosion)
+        c.explosion_class = Explosion->classID;
     c.player_count = kPlayerCount;
     return c;
 }
@@ -267,10 +269,10 @@ struct Glue {
     void reset_entity(std::uint16_t slot, std::uint16_t cls, std::uint64_t) { RSDK.ResetEntitySlot(slot, cls, nullptr); }
     ib::CreatedEntity &create_entity(std::uint16_t cls, std::int64_t data, std::int32_t x, std::int32_t y)
     {
-        // Only the blank entity the break makes; no Explosion or Dust class.
+        // The blank entity the break makes and the explosions; no Dust class.
         uint8 *e = nullptr;
-        if (cls == TYPE_BLANK && data == 0)
-            e = reinterpret_cast<uint8 *>(RSDK.CreateEntity(TYPE_BLANK, nullptr, x, y));
+        if ((cls == TYPE_BLANK && data == 0) || (Explosion && cls == Explosion->classID && cls != TYPE_BLANK))
+            e = reinterpret_cast<uint8 *>(RSDK.CreateEntity(cls, reinterpret_cast<void *>(static_cast<std::intptr_t>(data)), x, y));
         created.emplace_back();
         created_at.push_back(e);
         ib::CreatedEntity &c = created.back();

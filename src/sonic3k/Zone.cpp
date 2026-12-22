@@ -5,6 +5,8 @@
 // object.
 #include "Objects.hpp"
 
+#include <ctime>
+
 #include "EntityLayout.hpp"
 #include "player_death.hpp"
 #include "zone_bounds.hpp"
@@ -173,6 +175,7 @@ void Zone_StageLoad(void)
     s3k_zone_palette::PaletteCopy colours;
     if (s3k_zone_palette::player_palette(4, colours))
         RSDK.CopyPalette(colours.source_bank, colours.source_index, 0, 0, colours.count);
+    Zone->randSeed = static_cast<int32>(std::time(nullptr)); // 0x1fee88: the seed of the explosions' offsets
     const uint16 low  = RSDK.GetTileLayerID("FG Low");
     const uint16 high = RSDK.GetTileLayerID("FG High");
     Zone->fgLayers    = 0;

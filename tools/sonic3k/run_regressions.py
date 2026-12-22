@@ -323,6 +323,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_spring')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_item_box.cpp', '-o', build / 'test_item_box')
         run(build / 'test_item_box')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_explosion.cpp', '-o', build / 'test_explosion')
+        run(build / 'test_explosion')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_death.cpp', '-o', build / 'test_player_death')
         run(build / 'test_player_death')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fx_ani_tiles.cpp', '-o', build / 'test_fx_ani_tiles')

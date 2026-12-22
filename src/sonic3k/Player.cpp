@@ -1387,6 +1387,7 @@ void RegisterObjects()
     Spring_Register();
     ItemBox_Register();
     Shield_Register();
+    Explosion_Register();
     AIZRockPile_Register();
     Player_Register();
 }

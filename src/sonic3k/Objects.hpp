@@ -108,6 +108,7 @@ struct ObjectZone {
     // +0x25c..+0x262: the draw groups the stage load sets (0x1fef08: 0, 6, 2, 8, 4, 12, 14); +0x260 and +0x261
     // are the players' low and high ones, +0x262 the objects'.
     uint8 drawGroups[7];
+    int32 randSeed; // +0x890: the stage load's time (0x1fee88), the seed of the explosions' random offsets
 };
 extern ObjectZone *Zone;
 
@@ -352,6 +353,31 @@ inline Animator *Shield_Animator(void *shield, int which)
 {
     return reinterpret_cast<Animator *>(static_cast<uint8 *>(shield) + (which ? 0xa8 : 0x88) + 8 - offsetof(Animator, frameID));
 }
+
+// ---------------------------------------------------------------------------------------------------
+// Explosion: the explosions of broken things and their spawners (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kExplosionEntitySize = 0xd0;
+
+struct EntityExplosion {
+    RSDK_ENTITY
+    uint8 body[kExplosionEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityExplosion, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectExplosion {
+    RSDK_OBJECT
+    uint16 aniFrames;       // static +0x4: 3K_Global/Explosions.bin (by the ring style)
+    Hitbox hitboxHurt;      // +0x6: animation 2's hitbox 0, for the hurting explosions
+    uint16 sfxExplosion;    // +0xe: Stage/Explosion2.wav
+    uint16 sfxDestroy;      // +0x10: Global/Destroy.wav
+    int32 soundTimer;       // +0x14: the frames since a spawner's last explosion sound
+    int32 chainOffsets[14]; // +0x18: the chain's seven offsets (16.16 pairs)
+};
+static_assert(sizeof(ObjectExplosion) == 0x50, "the static must match the original layout");
+extern ObjectExplosion *Explosion;
+
+void Explosion_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
