@@ -240,7 +240,8 @@ set(SWM_S3K_CORES
     score_bonus.hpp:s3k_score_bonus::ScoreBonusEntity
     cyclone.hpp:s3k_cyclone::CycloneEntity
     tulippon.hpp:s3k_tulippon::TulipponEntity
-    saruder.hpp:s3k_saruder::SaruderEntity,s3k_saruder::SaruderDebris)
+    saruder.hpp:s3k_saruder::SaruderEntity,s3k_saruder::SaruderDebris
+    platform.hpp:s3k_platform::PlatformEntity,s3k_platform::ChildEntity,s3k_platform::PlatformPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -280,6 +281,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Cyclone.cpp
     src/sonic3k/Tulippon.cpp
     src/sonic3k/Saruder.cpp
+    src/sonic3k/Platform.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

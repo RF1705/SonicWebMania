@@ -588,6 +588,24 @@ void Saruder_Register();
 void Saruder_DebrisFollow(uint8 *debris);
 
 // ---------------------------------------------------------------------------------------------------
+// Platform: the moving platforms that carry the players (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kPlatformEntitySize = 0x148;
+
+struct EntityPlatform {
+    RSDK_ENTITY
+    uint8 body[kPlatformEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityPlatform, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectPlatform {
+    RSDK_OBJECT
+};
+extern ObjectPlatform *Platform;
+
+void Platform_Register();
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;
