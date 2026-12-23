@@ -44,14 +44,15 @@ PLAYER_CLASS, BW_CLASS = 3, 0x31
 MODES = ['create', 'update', 'pieces', 'draw', 'static_update', 'stage_load', 'static_load']
 ENTRY = {'create': 0x18a570, 'update': 0x108c90, 'pieces': 0x189d50, 'draw': 0x18a990, 'static_update': 0x18ceb0,
          'stage_load': 0x18c020, 'static_load': 0x189b10}
-FN = {0x18: 'active', 0x38: 'entity', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder', 0x158: 'sin', 0x160: 'cos',
+FN = {0x18: 'active', 0x38: 'entity', 0x40: 'slot', 0x60: 'reset', 0x70: 'create', 0xc8: 'folder', 0x158: 'sin', 0x160: 'cos',
       0x198: 'atan2', 0x2c0: 'line', 0x2e8: 'sprite', 0x300: 'tile', 0x378: 'loadanim', 0x388: 'setanim',
       0x3d0: 'layerid', 0x3d8: 'layer', 0x3e8: 'gettile', 0x3f0: 'settile', 0x4c8: 'getsfx', 0x4d0: 'playsfx'}
 FOLDERS = ['3K_CNZ', '3K_AIZ1', '3K_AIZ2', '3K_LBZ1', '3K_LBZ2', '3K_MGZ', '3K_ICZ1', '3K_ICZ2', 'Global/TicMark.bin',
            'Stage/LedgeBreak3.wav', 'Stage/LedgeBreak.wav', 'Far Plane', 'Scratch']
-OTHER = [0x18ce70, 0x18c110, 0x18c140, 0x18c2f0, 0x18c320, 0x18c8e0, 0x18c350, 0x18cc50, 0x18cbb0, 0x18c890]
-HOOKS = {0x1dfe20: 'box', 0x9d600: 'hammer', 0x1e1ba0: 'score'}
-NPAR = 16   # 0 seed, 1 player mask, 2 Player static, 3 the box, 4 the hammer, 5 folder, 6 the thrower, 7 trig seed
+OTHER = [0x18c110, 0x18c140, 0x18c2f0, 0x18c320, 0x18c350, 0x18cc50, 0x18cbb0, 0x18c890]
+HOOKS = {0x1dfe20: 'box', 0x1dff50: 'touch', 0x9d600: 'hammer', 0x1e1ba0: 'score'}
+NPAR = 16   # 0 seed, 1 player mask, 2 Player static, 3 the box, 4 the hammer, 5 folder, 6 the thrower, 7 trig seed,
+            # 8 the hammer's x, 9 the touch
 
 WF = [('x', 'i', 0x8), ('y', 'i', 0xc), ('update_range_x', 'i', 0x20), ('update_range_y', 'i', 0x24),
       ('active', 'B', 0x54), ('direction', 'B', 0x56), ('draw_group', 'B', 0x57), ('draw_fx', 'B', 0x5b),
@@ -70,9 +71,11 @@ BF = [('x', 'i', 0x8), ('y', 'i', 0xc), ('vel_x', 'i', 0x18), ('vel_y', 'i', 0x1
       ('size_y', 'i', 0x90), ('tile', 'H', 0x98), ('layer', 'H', 0x9a), ('timer', 'i', 0x9c), ('tile_x', 'i', 0xa0),
       ('tile_y', 'i', 0xa4), ('spin', 'i', 0xa8), ('gravity', 'i', 0xac), ('start_x', 'i', 0xb8),
       ('start_y', 'i', 0xbc), ('wrap_flag', 'i', 0xc0)]
-PF = [('vel_x', 'i', 0x18), ('vel_y', 'i', 0x1c), ('on_ground', 'i', 0x50), ('collision_mode', 'B', 0x5a),
-      ('shield', 'b', 0xe8), ('state', 'Q', 0xf0), ('animation', 'H', 0x144), ('character', 'i', 0x1a8),
-      ('field_1e0', 'i', 0x1e0), ('sidekick', 'i', 0x20c)]
+PF = [('x', 'i', 0x8), ('vel_x', 'i', 0x18), ('vel_y', 'i', 0x1c), ('ground_vel', 'i', 0x34), ('on_ground', 'i', 0x50),
+      ('collision_mode', 'B', 0x5a), ('shield', 'b', 0xe8), ('state.callback', 'Q', 0xf0), ('state.timer', 'i', 0xf8),
+      ('state.priority', 'B', 0xff), ('animation', 'H', 0x144), ('ani_frames', 'H', 0x190), ('character', 'i', 0x1a8),
+      ('field_1e0', 'i', 0x1e0), ('super_state', 'i', 0x1f4), ('sidekick', 'i', 0x20c), ('pushing', 'i', 0x218),
+      ('standing', 'i', 0x21c), ('ability_speed', 'i', 0x244)]
 SF = [('class_id', 'H', 0), ('frames', 'H', 0x28), ('sfx', 'H', 0x12c), ('far_plane', 'H', 0x12e),
       ('scratch', 'H', 0x130), ('no_score', 'i', 0x134), ('floors', 'i', 0x138), ('kind', 'i', 0x13c),
       ('zone_set', 'i', 0x140)]
@@ -148,12 +151,24 @@ struct Eng {
         pio(p.f, b, 0);
         return side;
     }
-    bool hammer_check(WallEntity& e, int& thrower) {
+    bool hammer_check(WallEntity& e, int& thrower, std::int32_t& hx) {
         add({0x9d600, e.hitbox.left});
         if (!pick(par[4], 5, 9)) return false;
         thrower = par[6];
+        hx = par[8];
         return true;
     }
+    bool touch(P& p, WallEntity& e, const Hitbox* h) {
+        int t = (int)(mix({p.slot, h->left}, par[0] + par[9]) % 3);
+        add({22, p.slot, h == &e.hitbox ? 1 : 0, t});
+        return t == 1;
+    }
+    int slot(P& p) { add({0x40, p.slot}); return p.slot; }
+    std::uint16_t shield_animation(std::uint16_t s) {
+        add({0x38, s});
+        std::uint16_t v; std::memcpy(&v, slotp(ents, s) + 0x94, 2); return v;
+    }
+    void set_animation(P& p, std::uint16_t frames, int anim) { add({0x389, p.slot, frames, anim, 0, 0}); }
     P entity(int slot) { add({0x38, slot}); P p{slot, {}}; pio(p.f, slotp(ents, slot), 0); return p; }
     void combo_score(P& p, int x, int y) { add({0x1e1ba0, p.slot, x, y}); }
     void play_sfx(std::uint16_t sfx) { add({0x4d0, sfx, 0, 0xff}); }
@@ -183,7 +198,8 @@ struct Eng {
     WallStatic* s = nullptr;
     void run_state(WallEntity& e, std::uint64_t cb) {
         if (cb == kStateFloor) state_floor(e, *s, *c, *this);
-        else if (cb == kDrawFloor) draw_floor(e, *c, *this);
+        else if (cb == kStateWall) state_wall(e, *s, *c, *this);
+        else if (cb == kDrawFloor || cb == kDrawWall) draw_floor(e, *c, *this);
         else add({99, (i64)cb});
     }
 };
@@ -193,7 +209,7 @@ extern "C" int step(int mode, unsigned char* ents, unsigned char* st, const int*
     c.zone_25e = (std::uint8_t)ctx[0]; c.zone_25f = (std::uint8_t)ctx[1]; c.zone_261 = (std::uint8_t)ctx[2];
     c.zone_242 = (std::uint16_t)ctx[3]; c.zone_244 = (std::uint16_t)ctx[4]; c.zone_248 = (std::uint16_t)ctx[5];
     c.zone_timer = ctx[6]; c.scene_4c3404 = ctx[7]; c.debug_flag = (std::uint8_t)ctx[8]; c.has_wrap = ctx[9] != 0;
-    c.wrap_78 = ctx[11];
+    c.wrap_78 = ctx[11]; c.shield_slot_base = (std::uint16_t)ctx[13];
     cp::CollapsingContext cc;
     cc.has_wrap = ctx[9] != 0; cc.wrap_74 = ctx[10]; cc.wrap_78 = ctx[11];
     WallStatic s; sio(s, st, 0);
@@ -299,12 +315,19 @@ class Original:
             self.wr(rcx + 0x1c, 'i', s32(vy + side * 0x1000 - 0x1800))
             self.wr(rcx + 0x5a, 'B', (self.rd(rcx + 0x5a, 'B') + side) & 3)   # the box can change the mode
             value = side
+        elif name == 'touch':
+            assert rdx == me
+            slot = self.slot_of(rcx, 4)
+            t = mix([slot, self.rd(r8, 'h') & 0xffffffff], self.par[0] + self.par[9]) % 3
+            self.log += [22, slot, 1 if r8 == me + 0xb0 else 0, t]
+            value = t
         elif name == 'hammer':
             assert rcx == me and rdx == me + 0xb0
             self.log += [0x9d600, self.rd(rdx, 'h')]
             if self.pick(self.par[4], 5, 9):
                 h = ENTS + HAMMER * STRIDE
                 self.wr(h + 0x90, 'H', self.par[6])
+                self.wr(h + 0x8, 'i', s32(self.par[8]))
                 self.wr(r8, 'Q', h)
                 value = 1
             else:
@@ -338,6 +361,10 @@ class Original:
                 value = 1
             else:
                 value = 0
+        elif name == 'slot':
+            slot = self.slot_of(rcx, 4)
+            log += [0x40, slot]
+            value = slot
         elif name == 'entity':
             log += [0x38, rcx & 0xffff]
             value = ENTS + (rcx & 0xffff) * STRIDE
@@ -387,8 +414,10 @@ class Original:
             log += [0x378, self.sid(rcx), rdx & 0xff]
             value = 0x33
         elif name == 'setanim':
-            assert r8 == BSTATIC + 8
-            log += [0x388, rcx & 0xffff, rdx & 0xffff, r9 & 0xff, arg(0)]
+            if r8 == BSTATIC + 8:
+                log += [0x388, rcx & 0xffff, rdx & 0xffff, r9 & 0xff, arg(0)]
+            else:   # a player's animator (+0x138)
+                log += [0x389, self.slot_of(r8 - 0x138, 4), rcx & 0xffff, rdx & 0xffff, r9 & 0xff, arg(0)]
         elif name == 'layerid':
             i = self.sid(rcx)
             log += [0x3d0, i]
@@ -428,6 +457,7 @@ class Original:
         mu.mem_write(BSTATIC, bytes(st))
         self.wr(PSTATIC, 'H', PLAYER_CLASS)
         self.wr(PLAYER_PTR, 'Q', PSTATIC if par[2] else 0)
+        self.wr(PSTATIC + 0x1174, 'H', ctx[13])
         self.wr(DSTATIC + 0x2230, 'B', ctx[8])
         self.wr(WRAP_PTR, 'Q', WSTATIC if ctx[9] in (1, 2) else 0)
         self.wr(WSTATIC + 0x28, 'Q', WENT if ctx[9] == 1 else 0)
@@ -464,8 +494,8 @@ def scenario(r):
     put('i', 0xc, y)
     put('i', 0xb8, r.choice([x, x + r.randint(-0x400000, 0x400000)]))
     put('i', 0xbc, r.choice([y, y + r.randint(-0x400000, 0x400000)]))
-    put('Q', 0x60, r.choice([0x18cb80] * 8 + OTHER[:5] + [0]))
-    put('Q', 0x70, r.choice([0x18c5f0] * 6 + OTHER[5:7] + [0]))
+    put('Q', 0x60, r.choice([0x18cb80] * 8 + [0x18ce70] * 8 + OTHER[:4] + [0]))
+    put('Q', 0x70, r.choice([0x18c5f0] * 6 + [0x18c8e0] * 6 + OTHER[4:5] + [0]))
     for o in (0x68, 0x78):
         put('i', o, r.choice([0, 0, 1]))
     for o in (0x6f, 0x7f):
@@ -492,8 +522,17 @@ def scenario(r):
         put('i', 0x50, r.choice([0, 1, 1]), b)
         ents[b + 0x5a] = r.choice([0, 0, 1, 2, 3])
         ents[b + 0xe8] = r.choice([0, 0, 1, 4, 5, 6, 0x80, 0xff])
+        put('i', 0x8, r.choice([x, x + 1, x - 1, r.randint(0, 0x20000000)]), b)
+        put('i', 0x34, r.choice([0, 0x48000, -0x48000, 0x47fff, -0x47fff, r.randint(-0xc0000, 0xc0000)]), b)
         put('Q', 0xf0, r.choice([0, 0x1e7c10, 0x1e7c10, 0x1e43f0]), b)
-        put('H', 0x144, r.choice([0xf, 0xf, 0x46, 0x46, 0, 5]), b)
+        put('i', 0xf8, r.choice([0, 0, 3]), b)
+        ents[b + 0xff] = r.choice([0, 0, 0, 1, 0xff])
+        put('H', 0x144, r.choice([0xf, 0xf, 0x46, 0x46, 0x47, 0x47, 0x4a, 0, 5]), b)
+        put('i', 0x18, r.choice([r.randint(-0x80000, 0x80000), 0x30000, -0x30000, 0x40000, 0x40004, -0x40004]), b)
+        put('i', 0x1f4, r.choice([0, 0, 2, 1]), b)
+        put('i', 0x244, r.randint(-0x80000, 0x80000), b)
+        if r.random() < 0.3:
+            ents[b + 0xe8] = 3
         put('i', 0x1a8, r.choice([1, 1, 2, 4, 4, 8, 0x10, 0x10, 0]), b)
         put('i', 0x1e0, r.choice([0, 0, 1]), b)
         put('i', 0x20c, r.choice([0, 0, 0, 1]), b)
@@ -506,7 +545,8 @@ def scenario(r):
     ctx = [r.getrandbits(8), r.getrandbits(8), r.getrandbits(8), r.getrandbits(16), r.getrandbits(16),
            r.getrandbits(16), r.choice([0, 1, 2, 3, 100]), r.choice([0, 3, 4, 5]), r.choice([0, 1, 1, 2]),
            r.choice([0, 0, 1, 1, 2]), r.choice([0, r.randint(-0x8000000, 0x8000000)]),
-           r.choice([0, y, y // 2, r.randint(-0x20000000, 0x20000000)]), r.choice([0, 1, 2, 2, 2, 3, 4, -1])]
+           r.choice([0, y, y // 2, r.randint(-0x20000000, 0x20000000)]), r.choice([0, 1, 2, 2, 2, 3, 4, -1]),
+           r.choice([0, 6, 6])]
     if mode == 'create' and ctx[9] == 1 and r.random() < 0.3:
         ctx[11] = r.choice([0x100000 * r.randint(-8, 8), -699051])
         put('i', 0xc, int(ctx[11] / 2) + ctx[11] + r.choice([0, 0, 1]))
@@ -521,6 +561,10 @@ def scenario(r):
     par[5] = r.choice(list(range(8)) + [-1, -1, 1, 1])
     par[6] = r.randrange(4)
     par[7] = r.getrandbits(16)
+    par[8] = s32(r.choice([x, x + 1, x - 1, r.randint(0, 0x20000000)]))
+    par[9] = r.getrandbits(16)
+    for slot in range(6, 10):   # the shields' animations (not the wall's slot 5)
+        struct.pack_into('<H', ents, slot * STRIDE + 0x94, r.choice([2, 2, 0, 1]))
     return mode, ents, st, ctx, par
 
 
@@ -559,7 +603,7 @@ def main(exe, iterations=20000):
             gpar = list(par)
             if not par[2]:
                 gpar[1] = 0
-            nl = dll.step(MODES.index(mode), ge, gs, (ctypes.c_int * 13)(*[s32(v) for v in gctx]),
+            nl = dll.step(MODES.index(mode), ge, gs, (ctypes.c_int * 14)(*[s32(v) for v in gctx]),
                           (ctypes.c_int * NPAR)(*gpar), log, ctypes.byref(gnp))
             glog = list(log[:nl])
             unbase(gents)

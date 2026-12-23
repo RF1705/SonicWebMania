@@ -1,7 +1,7 @@
 // Sonic 3 & Knuckles (Sonic Origins): the BreakableWall object as a wall (data 0): a block of a stage layer's tiles
 // that breaks into falling tile pieces (BreakableWall data 1, see collapsing_platform.hpp) when a player hits it the
-// right way. Reconstructed: the floor (type 1, AIZ's walls), the break and the pieces, the debug draw, the static's
-// zone flags.
+// right way. Reconstructed: the side wall (type 0, HCZ's), the floor (type 1, AIZ's), the break and the pieces, the
+// debug draw, the static's zone flags.
 //
 // Portable core reconstructed from the behaviour of SonicOrigins.exe. BreakableWall has entity size 0xd8 and static
 // size 0x148 (0x143db4910: class +0, the TicMark animator +8, the frames +0x28, the break sound +0x12c, the Far Plane
@@ -17,6 +17,17 @@
 //             0x18c8e0, default 2 x 4 tiles; 1 State_Floor 0x18cb80, 2 x 2; 2 and 3 0x18c110, 4 0x18c140, 2 wide;
 //             5 State_Ceiling 0x18c2f0, 2 x 2, all four drawn by 0x18c5f0; 6 0x18c320 with 0x18c350, 2 x 8); the
 //             hitbox the size's halves, its top topOffset higher
+//   0x18ce70  State_Wall: visible in debug mode or with the wrap flag, then the wall 0x18add0
+//   0x18add0  the wall: unless unbreakableThrowingHammer or onlyKnux, a thrown hammer touching it breaks it from the
+//             hammer's side (the pieces, the sound, the wall gone). Then each player that may (as the floor, without
+//             the animations) and is no sidekick, with no hammer break: touching it (Player_CheckCollisionTouch
+//             0x1dff50) breaks it from the player's side when rolling on the ground at 4.5 px or faster, with a
+//             shield value of 5 or more, a fire shield dashing (the shield entity's animation 2), as super Sonic, as
+//             Knuckles or as Amy with her hammer (animation 0x46 or 0x47); gliding Knuckles (animation 0x47) loses a
+//             quarter of his glide and x speed and below 3 px drops (animation 0x48, State_GlideDrop 0x1e8fc0),
+//             sliding (0x4a) loses a quarter too. Any other player is boxed (Player_CheckCollisionBox) and marks the
+//             side in +0x21c (bit 0 top, bit 1 bottom) or +0x218 (bit 0 left, bit 1 right of it).
+//   0x18c8e0  State_DrawWall: as the floor's draw
 //   0x18cb80  State_Floor: visible in debug mode only (DebugMode +0x2230 exactly 1), then the floor 0x18bbb0
 //   0x18bbb0  the floor: unless unbreakableThrowingHammer or onlyKnux, a thrown hammer touching it (0x9d600) breaks
 //             it for its thrower (the entity in the hammer's +0x90). Then each player: the box (Player_CheckCollision
@@ -41,8 +52,8 @@
 //   0x18c020  StageLoad: Global/TicMark.bin, the sound (LedgeBreak3 from the scene's +0x4c3404 of 4), the Far Plane
 //             and Scratch layers, the zone flags again
 //   0x189b10  StaticLoad: the static cleared, no frames, no sound
-// Not reconstructed: the other wall types' states (0x18ce70, 0x18c110, 0x18c140, 0x18c2f0, 0x18c320) and draws
-// (0x18c8e0, 0x18c350); the engine's run_state decides.
+// Not reconstructed: the other wall types' states (0x18c110, 0x18c140, 0x18c2f0, 0x18c320) and draw (0x18c350); the
+// engine's run_state decides.
 #pragma once
 
 #include <cstdint>
@@ -61,6 +72,7 @@ constexpr std::uint64_t kStateWall = 0x18ce70, kDrawWall = 0x18c8e0, kStateFloor
                         kState2 = 0x18c110, kState4 = 0x18c140, kStateCeiling = 0x18c2f0, kState6 = 0x18c320,
                         kDraw6 = 0x18c350;
 constexpr std::uint64_t kHammerDrop = 0x1e7c10;   // Player_State_MightyHammerDrop
+constexpr std::uint64_t kGlideDrop = 0x1e8fc0;    // Player_State_GlideDrop
 
 struct WallEntity {
     std::int32_t x = 0, y = 0;                             // +0x8, +0xc
@@ -90,15 +102,22 @@ struct WallEntity {
 
 /** The fields of a player the floor reads and writes. */
 struct WallPlayer {
+    std::int32_t x = 0;                  // +0x8
     std::int32_t vel_x = 0, vel_y = 0;   // +0x18, +0x1c
+    std::int32_t ground_vel = 0;         // +0x34
     std::int32_t on_ground = 0;          // +0x50
     std::uint8_t collision_mode = 0;     // +0x5a
     std::int8_t shield = 0;              // +0xe8
-    std::uint64_t state = 0;             // +0xf0
+    StateSlot state;                     // +0xf0
     std::uint16_t animation = 0;         // +0x144
+    std::uint16_t ani_frames = 0;        // +0x190
     std::int32_t character = 0;          // +0x1a8
     std::int32_t field_1e0 = 0;          // +0x1e0
+    std::int32_t super_state = 0;        // +0x1f4 (2: super)
     std::int32_t sidekick = 0;           // +0x20c
+    std::int32_t pushing = 0;            // +0x218 (bit 0: a wall on its right, bit 1: on its left)
+    std::int32_t standing = 0;           // +0x21c (bit 0: on a floor, bit 1: under a ceiling)
+    std::int32_t ability_speed = 0;      // +0x244 (glide speed)
 };
 
 struct WallStatic {
@@ -119,6 +138,7 @@ struct WallContext {
     std::int32_t zone_timer = 0;                                     // its +0x14c
     std::int32_t scene_4c3404 = 0;                                   // the scene's +0x4c3404
     std::uint8_t debug_flag = 0;                                     // DebugMode +0x2230
+    std::uint16_t shield_slot_base = 0;                              // Player static +0x1174
     bool has_wrap = false;                                           // a ScreenWrap static with an entity
     std::int32_t wrap_78 = 0;                                        // that entity's +0x78
 };
@@ -310,7 +330,8 @@ inline void floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engi
     bool hammered = false;
     if (e.no_hammer==0&&e.only_knux==0) {
         int thrower = 0;
-        if (eng.hammer_check(e, thrower)) {
+        std::int32_t hx = 0;
+        if (eng.hammer_check(e, thrower, hx)) {
             auto p = eng.entity(thrower);
             break_wall(e, s, c, eng, p);
             hammered = true;
@@ -334,7 +355,7 @@ inline void floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engi
         }
         int hit = q.animation==0xf;
         if (q.character==1&&q.animation==0x46) hit = 1;
-        if (q.character==0x10&&q.state==kHammerDrop) hit = 1;
+        if (q.character==0x10&&q.state.callback==kHammerDrop) hit = 1;
         if (q.character==8&&q.animation==0x46) hit = 1;
         if (s.no_score!=0) {
             hit &= q.vel_y>=0;
@@ -346,7 +367,7 @@ inline void floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engi
         if (breaks!=1) return true;
         q.on_ground = 0;
         break_wall(e, s, c, eng, p);
-        q.vel_y = q.character==0x10&&q.state==kHammerDrop ? sub(vy, 0x10000) : -0x30000;
+        q.vel_y = q.character==0x10&&q.state.callback==kHammerDrop ? sub(vy, 0x10000) : -0x30000;
         return true;
     });
 }
@@ -358,7 +379,88 @@ inline void state_floor(WallEntity& e, const WallStatic& s, const WallContext& c
     floor(e, s, c, eng);
 }
 
-// 0x18c5f0
+// 0x18add0: the wall. A thrown hammer breaks it from its side; a player that may (as the floor's, without the
+// animations) and touches it breaks it from its side when rolling on the ground at 4.5 px or faster, with a shield
+// value of 5 or more or a dashing fire shield, as super Sonic, as Knuckles or as Amy with her hammer, never a sidekick;
+// gliding Knuckles slows down (and drops below 3 px). Any other player is boxed and marks the side it pushes on.
+template <class Engine>
+inline void wall(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    bool hammered = false;
+    if (e.no_hammer==0&&e.only_knux==0) {
+        int thrower = 0;
+        std::int32_t hx = 0;
+        if (eng.hammer_check(e, thrower, hx)) {
+            make_pieces(e, s, c, eng, hx>e.x ? 1 : 0);
+            eng.play_sfx(s.sfx);
+            eng.destroy(e);
+            hammered = true;
+        }
+    }
+    eng.for_each_player([&](auto& p) {
+        WallPlayer& q = eng.fields(p);
+        bool may;
+        if (e.only_mighty==1&&q.character!=0x10)
+            may = e.only_knux==1&&q.character==4;
+        else
+            may = e.only_knux!=1||q.character==4||(e.only_mighty==1&&q.character==0x10);
+        if (!may) {
+            eng.box(p, e, &e.hitbox);
+            return true;
+        }
+        const int rolling = q.on_ground==1&&q.animation==0xf;
+        const std::int32_t speed = q.ground_vel<0 ? sub(0, q.ground_vel) : q.ground_vel;
+        int strong = speed>=0x48000 ? rolling : 0;
+        strong |= q.shield>=5;
+        if (q.shield==3) {
+            const std::uint16_t slot = static_cast<std::uint16_t>(c.shield_slot_base+eng.slot(p));
+            if (eng.shield_animation(slot)==2) strong = 1;
+        }
+        int hit = q.character==1&&q.super_state==2;
+        if (q.character==4) hit = 1;
+        hit |= strong;
+        if (q.character==8) {
+            if (q.animation==0x46) hit = 1;
+            hit |= q.animation==0x47;
+        }
+        if (!hammered&&(q.sidekick==0 ? hit : 0)==1) {
+            if (!eng.touch(p, e, &e.hitbox)) return true;
+            make_pieces(e, s, c, eng, q.x>e.x ? 1 : 0);
+            eng.play_sfx(s.sfx);
+            eng.destroy(e);
+            if (q.character!=4) return true;
+            if (q.animation==0x47) {
+                q.ability_speed = sub(q.ability_speed, q.ability_speed >> 2);
+                q.vel_x = sub(q.vel_x, q.vel_x >> 2);
+                const std::int32_t v = q.vel_x<0 ? sub(0, q.vel_x) : q.vel_x;
+                if (v>0x30000) return true;
+                eng.set_animation(p, q.ani_frames, 0x48);
+                state_set(q.state, kGlideDrop);
+            } else if (q.animation==0x4a) {
+                q.ability_speed = sub(q.ability_speed, q.ability_speed >> 2);
+                q.vel_x = sub(q.vel_x, q.vel_x >> 2);
+            }
+            return true;
+        }
+        switch (eng.box(p, e, &e.hitbox)) {
+            case 1: q.standing |= 1; break;
+            case 2: q.pushing |= 1; break;
+            case 3: q.pushing |= 2; break;
+            case 4: q.standing |= 2; break;
+            default: break;
+        }
+        return true;
+    });
+}
+
+// 0x18ce70: State_Wall, visible in debug mode or with the wrap flag.
+template <class Engine>
+inline void state_wall(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    e.visible = c.debug_flag==1||e.wrap_flag!=0 ? 1 : 0;
+    wall(e, s, c, eng);
+}
+
+// 0x18c5f0 (and State_DrawWall 0x18c8e0, the same)
 template <class Engine>
 inline void draw_floor(WallEntity& e, const WallContext& c, Engine& eng) {
     using namespace detail;

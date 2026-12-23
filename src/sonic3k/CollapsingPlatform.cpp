@@ -8,13 +8,15 @@
 //
 // A BreakableWall (data 0) is a block of a layer's tiles; as a floor (type 1, AIZ's) a player rolling or jumping onto
 // it (Knuckles also walking outside CNZ and AIZ, any player with a shield value of 5 or more) breaks it into pieces
-// (data 1) flung from its bottom middle, bouncing 3 px up.
+// (data 1) flung from its bottom middle, bouncing 3 px up. As a side wall (type 0, HCZ's) a player touching it
+// breaks it from that side when rolling fast enough, as Knuckles or super Sonic or with a dashing fire shield; any
+// other player is pushed back by it.
 //
 // Stand-ins: no ScreenWrap (the wrap flag stays clear), no Button or TurretSwitch to link (eventOnly platforms wait),
 // the scene's +0x4c34dc 0 (the target layer's own draw group), the Zone's +0x242 and +0x244 the FG Low and FG High
 // layers; the collapse types 2 to 9 break without pieces. For the wall: no thrown hammer (Amy's) to break it, no
 // combo score (0x1e1ba0) for a broken floor outside CNZ and AIZ, the scene's +0x4c3404 0 (LedgeBreak.wav); its types
-// other than the floor stay inert.
+// other than the floor and the side wall stay inert.
 #include "Objects.hpp"
 
 #include <cstring>
@@ -356,7 +358,8 @@ bw::WallContext WContext()
     c.zone_242   = RSDK.GetTileLayerID("FG Low");
     c.zone_244   = RSDK.GetTileLayerID("FG High");
     c.zone_248   = RSDK.GetTileLayerID("Platform");
-    c.debug_flag = Player ? Player->debugFlag : 0;
+    c.debug_flag       = Player ? Player->debugFlag : 0;
+    c.shield_slot_base = kPlayerCount;
     return c;
 }
 
@@ -413,7 +416,28 @@ struct WallGlue {
         s3k_layout::load(p.f, p.raw);
         return side;
     }
-    bool hammer_check(bw::WallEntity &, int &) { return false; } // no thrown hammer (Amy's) yet
+    bool hammer_check(bw::WallEntity &, int &, std::int32_t &) { return false; } // no thrown hammer (Amy's) yet
+    bool touch(WallPlayerRef &p, bw::WallEntity &, const cp::Hitbox *h)
+    {
+        Hitbox hb = { h->left, h->top, h->right, h->bottom };
+        storeSelf();
+        s3k_layout::store(p.f, p.raw);
+        const bool hit = Player_CheckCollisionTouch(p.raw, self, &hb) == 1;
+        s3k_layout::load(p.f, p.raw);
+        return hit;
+    }
+    int slot(WallPlayerRef &p) { return RSDK.GetEntitySlot(p.raw); }
+    std::uint16_t shield_animation(std::uint16_t slot)
+    {
+        const uint8 *shield = reinterpret_cast<const uint8 *>(RSDK.GetEntity(slot));
+        uint16 anim = 0;
+        std::memcpy(&anim, shield + 0x94, sizeof(anim)); // its animator +0x88's animation
+        return anim;
+    }
+    void set_animation(WallPlayerRef &p, std::uint16_t frames, int anim)
+    {
+        RSDK.SetSpriteAnimation(frames, static_cast<uint16>(anim), reinterpret_cast<Animator *>(p.raw + kPlayerAnimator), false, 0);
+    }
     WallPlayerRef entity(int slot)
     {
         WallPlayerRef p{ reinterpret_cast<uint8 *>(RSDK.GetEntity(static_cast<uint16>(slot))), {} };
@@ -462,7 +486,9 @@ struct WallGlue {
     {
         switch (cb) {
             case bw::kStateFloor: bw::state_floor(e, *s, *c, *this); break;
-            case bw::kDrawFloor: bw::draw_floor(e, *c, *this); break;
+            case bw::kStateWall: bw::state_wall(e, *s, *c, *this); break;
+            case bw::kDrawFloor:
+            case bw::kDrawWall: bw::draw_floor(e, *c, *this); break;
             default: break; // the other types, not reconstructed
         }
     }
