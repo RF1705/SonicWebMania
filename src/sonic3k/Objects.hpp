@@ -567,6 +567,27 @@ extern ObjectTulippon *Tulippon;
 void Tulippon_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// Saruder (Monkey Dude): AIZ's climbing, coconut-throwing monkey and its coconuts (the original's layout); its body
+// is a Debris that follows it.
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kSaruderEntitySize = 0x160;
+
+struct EntitySaruder {
+    RSDK_ENTITY
+    uint8 body[kSaruderEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntitySaruder, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectSaruder {
+    RSDK_OBJECT
+};
+extern ObjectSaruder *Saruder;
+
+void Saruder_Register();
+/** The Debris state 0x2850f0 a Saruder gives its body: @p debris follows the entity it links to. */
+void Saruder_DebrisFollow(uint8 *debris);
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;

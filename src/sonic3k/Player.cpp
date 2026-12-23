@@ -1396,6 +1396,7 @@ void RegisterObjects()
     Animals_Register();
     Cyclone_Register();
     Tulippon_Register();
+    Saruder_Register();
     AIZRockPile_Register();
     Player_Register();
 }

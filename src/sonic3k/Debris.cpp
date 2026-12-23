@@ -3,13 +3,16 @@
 // The pieces of broken things (here the AIZRockPile's): moving with their speed, falling by their gravity,
 // animating, gone at their animation's end frame (id 0x39), when their timer runs out or off screen.
 //
-// Stand-ins: only the moving type (2) is run; the fragments (type 0, 0x1c6530) and type 1 (0x1c69d0) have no
-// caller here and do nothing. The players are not checked (the hurting pieces, +0x120, are not made here). The
+// A Saruder's body (type 3) runs the Saruder's follow state (Saruder_DebrisFollow).
+//
+// Stand-ins: only the moving type (2) and the Saruder's follow are run; the fragments (type 0, 0x1c6530) and
+// type 1 (0x1c69d0) have no caller here and do nothing. The players are not checked (the hurting pieces, +0x120, are not made here). The
 // sprites are the creator's (Debris' own StageLoad, 0x1c6250, is not needed by the rock piles).
 #include "Objects.hpp"
 
 #include "EntityLayout.hpp"
 #include "debris.hpp"
+#include "saruder.hpp"
 
 namespace s3k {
 
@@ -50,7 +53,15 @@ struct Glue {
         RSDK.ResetEntity(self, TYPE_BLANK, nullptr);
         gone = true;
     }
-    bool run_state(db::DebrisEntity &, std::uint64_t) { return true; }
+    bool run_state(db::DebrisEntity &e, std::uint64_t callback)
+    {
+        if (callback == s3k_saruder::kStateDebrisFollow) { // a Saruder's body
+            store(e, self);
+            Saruder_DebrisFollow(self);
+            load(e, self);
+        }
+        return true;
+    }
     void check_players(db::DebrisEntity &) {}
     bool on_screen(db::DebrisEntity &e)
     {
