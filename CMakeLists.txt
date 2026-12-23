@@ -238,7 +238,8 @@ set(SWM_S3K_CORES
     starpost.hpp:s3k_starpost::StarPostEntity,s3k_starpost::StarPostPlayer
     animals.hpp:s3k_animals::AnimalEntity
     score_bonus.hpp:s3k_score_bonus::ScoreBonusEntity
-    cyclone.hpp:s3k_cyclone::CycloneEntity)
+    cyclone.hpp:s3k_cyclone::CycloneEntity
+    tulippon.hpp:s3k_tulippon::TulipponEntity)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -276,6 +277,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Animals.cpp
     src/sonic3k/Badnik.cpp
     src/sonic3k/Cyclone.cpp
+    src/sonic3k/Tulippon.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

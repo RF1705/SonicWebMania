@@ -17,6 +17,7 @@
 
 #include "EntityLayout.hpp"
 #include "player_badnik_break.hpp"
+#include "player_projectile.hpp"
 
 namespace s3k {
 
@@ -258,6 +259,56 @@ bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy)
     for (bd::Entity *r : glue.resets)
         Put(r->field_54, glue.raw(*r), 0x54);
     return broken ? 1 : 0;
+}
+
+bool32 Player_ProjectileHurt(uint8 *player, void *projectile)
+{
+    namespace pp = s3k_player_projectile;
+    uint8 *b = reinterpret_cast<uint8 *>(projectile);
+    pp::ProjPlayer p;
+    Get(p.x, player, 0x8);
+    Get(p.y, player, 0xc);
+    Get(p.vel_x, player, 0x18);
+    Get(p.shield, player, 0xe8);
+    Get(p.state, player, 0xf0);
+    p.animation = static_cast<std::uint16_t>(PlayerAnimator(player)->animationID);
+    Get(p.player_id, player, 0x196);
+    Get(p.character, player, 0x1a8);
+    Get(p.invincible_timer, player, 0x1c4);
+    Get(p.blink_timer, player, 0x1cc);
+    pp::Projectile shot;
+    Get(shot.x, b, 0x8);
+    Get(shot.y, b, 0xc);
+    Get(shot.vel_x, b, 0x18);
+    Get(shot.vel_y, b, 0x1c);
+    Get(shot.interaction, b, 0x4c);
+    pp::ProjContext c;
+    c.player_count = kPlayerCount;
+    struct Glue {
+        uint8 *player;
+        std::uint64_t state = 0;
+        const std::uint64_t *entity_state(std::uint16_t slot)
+        {
+            const uint8 *e = reinterpret_cast<const uint8 *>(RSDK.GetEntity(slot));
+            if (!e)
+                return nullptr;
+            Get(state, e, 0x68);
+            return &state;
+        }
+        int32 atan2(int32 x, int32 y) { return RSDK.ATan2(x, y); }
+        int32 cos256(int32 a) { return RSDK.Cos256(a); }
+        int32 sin256(int32 a) { return RSDK.Sin256(a); }
+        void hurt(pp::ProjPlayer &q)
+        {
+            Put(q.vel_x, player, 0x18);
+            Player_Hurt(player, false);
+        }
+    } glue{ player };
+    const bool bounced = pp::projectile_hurt(p, shot, c, glue);
+    Put(shot.vel_x, b, 0x18);
+    Put(shot.vel_y, b, 0x1c);
+    Put(shot.interaction, b, 0x4c);
+    return bounced ? 1 : 0;
 }
 
 } // namespace s3k

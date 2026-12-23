@@ -79,6 +79,9 @@ bool32 Player_CheckBadnikTouch(uint8 *player, void *badnik, Hitbox *hitbox);
 /** Player_CheckBadnikBreak 0x1dd0d0: an attacking @p player breaks @p badnik (reset with @p destroy 1): an animal, an
  * explosion, the bounce and the combo's points; else the player is hurt. Whether it broke. */
 bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy);
+/** Player_ProjectileHurt 0x1de0f0: a badnik's shot touching @p player bounces off its protection (returns 1) or hurts
+ * it. */
+bool32 Player_ProjectileHurt(uint8 *player, void *projectile);
 /** Player_CheckCollisionPlatform 0x1dfab0: the platform check of @p player (not a ghost, +0x304) with its hitbox on
  * @p entity's @p hitbox, landing it: the control lock ends, the collision mode becomes the floor mode, the balance
  * bits are marked and +0x21c gets bit 0 (an entity not moving down; bit 1 with the gravity turned, not moving up). */
@@ -544,6 +547,24 @@ struct ObjectCyclone {
 extern ObjectCyclone *Cyclone;
 
 void Cyclone_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// Tulippon (Bloominator): AIZ's shooting flower and its balls (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kTulipponEntitySize = 0x98;
+
+struct EntityTulippon {
+    RSDK_ENTITY
+    uint8 body[kTulipponEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityTulippon, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectTulippon {
+    RSDK_OBJECT
+};
+extern ObjectTulippon *Tulippon;
+
+void Tulippon_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
