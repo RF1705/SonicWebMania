@@ -235,7 +235,9 @@ set(SWM_S3K_CORES
     explosion.hpp:s3k_explosion::ExplosionEntity,s3k_explosion::ExplosionParent,s3k_explosion::ExplosionPlayer
     invincible_stars.hpp:s3k_invincible_stars::StarsEntity,s3k_invincible_stars::StarsPlayer
     music.hpp:s3k_music::MusicEntity,s3k_music::MusicPlayer
-    starpost.hpp:s3k_starpost::StarPostEntity,s3k_starpost::StarPostPlayer)
+    starpost.hpp:s3k_starpost::StarPostEntity,s3k_starpost::StarPostPlayer
+    animals.hpp:s3k_animals::AnimalEntity
+    score_bonus.hpp:s3k_score_bonus::ScoreBonusEntity)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -270,6 +272,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/StarPost.cpp
     src/sonic3k/HUD.cpp
     src/sonic3k/TitleCard.cpp
+    src/sonic3k/Animals.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

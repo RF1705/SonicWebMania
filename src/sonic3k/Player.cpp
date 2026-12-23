@@ -1393,6 +1393,7 @@ void RegisterObjects()
     StarPost_Register();
     HUD_Register();
     TitleCard_Register();
+    Animals_Register();
     AIZRockPile_Register();
     Player_Register();
 }

@@ -492,6 +492,36 @@ extern ObjectFXFade *FXFade;
 void TitleCard_Register(); // TitleCard and FXFade
 
 // ---------------------------------------------------------------------------------------------------
+// Animals and ScoreBonus: the animals a destroyed badnik sets free and its points (the original's layouts; the
+// statics' fields live in Animals.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kAnimalsEntitySize    = 0xb0;
+constexpr std::size_t kScoreBonusEntitySize = 0x88;
+
+struct EntityAnimals {
+    RSDK_ENTITY
+    uint8 body[kAnimalsEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityAnimals, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct EntityScoreBonus {
+    RSDK_ENTITY
+    uint8 body[kScoreBonusEntitySize - 0x5f];
+};
+static_assert(offsetof(EntityScoreBonus, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectAnimals {
+    RSDK_OBJECT
+};
+struct ObjectScoreBonus {
+    RSDK_OBJECT
+};
+extern ObjectAnimals *Animals;
+extern ObjectScoreBonus *ScoreBonus;
+
+void Animals_Register(); // Animals and ScoreBonus
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;
