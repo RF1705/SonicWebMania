@@ -241,7 +241,8 @@ set(SWM_S3K_CORES
     cyclone.hpp:s3k_cyclone::CycloneEntity
     tulippon.hpp:s3k_tulippon::TulipponEntity
     saruder.hpp:s3k_saruder::SaruderEntity,s3k_saruder::SaruderDebris
-    platform.hpp:s3k_platform::PlatformEntity,s3k_platform::ChildEntity,s3k_platform::PlatformPlayer)
+    platform.hpp:s3k_platform::PlatformEntity,s3k_platform::ChildEntity,s3k_platform::PlatformPlayer
+    collapsing_platform.hpp:s3k_collapsing_platform::CollapsingEntity,s3k_collapsing_platform::PieceEntity,s3k_collapsing_platform::CollapsingPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -282,6 +283,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Tulippon.cpp
     src/sonic3k/Saruder.cpp
     src/sonic3k/Platform.cpp
+    src/sonic3k/CollapsingPlatform.cpp
     src/sonic3k/Player.cpp
     src/sonic3k/TitleSeq.cpp
     src/sonic3k/Water.cpp

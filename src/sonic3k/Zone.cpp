@@ -161,6 +161,11 @@ void Zone_StageLoad(void)
         Zone->fgLayers |= 1 << low;
     if (high < LAYER_COUNT)
         Zone->fgLayers |= 1 << high;
+    // 0x1fefa4..0x1ff0c4: the "Platform" layer (+0x248) is a collision layer too; it holds the tiles of the
+    // CollapsingPlatforms (AIZ1: layer 3).
+    const uint16 platform = RSDK.GetTileLayerID("Platform");
+    if (platform < LAYER_COUNT)
+        Zone->fgLayers |= 1 << platform;
 
     // Stand-in for the original's bounds (its stage load is not reconstructed): the whole foreground for
     // every screen's camera, and the same for the players (16.16); the BoundsMarker objects narrow them.

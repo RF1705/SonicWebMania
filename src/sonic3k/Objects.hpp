@@ -606,6 +606,47 @@ extern ObjectPlatform *Platform;
 void Platform_Register();
 
 // ---------------------------------------------------------------------------------------------------
+// CollapsingPlatform: a ledge of the stage's tiles that breaks into falling pieces under a player, and
+// BreakableWall's falling tile pieces (the original's layouts).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kCollapsingPlatformEntitySize = 0x2d8;
+
+struct EntityCollapsingPlatform {
+    RSDK_ENTITY
+    uint8 body[kCollapsingPlatformEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityCollapsingPlatform, body) == 0x5f - kHeaderShift,
+              "the entity header must match the original layout");
+
+struct ObjectCollapsingPlatform {
+    RSDK_OBJECT
+    Animator animator; // the TicMarks (the original static's +8)
+    uint16 aniFrames;  // +0x28
+    uint16 sfxBreak;   // +0x2a
+};
+extern ObjectCollapsingPlatform *CollapsingPlatform;
+
+constexpr std::size_t kBreakableWallEntitySize = 0xd8;
+
+struct EntityBreakableWall {
+    RSDK_ENTITY
+    uint8 body[kBreakableWallEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityBreakableWall, body) == 0x5f - kHeaderShift,
+              "the entity header must match the original layout");
+
+struct ObjectBreakableWall {
+    RSDK_OBJECT
+    Animator animator;   // the TicMarks (the original static's +8)
+    uint16 aniFrames;    // +0x28
+    uint16 sfxBreak;     // +0x12c
+    uint16 farPlane;     // +0x12e: the "Far Plane" layer
+};
+extern ObjectBreakableWall *BreakableWall;
+
+void CollapsingPlatform_Register();
+
+// ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).
 // ---------------------------------------------------------------------------------------------------
 constexpr std::size_t kFXAniTilesEntitySize = 0x98;
