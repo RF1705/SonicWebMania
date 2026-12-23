@@ -641,6 +641,11 @@ struct ObjectBreakableWall {
     uint16 aniFrames;    // +0x28
     uint16 sfxBreak;     // +0x12c
     uint16 farPlane;     // +0x12e: the "Far Plane" layer
+    uint16 scratch;      // +0x130: the "Scratch" layer
+    int32 noScore;       // +0x134: in CNZ and AIZ (no combo score, floors break only falling)
+    int32 floors;        // +0x138: floors break (outside LBZ)
+    int32 kind;          // +0x13c: how the pieces fly (1 AIZ, 2 CNZ and LBZ, 3 MGZ, 4 ICZ)
+    int32 zoneSet;       // +0x140: the zone flags are set
 };
 extern ObjectBreakableWall *BreakableWall;
 

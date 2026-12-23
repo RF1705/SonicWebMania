@@ -242,7 +242,8 @@ set(SWM_S3K_CORES
     tulippon.hpp:s3k_tulippon::TulipponEntity
     saruder.hpp:s3k_saruder::SaruderEntity,s3k_saruder::SaruderDebris
     platform.hpp:s3k_platform::PlatformEntity,s3k_platform::ChildEntity,s3k_platform::PlatformPlayer
-    collapsing_platform.hpp:s3k_collapsing_platform::CollapsingEntity,s3k_collapsing_platform::PieceEntity,s3k_collapsing_platform::CollapsingPlayer)
+    collapsing_platform.hpp:s3k_collapsing_platform::CollapsingEntity,s3k_collapsing_platform::PieceEntity,s3k_collapsing_platform::CollapsingPlayer
+    breakable_wall.hpp:s3k_breakable_wall::WallEntity,s3k_breakable_wall::WallPlayer)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)

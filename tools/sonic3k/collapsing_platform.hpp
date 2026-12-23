@@ -50,7 +50,7 @@
 //             at the ScreenWrap's offset, each over a TicMark
 // Not reconstructed: the CollapsingPlatform types 2 to 9 (0x1931d0, 0x1935e0, 0x193610, 0x193660, 0x192d20,
 // 0x192d30, 0x193870; their slots run nothing here: the engine's run_state decides), the editor (0x193db0,
-// 0x1927e0), BreakableWall's wall (data 0) and its StaticUpdate 0x18ceb0, the debug names (0x142e8c1d0).
+// 0x1927e0), BreakableWall's wall (data 0: breakable_wall.hpp), the debug names (0x142e8c1d0).
 #pragma once
 
 #include <cstdint>
@@ -563,9 +563,9 @@ inline void piece_update(PieceEntity& p, Engine& eng) {
     state_run(p.state, p, eng);
 }
 
-// 0x18a990
-template <class Engine>
-inline void piece_draw(PieceEntity& p, const CollapsingContext& c, Engine& eng) {
+// 0x18a990 (a piece's or a wall's: breakable_wall.hpp)
+template <class P, class Engine>
+inline void piece_draw(P& p, const CollapsingContext& c, Engine& eng) {
     using namespace detail;
     state_run(p.draw_state, p, eng);
     if (p.wrap_flag==0) return;

@@ -1,19 +1,26 @@
-// Sonic 3 & Knuckles CollapsingPlatform and BreakableWall's pieces: the engine glue around the reconstructed core
-// (tools/sonic3k/collapsing_platform.hpp).
+// Sonic 3 & Knuckles CollapsingPlatform and BreakableWall: the engine glue around the reconstructed cores
+// (tools/sonic3k/collapsing_platform.hpp, tools/sonic3k/breakable_wall.hpp).
 //
 // A CollapsingPlatform is a ledge of the stage's tiles: once a player stands on it, its delay counts down, then it
 // breaks tile by tile into BreakableWall pieces (data 2) that clear their tile from the layer and fall, the left one
 // first (type 0) or the right one (type 1). A respawning platform (AIZ's) puts its tiles back once off screen. The
 // platform itself is drawn (its outline and TicMarks) only in debug mode.
 //
+// A BreakableWall (data 0) is a block of a layer's tiles; as a floor (type 1, AIZ's) a player rolling or jumping onto
+// it (Knuckles also walking outside CNZ and AIZ, any player with a shield value of 5 or more) breaks it into pieces
+// (data 1) flung from its bottom middle, bouncing 3 px up.
+//
 // Stand-ins: no ScreenWrap (the wrap flag stays clear), no Button or TurretSwitch to link (eventOnly platforms wait),
 // the scene's +0x4c34dc 0 (the target layer's own draw group), the Zone's +0x242 and +0x244 the FG Low and FG High
-// layers; the collapse types 2 to 9 break without pieces; BreakableWall's wall (data 0) stays inert.
+// layers; the collapse types 2 to 9 break without pieces. For the wall: no thrown hammer (Amy's) to break it, no
+// combo score (0x1e1ba0) for a broken floor outside CNZ and AIZ, the scene's +0x4c3404 0 (LedgeBreak.wav); its types
+// other than the floor stay inert.
 #include "Objects.hpp"
 
 #include <cstring>
 
 #include "EntityLayout.hpp"
+#include "breakable_wall.hpp"
 #include "collapsing_platform.hpp"
 
 namespace s3k {
@@ -24,6 +31,7 @@ ObjectBreakableWall *BreakableWall           = nullptr;
 namespace {
 
 namespace cp = s3k_collapsing_platform;
+namespace bw = s3k_breakable_wall;
 
 // The generated adapters skip the tiles (+0x9c), the hitbox (+0x29c) and the fall factor (+0x2d0).
 void Load(cp::CollapsingEntity &e, const uint8 *raw)
@@ -294,11 +302,198 @@ void CollapsingPlatform_StaticLoad(void *)
     CollapsingPlatform->sfxBreak  = s.sfx;
 }
 
-// ---- BreakableWall (its pieces) ----
+// ---- BreakableWall (the wall, data 0) ----
+
+// The generated adapters skip the hitbox (+0xb0).
+void Load(bw::WallEntity &e, const uint8 *raw)
+{
+    s3k_layout::load(e, raw);
+    std::memcpy(&e.hitbox, raw + 0xb0, sizeof(e.hitbox));
+}
+
+void Store(const bw::WallEntity &e, uint8 *raw)
+{
+    s3k_layout::store(e, raw);
+    std::memcpy(raw + 0xb0, &e.hitbox, sizeof(e.hitbox));
+}
+
+bw::WallStatic WStatic()
+{
+    bw::WallStatic s;
+    s.class_id  = BreakableWall->classID;
+    s.frames    = BreakableWall->aniFrames;
+    s.sfx       = BreakableWall->sfxBreak;
+    s.far_plane = BreakableWall->farPlane;
+    s.scratch   = BreakableWall->scratch;
+    s.no_score  = BreakableWall->noScore;
+    s.floors    = BreakableWall->floors;
+    s.kind      = BreakableWall->kind;
+    s.zone_set  = BreakableWall->zoneSet;
+    return s;
+}
+
+void StoreStatic(const bw::WallStatic &s)
+{
+    BreakableWall->aniFrames = s.frames;
+    BreakableWall->sfxBreak  = s.sfx;
+    BreakableWall->farPlane  = s.far_plane;
+    BreakableWall->scratch   = s.scratch;
+    BreakableWall->noScore   = s.no_score;
+    BreakableWall->floors    = s.floors;
+    BreakableWall->kind      = s.kind;
+    BreakableWall->zoneSet   = s.zone_set;
+}
+
+bw::WallContext WContext()
+{
+    bw::WallContext c;
+    if (Zone) {
+        c.zone_25e   = Zone->drawGroups[2];
+        c.zone_25f   = Zone->drawGroups[3];
+        c.zone_261   = Zone->drawGroups[5];
+        c.zone_timer = Zone->timer;
+    }
+    c.zone_242   = RSDK.GetTileLayerID("FG Low");
+    c.zone_244   = RSDK.GetTileLayerID("FG High");
+    c.zone_248   = RSDK.GetTileLayerID("Platform");
+    c.debug_flag = Player ? Player->debugFlag : 0;
+    return c;
+}
+
+struct WallPlayerRef {
+    uint8 *raw;
+    bw::WallPlayer f;
+};
+
+/** The engine side of the wall core, for a wall (self) and the pieces it makes. */
+struct WallGlue {
+    uint8 *self          = nullptr;
+    bw::WallEntity *wall = nullptr;
+    bw::WallStatic *s    = nullptr;
+    const bw::WallContext *c = nullptr;
+    uint8 *pieceRaw      = nullptr;
+    cp::PieceEntity piece;
+
+    void storeSelf()
+    {
+        if (wall)
+            Store(*wall, self);
+    }
+
+    std::uint16_t get_tile(std::uint16_t layer, std::int32_t x, std::int32_t y) { return RSDK.GetTile(layer, x, y); }
+    void set_tile(std::uint16_t layer, std::int32_t x, std::int32_t y, std::uint16_t t) { RSDK.SetTile(layer, x, y, t); }
+    std::uint8_t layer_draw_group(std::uint16_t id)
+    {
+        TileLayer *l = RSDK.GetTileLayer(id);
+        return l ? l->drawGroup[0] : 0;
+    }
+    std::uint16_t layer_id(const char *name) { return RSDK.GetTileLayerID(name); }
+    bool in_folder(const char *name) { return RSDK.CheckSceneFolder(name); }
+    template <class F> void for_each_player(F f)
+    {
+        if (!Player)
+            return;
+        void *entityPtr = nullptr;
+        while (RSDK.GetActiveEntities(Player->classID, &entityPtr)) {
+            WallPlayerRef p{ reinterpret_cast<uint8 *>(entityPtr), {} };
+            s3k_layout::load(p.f, p.raw);
+            const bool go = f(p);
+            s3k_layout::store(p.f, p.raw);
+            if (!go)
+                return;
+        }
+    }
+    bw::WallPlayer &fields(WallPlayerRef &p) { return p.f; }
+    int box(WallPlayerRef &p, bw::WallEntity &, const cp::Hitbox *h)
+    {
+        Hitbox hb = { h->left, h->top, h->right, h->bottom };
+        storeSelf();
+        s3k_layout::store(p.f, p.raw);
+        const int side = Player_CheckCollisionBox(p.raw, self, &hb);
+        s3k_layout::load(p.f, p.raw);
+        return side;
+    }
+    bool hammer_check(bw::WallEntity &, int &) { return false; } // no thrown hammer (Amy's) yet
+    WallPlayerRef entity(int slot)
+    {
+        WallPlayerRef p{ reinterpret_cast<uint8 *>(RSDK.GetEntity(static_cast<uint16>(slot))), {} };
+        s3k_layout::load(p.f, p.raw);
+        return p;
+    }
+    void combo_score(WallPlayerRef &, std::int32_t, std::int32_t) {} // not yet
+    void play_sfx(std::uint16_t sfx) { RSDK.PlaySfx(sfx, false, 0xff); }
+    void destroy(bw::WallEntity &e)
+    {
+        RSDK.ResetEntity(self, TYPE_BLANK, nullptr);
+        Load(e, self); // the blank entity
+    }
+    cp::PieceEntity &create_piece(bw::WallEntity &, std::int32_t x, std::int32_t y)
+    {
+        storeSelf();
+        pieceRaw = reinterpret_cast<uint8 *>(RSDK.CreateEntity(BreakableWall->classID, reinterpret_cast<void *>(1), x, y));
+        s3k_layout::load(piece, pieceRaw);
+        return piece;
+    }
+    void piece_done(cp::PieceEntity &p) { s3k_layout::store(p, pieceRaw); }
+    std::int32_t atan2(std::int32_t x, std::int32_t y) { return RSDK.ATan2(x, y); }
+    std::int32_t sin256(std::int32_t a) { return RSDK.Sin256(a); }
+    std::int32_t cos256(std::int32_t a) { return RSDK.Cos256(a); }
+    void draw_line(int x1, int y1, int x2, int y2, int color, int alpha, int ink, bool screen)
+    {
+        RSDK.DrawLine(x1, y1, x2, y2, static_cast<uint32>(color), alpha, ink, screen);
+    }
+    void draw_tic(bw::WallEntity &, std::int32_t x, std::int32_t y)
+    {
+        storeSelf();
+        Vector2 pos{ x, y };
+        RSDK.DrawSprite(&BreakableWall->animator, &pos, false);
+    }
+    void draw_wall_tic(bw::WallEntity &e, std::int32_t x, std::int32_t y) { draw_tic(e, x, y); }
+    void draw_tile(bw::WallEntity &, std::uint16_t tile, const std::int32_t *pos)
+    {
+        storeSelf();
+        Vector2 v{ pos ? pos[0] : 0, pos ? pos[1] : 0 };
+        RSDK.DrawTile(&tile, 1, 1, pos ? &v : nullptr, nullptr, false);
+    }
+    std::uint16_t load_frames(const char *name) { return RSDK.LoadSpriteAnimation(name, SCOPE_STAGE); }
+    void set_tic_animation(std::uint16_t frames) { RSDK.SetSpriteAnimation(frames, 0, &BreakableWall->animator, true, 0); }
+    std::uint16_t get_sfx(const char *name) { return RSDK.GetSfx(name); }
+    void run_state(bw::WallEntity &e, std::uint64_t cb)
+    {
+        switch (cb) {
+            case bw::kStateFloor: bw::state_floor(e, *s, *c, *this); break;
+            case bw::kDrawFloor: bw::draw_floor(e, *c, *this); break;
+            default: break; // the other types, not reconstructed
+        }
+    }
+};
+
+bool IsWall(const uint8 *raw)
+{
+    std::uint64_t cb = 0;
+    std::memcpy(&cb, raw + 0x60, sizeof(cb));
+    return cb != cp::kPieceWait && cb != cp::kPieceFall && cb != 0;
+}
+
+// ---- BreakableWall (its pieces, and the wall) ----
 
 void BreakableWall_Update(void)
 {
     uint8 *raw = reinterpret_cast<uint8 *>(SceneInfo->entity);
+    if (IsWall(raw)) {
+        bw::WallEntity e;
+        Load(e, raw);
+        bw::WallStatic s           = WStatic();
+        const bw::WallContext c    = WContext();
+        WallGlue glue;
+        glue.self = raw;
+        glue.wall = &e;
+        glue.s    = &s;
+        glue.c    = &c;
+        s3k_player::state_run(e.state, e, glue);
+        Store(e, raw);
+        return;
+    }
     cp::PieceEntity p;
     s3k_layout::load(p, raw);
     const cp::CollapsingContext c = Context();
@@ -315,6 +510,21 @@ void BreakableWall_Update(void)
 void BreakableWall_Draw(void)
 {
     uint8 *raw = reinterpret_cast<uint8 *>(SceneInfo->entity);
+    if (IsWall(raw)) {
+        bw::WallEntity e;
+        Load(e, raw);
+        bw::WallStatic s                = WStatic();
+        const bw::WallContext c         = WContext();
+        const cp::CollapsingContext cc  = Context();
+        WallGlue glue;
+        glue.self = raw;
+        glue.wall = &e;
+        glue.s    = &s;
+        glue.c    = &c;
+        cp::piece_draw(e, cc, glue);
+        Store(e, raw);
+        return;
+    }
     cp::PieceEntity p;
     s3k_layout::load(p, raw);
     const cp::CollapsingContext c = Context();
@@ -334,6 +544,18 @@ void BreakableWall_Create(void *data)
     cp::PieceEntity p;
     s3k_layout::load(p, raw);
     const cp::CollapsingContext c = Context();
+    if (!data && !c.in_editor) {
+        bw::WallEntity e;
+        Load(e, raw);
+        const bw::WallContext wc = WContext();
+        WallGlue glue;
+        glue.self = raw;
+        glue.wall = &e;
+        glue.c    = &wc;
+        bw::create(e, wc, glue);
+        Store(e, raw);
+        return;
+    }
     Glue glue;
     glue.self  = raw;
     glue.piece = &p;
@@ -344,16 +566,44 @@ void BreakableWall_Create(void *data)
 
 void BreakableWall_StageLoad(void)
 {
-    // As 0x18c020 (its sound and Scratch layer unused here).
-    BreakableWall->aniFrames = RSDK.LoadSpriteAnimation("Global/TicMark.bin", SCOPE_STAGE);
-    RSDK.SetSpriteAnimation(BreakableWall->aniFrames, 0, &BreakableWall->animator, true, 0);
-    BreakableWall->farPlane = RSDK.GetTileLayerID("Far Plane");
+    bw::WallStatic s        = WStatic();
+    const bw::WallContext c = WContext();
+    WallGlue glue;
+    bw::stage_load(s, c, glue);
+    StoreStatic(s);
+}
+
+void BreakableWall_StaticUpdate(void)
+{
+    bw::WallStatic s        = WStatic();
+    const bw::WallContext c = WContext();
+    WallGlue glue;
+    bw::static_update(s, c, glue);
+    StoreStatic(s);
+}
+
+void BreakableWall_Serialize(void)
+{
+    // As 0x18bea0.
+    const uint8 id = static_cast<uint8>(BreakableWall->classID);
+    RSDK.SetEditableVar(VAR_UINT8, "type", id, 0x80);
+    RSDK.SetEditableVar(VAR_BOOL, "onlyKnux", id, 0x84);
+    RSDK.SetEditableVar(VAR_BOOL, "onlyMighty", id, 0x88);
+    RSDK.SetEditableVar(VAR_INT32, "targetLayer.id", id, 0x9a);
+    RSDK.SetEditableVar(VAR_VECTOR2, "size", id, 0x8c);
+    RSDK.SetEditableVar(VAR_BOOL, "reverseX", id, 0xc8);
+    RSDK.SetEditableVar(VAR_BOOL, "reverseY", id, 0xcc);
+    RSDK.SetEditableVar(VAR_INT8, "repeat", id, 0xd0);
+    RSDK.SetEditableVar(VAR_INT8, "topOffset", id, 0xd1);
+    RSDK.SetEditableVar(VAR_BOOL, "unbreakableThrowingHammer", id, 0x94);
 }
 
 void BreakableWall_StaticLoad(void *)
 {
-    BreakableWall->aniFrames = 0xffff;
-    BreakableWall->farPlane  = 0xffff;
+    // As 0x189b10.
+    bw::WallStatic s;
+    bw::static_load(s);
+    StoreStatic(s);
 }
 
 } // namespace
@@ -365,8 +615,9 @@ void CollapsingPlatform_Register()
                         CollapsingPlatform_Create, CollapsingPlatform_StageLoad, nullptr, nullptr, CollapsingPlatform_Serialize,
                         CollapsingPlatform_StaticLoad);
     RSDK.RegisterObject(reinterpret_cast<void **>(&BreakableWall), "BreakableWall", sizeof(EntityBreakableWall),
-                        sizeof(ObjectBreakableWall), BreakableWall_Update, nullptr, nullptr, BreakableWall_Draw, BreakableWall_Create,
-                        BreakableWall_StageLoad, nullptr, nullptr, nullptr, BreakableWall_StaticLoad);
+                        sizeof(ObjectBreakableWall), BreakableWall_Update, nullptr, BreakableWall_StaticUpdate, BreakableWall_Draw,
+                        BreakableWall_Create, BreakableWall_StageLoad, nullptr, nullptr, BreakableWall_Serialize,
+                        BreakableWall_StaticLoad);
 }
 
 } // namespace s3k
