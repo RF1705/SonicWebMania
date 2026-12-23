@@ -73,6 +73,12 @@ bool32 Player_CheckHit(uint8 *player, int32 entityX);
 /** Player_CheckCollisionTouch 0x1dff50: whether @p player (not a ghost, +0x304) touches @p entity's @p hitbox, with
  * the player's hitbox (the override +0x198, else its body animation's hitbox 0, else none). */
 bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox);
+/** Player_CheckBadnikTouch 0x1dffe0: whether @p player touches the badnik @p badnik's @p hitbox (the insta-shield's
+ * hitbox while its Shield attacks). */
+bool32 Player_CheckBadnikTouch(uint8 *player, void *badnik, Hitbox *hitbox);
+/** Player_CheckBadnikBreak 0x1dd0d0: an attacking @p player breaks @p badnik (reset with @p destroy 1): an animal, an
+ * explosion, the bounce and the combo's points; else the player is hurt. Whether it broke. */
+bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy);
 /** Player_CheckCollisionPlatform 0x1dfab0: the platform check of @p player (not a ghost, +0x304) with its hitbox on
  * @p entity's @p hitbox, landing it: the control lock ends, the collision mode becomes the floor mode, the balance
  * bits are marked and +0x21c gets bit 0 (an entity not moving down; bit 1 with the gravity turned, not moving up). */
@@ -520,6 +526,24 @@ extern ObjectAnimals *Animals;
 extern ObjectScoreBonus *ScoreBonus;
 
 void Animals_Register(); // Animals and ScoreBonus
+
+// ---------------------------------------------------------------------------------------------------
+// Cyclone (Rhinobot): AIZ's running badnik (the original's layout; the static's fields live in Cyclone.cpp).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kCycloneEntitySize = 0xe8;
+
+struct EntityCyclone {
+    RSDK_ENTITY
+    uint8 body[kCycloneEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityCyclone, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectCyclone {
+    RSDK_OBJECT
+};
+extern ObjectCyclone *Cyclone;
+
+void Cyclone_Register();
 
 // ---------------------------------------------------------------------------------------------------
 // FXAniTiles: animates a strip of the stage's tiles from the zone's AniTiles animation (the original's layout).

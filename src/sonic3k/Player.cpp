@@ -1394,6 +1394,7 @@ void RegisterObjects()
     HUD_Register();
     TitleCard_Register();
     Animals_Register();
+    Cyclone_Register();
     AIZRockPile_Register();
     Player_Register();
 }

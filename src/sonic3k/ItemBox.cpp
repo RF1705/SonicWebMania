@@ -207,9 +207,8 @@ struct Glue {
     }
     int badnik_touch(ib::ItemPlayer &p, ib::ItemBoxEntity &, const ib::Hitbox &h)
     {
-        // Stand-in for Player_CheckBadnikTouch 0x1dffe0 in its plain case: the Player's touch check.
         Hitbox b = Host(h);
-        return on_player(p, [&](uint8 *e) { return Player_CheckCollisionTouch(e, self, &b) ? 1 : 0; });
+        return on_player(p, [&](uint8 *e) { return Player_CheckBadnikTouch(e, self, &b) ? 1 : 0; });
     }
     bool hammer_hits(ib::ItemBoxEntity &, const ib::Hitbox &) { return false; } // no Amy
     bool touch_circle(ib::ItemPlayer &p, std::int32_t r1, ib::ItemBoxEntity &, std::int32_t r2)
