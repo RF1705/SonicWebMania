@@ -69,14 +69,17 @@ using s3k_player::state_run;
 using s3k_player::state_set;
 
 constexpr std::uint64_t kStateWall = 0x18ce70, kDrawWall = 0x18c8e0, kStateFloor = 0x18cb80, kDrawFloor = 0x18c5f0,
-                        kState2 = 0x18c110, kState4 = 0x18c140, kStateCeiling = 0x18c2f0, kState6 = 0x18c320,
-                        kDraw6 = 0x18c350;
+                        kStateBurrow = 0x18c110, kStateBurrowUp = 0x18c140, kStateCeiling = 0x18c2f0,
+                        kStateCork = 0x18c320, kDrawCork = 0x18c350;
 constexpr std::uint64_t kHammerDrop = 0x1e7c10;   // Player_State_MightyHammerDrop
 constexpr std::uint64_t kGlideDrop = 0x1e8fc0;    // Player_State_GlideDrop
+constexpr std::uint64_t kTubeRoll = 0x1ec680, kTubeAirRoll = 0x1ec590;   // Player_State_TubeRoll, TubeAirRoll
+constexpr std::uint64_t kStateCorkPass = 0x1eba50;   // the player's state through a cork floor from below
 
 struct WallEntity {
     std::int32_t x = 0, y = 0;                             // +0x8, +0xc
     std::int32_t update_range_x = 0, update_range_y = 0;   // +0x20, +0x24
+    std::int32_t layers_broken = 0;                        // +0x38 (a cork floor's repeats broken)
     std::uint8_t active = 0;                               // +0x54
     std::uint8_t direction = 0;                            // +0x56
     std::uint8_t draw_group = 0;                           // +0x57
@@ -102,20 +105,26 @@ struct WallEntity {
 
 /** The fields of a player the floor reads and writes. */
 struct WallPlayer {
-    std::int32_t x = 0;                  // +0x8
+    std::int32_t x = 0, y = 0;           // +0x8, +0xc
     std::int32_t vel_x = 0, vel_y = 0;   // +0x18, +0x1c
     std::int32_t ground_vel = 0;         // +0x34
     std::int32_t on_ground = 0;          // +0x50
+    std::uint8_t collision_plane = 0;    // +0x59
     std::uint8_t collision_mode = 0;     // +0x5a
     std::int8_t shield = 0;              // +0xe8
     StateSlot state;                     // +0xf0
+    StateSlot state_100;                 // +0x100
+    StateSlot state_110;                 // +0x110
     std::uint16_t animation = 0;         // +0x144
     std::uint16_t ani_frames = 0;        // +0x190
+    std::uint16_t player_id = 0;         // +0x196
     std::int32_t character = 0;          // +0x1a8
+    std::int32_t field_1d8 = 0;          // +0x1d8
     std::int32_t field_1e0 = 0;          // +0x1e0
     std::int32_t super_state = 0;        // +0x1f4 (2: super)
     std::int32_t sidekick = 0;           // +0x20c
     std::int32_t pushing = 0;            // +0x218 (bit 0: a wall on its right, bit 1: on its left)
+    std::int32_t jump_offset = 0;        // +0x214
     std::int32_t standing = 0;           // +0x21c (bit 0: on a floor, bit 1: under a ceiling)
     std::int32_t ability_speed = 0;      // +0x244 (glide speed)
 };
@@ -139,6 +148,7 @@ struct WallContext {
     std::int32_t scene_4c3404 = 0;                                   // the scene's +0x4c3404
     std::uint8_t debug_flag = 0;                                     // DebugMode +0x2230
     std::uint16_t shield_slot_base = 0;                              // Player static +0x1174
+    std::uint16_t sfx_roll = 0;                                      // Player static +0x124e
     bool has_wrap = false;                                           // a ScreenWrap static with an entity
     std::int32_t wrap_78 = 0;                                        // that entity's +0x78
 };
@@ -155,6 +165,11 @@ inline std::int32_t mul(std::int32_t a, std::int32_t b) {
 }
 inline std::int32_t shl(std::int32_t v, int n) {
     return static_cast<std::int32_t>(static_cast<std::uint32_t>(v) << n);
+}
+// A 16-bit add to the whole-pixel half of a 16.16 value, as the original's word writes.
+inline std::int32_t add_hi(std::int32_t v, int d) {
+    const std::uint32_t u = static_cast<std::uint32_t>(v);
+    return static_cast<std::int32_t>((u & 0xffff) | static_cast<std::uint32_t>(static_cast<std::uint16_t>((u >> 16)+d)) << 16);
 }
 // |a - b| as the original takes it: a - b, or b - a when that is negative.
 inline std::int32_t dist(std::int32_t a, std::int32_t b) {
@@ -204,10 +219,10 @@ inline void create(WallEntity& e, const WallContext& c, Engine& eng) {
         case 0: states(kStateWall, kDrawWall); size(2, 4); break;
         case 1: size(2, 2); states(kStateFloor, kDrawFloor); break;
         case 2:
-        case 3: size(2, 0); states(kState2, kDrawFloor); break;
-        case 4: size(2, 0); states(kState4, kDrawFloor); break;
+        case 3: size(2, 0); states(kStateBurrow, kDrawFloor); break;
+        case 4: size(2, 0); states(kStateBurrowUp, kDrawFloor); break;
         case 5: size(2, 2); states(kStateCeiling, kDrawFloor); break;
-        case 6: size(2, 8); states(kState6, kDraw6); break;
+        case 6: size(2, 8); states(kStateCork, kDrawCork); break;
         default: break;
     }
     const std::uint16_t w = static_cast<std::uint16_t>(static_cast<std::uint16_t>(e.size_x) << 3);
@@ -372,6 +387,23 @@ inline void floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engi
     });
 }
 
+// 0x18c110, 0x18c2f0, 0x18c320: visible in debug mode only, then the burrowing floor, the ceiling or the cork floor.
+template <class Engine>
+inline void state_burrow(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    e.visible = c.debug_flag==1 ? 1 : 0;
+    burrow_floor(e, s, c, eng);
+}
+template <class Engine>
+inline void state_ceiling(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    e.visible = c.debug_flag==1 ? 1 : 0;
+    ceiling(e, s, c, eng);
+}
+template <class Engine>
+inline void state_cork(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    e.visible = c.debug_flag==1 ? 1 : 0;
+    cork(e, s, c, eng);
+}
+
 // 0x18cb80
 template <class Engine>
 inline void state_floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
@@ -460,7 +492,294 @@ inline void state_wall(WallEntity& e, const WallStatic& s, const WallContext& c,
     wall(e, s, c, eng);
 }
 
-// 0x18c5f0 (and State_DrawWall 0x18c8e0, the same)
+namespace detail {
+inline std::int16_t add16(std::int16_t v, int d) {
+    return static_cast<std::int16_t>(static_cast<std::uint16_t>(static_cast<std::uint16_t>(v)+d));
+}
+// The floor's eligibility: onlyMighty lets Mighty (or hammer-dropping) through, onlyKnux Knuckles.
+inline bool may_floor(const WallEntity& e, const WallPlayer& q) {
+    if (e.only_mighty==1&&!(q.character==0x10&&q.animation==0x46)) return e.only_knux==1&&q.character==4;
+    return e.only_knux!=1||q.character==4||(e.only_mighty==1&&q.character==0x10);
+}
+// From below: anyone, onlyKnux Knuckles, onlyMighty Mighty.
+inline bool may_below(const WallEntity& e, const WallPlayer& q) {
+    bool ok = e.only_knux==0 ? e.only_mighty==0 : e.only_knux==1&&q.character==4;
+    if (e.only_mighty==1&&q.character==0x10) ok = true;
+    return ok;
+}
+}  // namespace detail
+
+// 0x18a4e0: a burrowing floor's row: the pieces of its top row (BurrowFloorUp: its two rows), the sound.
+template <class Engine>
+inline void burrow_row(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    const std::int32_t x = e.x, y = e.y;
+    if (e.state.callback==kStateBurrowUp) {
+        if (e.size_y>2) e.size_y = 2;
+    } else {
+        e.size_y = 1;
+    }
+    make_pieces(e, s, c, eng, 2);
+    e.y = y;
+    e.x = x;
+    eng.play_sfx(s.sfx);
+}
+
+// 0x189c10: a row broken from above: the row, a combo score, the wall a row shorter and lower; gone at 0.
+template <class Engine, class P>
+inline bool burrow_down(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng, P& p) {
+    using namespace detail;
+    burrow_row(e, s, c, eng);
+    eng.combo_score(p, e.x, e.y);
+    e.hitbox.top = add16(e.hitbox.top, 8);
+    e.hitbox.bottom = add16(e.hitbox.bottom, -8);
+    --e.size_y;
+    e.y = add(e.y, 0x80000);
+    if (e.size_y>0) return false;
+    eng.destroy(e);
+    return true;
+}
+
+// 0x189ca0: rows broken from below: two (or the last one) off its bottom, the wall higher; gone at 0.
+template <class Engine>
+inline bool burrow_up(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    burrow_row(e, s, c, eng);
+    if (e.size_y>=2) {
+        e.hitbox.top = add16(e.hitbox.top, 0x10);
+        e.hitbox.bottom = add16(e.hitbox.bottom, -0x10);
+        e.size_y -= 2;
+        e.y = add(e.y, -0x100000);
+    } else {
+        e.hitbox.top = add16(e.hitbox.top, 8);
+        e.hitbox.bottom = add16(e.hitbox.bottom, -8);
+        --e.size_y;
+        e.y = add(e.y, -0x80000);
+    }
+    if (e.size_y>0) return false;
+    eng.destroy(e);
+    return true;
+}
+
+// 0x18b1b0 (State_BurrowFloor 0x18c110, types 2 and 3): a thrown hammer breaks a row for its thrower. A player landing
+// on it (type 3: only on collision plane 1), no sidekick, that may (as the floor) and rolls or jumps, drop-dashes as
+// Sonic or hammer-drops, off the ground or in wall modes, breaks a row: off the ground, stopped (a hammer-dropping
+// Mighty keeps falling, 1 px slower).
+template <class Engine>
+inline void burrow_floor(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    if (e.only_knux==0&&e.no_hammer==0) {
+        int thrower = 0;
+        std::int32_t hx = 0;
+        if (eng.hammer_check(e, thrower, hx)) {
+            auto p = eng.entity(thrower);
+            if (burrow_down(e, s, c, eng, p)) return;
+        }
+    }
+    eng.for_each_player([&](auto& p) {
+        WallPlayer& q = eng.fields(p);
+        const std::int32_t vy = q.vel_y;
+        const std::int32_t ground = q.on_ground;
+        const std::uint8_t mode = q.collision_mode;
+        if (eng.box(p, e, &e.hitbox)!=1) return true;
+        if (q.sidekick!=0) return true;
+        if (q.collision_plane!=1&&e.type!=2) return true;
+        if (!may_floor(e, q)) {
+            eng.box(p, e, &e.hitbox);
+            return true;
+        }
+        int hit = q.animation==0xf;
+        if ((q.character==1&&q.animation==0x46)||(q.character==0x10&&q.state.callback==kHammerDrop)) hit = 1;
+        const int loose = ground==0||mode==1||mode==3;
+        if ((loose&hit)!=1) return true;
+        q.on_ground = 0;
+        const bool gone = burrow_down(e, s, c, eng, p);
+        q.vel_y = q.character==0x10&&q.state.callback==kHammerDrop ? add(vy, -0x10000) : 0;
+        if (gone) {
+            eng.break_loop();
+            return false;
+        }
+        return true;
+    });
+}
+
+// 0x18c140: State_BurrowFloorUp (type 4): a thrown hammer breaks it from below; so does a player hitting it from below
+// that may (onlyKnux Knuckles, onlyMighty Mighty), no sidekick, keeping its speed.
+template <class Engine>
+inline void burrow_floor_up(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    e.visible = c.debug_flag==1 ? 1 : 0;
+    if (e.no_hammer==0&&e.only_knux==0) {
+        int thrower = 0;
+        std::int32_t hx = 0;
+        if (eng.hammer_check(e, thrower, hx)) {
+            auto p = eng.entity(thrower);
+            (void)p;
+            if (burrow_up(e, s, c, eng)) return;
+        }
+    }
+    eng.for_each_player([&](auto& p) {
+        WallPlayer& q = eng.fields(p);
+        const std::int32_t vy = q.vel_y;
+        if (eng.box(p, e, &e.hitbox)!=4||q.sidekick!=0) return true;
+        if (!may_below(e, q)) return true;
+        q.vel_y = vy;
+        if (!burrow_up(e, s, c, eng)) return true;
+        eng.break_loop();
+        return false;
+    });
+}
+
+// 0x18b470 (State_Ceiling 0x18c2f0, type 5): a thrown hammer breaks it; so does a player that may (as from below)
+// jumping or flying up into it (animations 0xf to 0x11, 0x1c, 0x38, 0x46), keeping its speed.
+template <class Engine>
+inline void ceiling(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    if (e.only_knux==0&&e.no_hammer==0) {
+        if (eng.hammer_check(e)) {   // without asking for the thrower
+            make_pieces(e, s, c, eng, 2);
+            eng.play_sfx(s.sfx);
+            eng.destroy(e);
+            return;
+        }
+    }
+    eng.for_each_player([&](auto& p) {
+        WallPlayer& q = eng.fields(p);
+        const std::int32_t vy = q.vel_y;
+        if (eng.box(p, e, &e.hitbox)!=4) return true;
+        const bool ok = may_below(e, q);
+        const std::uint16_t a = static_cast<std::uint16_t>(q.animation-0xf);
+        const bool up = a<=0x37&&(0x80020000002007ull >> a & 1);
+        if (!(ok&&up)||vy>=0) return true;
+        make_pieces(e, s, c, eng, 2);
+        eng.play_sfx(s.sfx);
+        eng.destroy(e);
+        q.vel_y = vy;
+        eng.break_loop();
+        return false;
+    });
+}
+
+// 0x23e8f0: a player put into a tube roll (by the cork floor): rolling (with the roll sound, lifted back by its jump
+// offset on a flat floor), its other two state slots cleared, TubeRoll or TubeAirRoll, at least 4 px along the wall's
+// facing.
+template <class Engine, class P>
+inline void tube_roll(const WallEntity& e, const WallContext& c, Engine& eng, P& p) {
+    using namespace detail;
+    WallPlayer& q = eng.fields(p);
+    if (q.state.callback==kTubeRoll||q.state.callback==kTubeAirRoll) return;
+    if (q.animation!=0xf) {
+        eng.play_sfx(c.sfx_roll);
+        eng.set_animation(p, q.ani_frames, 0xf);
+        if (q.collision_mode==0&&q.on_ground==1) q.y = add(q.y, q.jump_offset);
+        q.field_1d8 = 0;
+    }
+    state_set(q.state_100, 0);
+    state_set(q.state_110, 0);
+    state_set(q.state, q.on_ground==1 ? kTubeRoll : kTubeAirRoll);
+    if (static_cast<std::uint32_t>(q.ground_vel)+0xffffu<=0x1fffeu) q.ground_vel = e.direction & 1 ? -0x40000 : 0x40000;
+}
+
+// 0x18b660 (State_CorkFloor 0x18c320, type 6): for players on its plane (bits 0 or 2 of +0x59). Touching it from below
+// (its box's bottom 4 px lower) a player is stopped, pushed 8 px down and put into a tube roll through it. Landing on
+// it a player that may (as the floor) and rolls or jumps (as the floor, in CNZ and AIZ only falling) breaks it and
+// bounces 3 px back (on the ground along it, both at a 64th unless +0x196). With repeat (and a Scratch layer) its tiles
+// are kept in the Scratch layer and put back, the wall lowered 16 px and its top offset halved each time; else gone.
+template <class Engine>
+inline void cork(WallEntity& e, const WallStatic& s, const WallContext& c, Engine& eng) {
+    using namespace detail;
+    std::int32_t cx = 0, cy = 0, cw = 0, ch = 0;
+    eng.for_each_player([&](auto& p) {
+        WallPlayer& q = eng.fields(p);
+        if ((q.collision_plane & 5)==0) return true;
+        const std::uint8_t mode = q.collision_mode;
+        Hitbox hb = e.hitbox;
+        hb.top = add16(hb.top, -1);
+        if (e.layers_broken!=0&&q.animation!=0xf&&q.animation!=0x46)
+            hb.top = add16(hb.bottom, -(static_cast<std::uint16_t>(e.size_y) << 4)-1);
+        if (!eng.touch(p, e, &hb)) return true;
+        if (q.vel_y<=0) {
+            const Hitbox saved = e.hitbox;
+            e.hitbox = hb;
+            e.hitbox.top = add16(e.hitbox.top, 1);
+            e.hitbox.bottom = add16(e.hitbox.bottom, 4);
+            if (eng.box(p, e, &e.hitbox)==4) {
+                q.ground_vel = 0;
+                q.vel_x = 0;
+                q.y = add_hi(q.y, 8);
+                q.vel_y = static_cast<std::int32_t>((static_cast<std::uint32_t>(q.vel_y) & 0xffff) | 0x20000);
+                q.on_ground = 0;
+                tube_roll(e, c, eng, p);
+                state_set(q.state, kStateCorkPass);
+                return true;   // the wall keeps the lowered box
+            }
+            e.hitbox = saved;
+        }
+        if (!may_floor(e, q)) {
+            eng.box(p, e, &e.hitbox);
+            return true;
+        }
+        int hit = q.animation==0xf;
+        if ((q.character==1&&q.animation==0x46)||(q.character==0x10&&q.state.callback==kHammerDrop)) hit = 1;
+        if (s.no_score==0) {
+            if (q.character==4) hit = 1;
+            if (q.field_1e0!=0&&mode!=1&&mode!=3) hit = 0;
+        } else {
+            hit &= q.vel_y>=0;
+        }
+        if (!hit) {
+            hb.top = add16(hb.top, 1);
+            eng.box(p, e, &hb);
+            return true;
+        }
+        if (q.on_ground!=0) {
+            std::int32_t v = q.ground_vel;
+            if (v>0) v = -0x30000;
+            else if (v<0) v = 0x30000;
+            q.ground_vel = v;
+            if (q.player_id==0) {
+                v /= 64;
+                q.ground_vel = v;
+            }
+            q.vel_y = v;
+        } else {
+            std::int32_t v = q.vel_y;
+            if (v>0) v = -0x30000;
+            else if (v<0) v = 0x30000;
+            q.vel_y = v;
+            if (q.player_id==0) q.vel_y = v/64;
+        }
+        const std::int32_t x = e.x, y = e.y;
+        if (e.repeat!=0&&s.scratch!=0) {
+            cx = add(sub(x, shl(e.size_x, 19)), 0x80000) >> 20;
+            cy = (add(sub(y, shl(e.size_y, 19)), 0x80000) >> 20)+1;
+            cw = shl(e.size_x, 20)/16;
+            ch = shl(e.size_y, 20)/16;
+            eng.copy_tile_layer(s.scratch, 4, 4, c.zone_248, cx, cy, cw, ch);
+            e.hitbox.top = add16(e.hitbox.top, -e.top_offset);
+            q.y = add_hi(q.y, -(e.top_offset/2));
+            const std::int32_t h = q.vel_y/2;
+            q.y = sub(q.y, h<0 ? sub(0, h) : h);
+            e.top_offset = static_cast<std::int8_t>(e.top_offset/2);
+            ++e.layers_broken;
+        }
+        e.x = e.start_x;
+        e.y = e.start_y;
+        make_pieces(e, s, c, eng, 2);
+        e.y = y;
+        e.x = x;
+        eng.play_sfx(s.sfx);
+        if (e.repeat!=0) {
+            if (s.scratch!=0) eng.copy_tile_layer(c.zone_248, cx, cy, s.scratch, 4, 4, cw, ch);
+            --e.repeat;
+            e.y = add_hi(e.y, 0x10);
+        } else {
+            eng.destroy(e);
+        }
+        return true;
+    });
+}
+
+// 0x18c5f0 (and State_DrawWall 0x18c8e0 and State_DrawCork 0x18c350, the same)
 template <class Engine>
 inline void draw_floor(WallEntity& e, const WallContext& c, Engine& eng) {
     using namespace detail;

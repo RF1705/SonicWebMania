@@ -360,6 +360,7 @@ bw::WallContext WContext()
     c.zone_248   = RSDK.GetTileLayerID("Platform");
     c.debug_flag       = Player ? Player->debugFlag : 0;
     c.shield_slot_base = kPlayerCount;
+    c.sfx_roll         = Player ? Player->sfxRoll : 0;
     return c;
 }
 
@@ -417,6 +418,13 @@ struct WallGlue {
         return side;
     }
     bool hammer_check(bw::WallEntity &, int &, std::int32_t &) { return false; } // no thrown hammer (Amy's) yet
+    bool hammer_check(bw::WallEntity &) { return false; }
+    void break_loop() { RSDK.BreakForeachLoop(); }
+    void copy_tile_layer(std::uint16_t dst, std::int32_t dx, std::int32_t dy, std::uint16_t src, std::int32_t sx, std::int32_t sy,
+                         std::int32_t w, std::int32_t h)
+    {
+        RSDK.CopyTileLayer(dst, dx, dy, src, sx, sy, w, h);
+    }
     bool touch(WallPlayerRef &p, bw::WallEntity &, const cp::Hitbox *h)
     {
         Hitbox hb = { h->left, h->top, h->right, h->bottom };
@@ -487,9 +495,14 @@ struct WallGlue {
         switch (cb) {
             case bw::kStateFloor: bw::state_floor(e, *s, *c, *this); break;
             case bw::kStateWall: bw::state_wall(e, *s, *c, *this); break;
+            case bw::kStateBurrow: bw::state_burrow(e, *s, *c, *this); break;
+            case bw::kStateBurrowUp: bw::burrow_floor_up(e, *s, *c, *this); break;
+            case bw::kStateCeiling: bw::state_ceiling(e, *s, *c, *this); break;
+            case bw::kStateCork: bw::state_cork(e, *s, *c, *this); break;
             case bw::kDrawFloor:
-            case bw::kDrawWall: bw::draw_floor(e, *c, *this); break;
-            default: break; // the other types, not reconstructed
+            case bw::kDrawWall:
+            case bw::kDrawCork: bw::draw_floor(e, *c, *this); break;
+            default: break;
         }
     }
 };

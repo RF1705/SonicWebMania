@@ -3,7 +3,11 @@
 // a walking player, a sidekick and one hitting it from below do not; onlyKnux lets only Knuckles through; a thrown
 // hammer breaks it for its thrower; the zone flags follow the folder; Draw outlines it in debug mode. HCZ2's side wall
 // (type 0, 2 x 4 tiles): rolling fast, Knuckles, super Sonic and a dashing fire shield break it, gliding Knuckles
-// slows down and drops, a slow roll pushes on it, a hammer breaks it from its side.
+// slows down and drops, a slow roll pushes on it, a hammer breaks it from its side. AIZ2's ceiling (type 5): a jump
+// into it breaks it at the player's speed, a fall or a walk does not. The burrowing floors (types 2 to 4, in no S3K scene):
+// a roll onto type 2 breaks it and stops the fall, type 3 only on plane 1; type 4 breaks from below. ICZ2's cork floor
+// (type 6, repeat 4): a roll onto it bounces back, keeps its tiles in the Scratch layer and lowers the wall 16 px; from
+// below the player is put through it.
 #include "breakable_wall.hpp"
 
 #include <cassert>
@@ -54,6 +58,10 @@ struct Engine {
         hx = hammer_x;
         return hammer;
     }
+    bool hammer_check(WallEntity&) { return hammer; }
+    int stops = 0, copies = 0;
+    void break_loop() { ++stops; }
+    void copy_tile_layer(std::uint16_t, int, int, std::uint16_t, int, int, int, int) { ++copies; }
     bool touch(Pl& p, WallEntity&, const Hitbox*) { return p.touching; }
     int slot(Pl& p) { return static_cast<int>(&p - players.data()); }
     std::uint16_t shield_animation(std::uint16_t) { return fire_dash ? 2 : 0; }
@@ -85,7 +93,11 @@ struct Engine {
     void run_state(WallEntity& e, std::uint64_t cb) {
         if (cb==kStateFloor) state_floor(e, s, c, *this);
         else if (cb==kStateWall) state_wall(e, s, c, *this);
-        else if (cb==kDrawFloor||cb==kDrawWall) draw_floor(e, c, *this);
+        else if (cb==kStateBurrow) state_burrow(e, s, c, *this);
+        else if (cb==kStateBurrowUp) burrow_floor_up(e, s, c, *this);
+        else if (cb==kStateCeiling) state_ceiling(e, s, c, *this);
+        else if (cb==kStateCork) state_cork(e, s, c, *this);
+        else if (cb==kDrawFloor||cb==kDrawWall||cb==kDrawCork) draw_floor(e, c, *this);
     }
 };
 
@@ -321,6 +333,134 @@ int main() {
             e.wrap_flag = 1;
             state_run(e.state, e, g);
             assert(e.visible==1);
+        }
+    }
+    {   // AIZ2's ceiling at (576, 824): type 5, 2 x 7, topOffset 24
+        auto ceiling = [](Engine& g) {
+            WallEntity e;
+            e.x = 576 << 16;
+            e.y = 824 << 16;
+            e.type = 5;
+            e.size_x = 0x20000;
+            e.size_y = 0x70000;
+            e.layer = 2;
+            e.top_offset = 24;
+            create(e, g.c, g);
+            return e;
+        };
+        for (int k = 0; k<4; ++k) {
+            Engine g = engine();
+            WallEntity e = ceiling(g);
+            assert(e.state.callback==kStateCeiling&&e.draw_state.callback==kDrawFloor);
+            Pl p = roller(4);
+            p.f.on_ground = 0;
+            p.f.vel_y = k==1 ? 0x10000 : -0x60000;   // 1: falling
+            if (k==2) p.f.animation = 1;              // walking off a ledge into it
+            if (k==3) e.only_knux = 1;                // Knuckles only
+            g.players.push_back(p);
+            state_run(e.state, e, g);
+            assert(g.destroyed==(k==0));
+            if (k==0) assert(g.pieces.size()==14&&g.players[0].f.vel_y==-0x60000&&g.stops==1&&g.scores==0);
+        }
+        Engine g = engine();
+        WallEntity e = ceiling(g);
+        g.hammer = true;   // a thrown hammer
+        state_run(e.state, e, g);
+        assert(g.destroyed&&g.sfx.size()==1);
+    }
+    {   // the burrowing floors
+        auto burrow = [](Engine& g, int type) {
+            WallEntity e;
+            e.x = 1000 << 16;
+            e.y = 1000 << 16;
+            e.type = static_cast<std::uint8_t>(type);
+            e.size_x = 0x20000;
+            e.size_y = 0x40000;
+            create(e, g.c, g);
+            return e;
+        };
+        for (int k = 0; k<3; ++k) {
+            Engine g = engine();
+            WallEntity e = burrow(g, k==2 ? 3 : 2);
+            assert(e.state.callback==kStateBurrow);
+            Pl p = roller(1);
+            p.f.on_ground = 0;
+            if (k==1) p.f.animation = 1;   // not rolling
+            g.players.push_back(p);
+            state_run(e.state, e, g);
+            assert(g.destroyed==(k==0));
+            if (k==0) assert(g.pieces.size()==2&&g.players[0].f.vel_y==0&&g.scores==1&&g.stops==1);
+        }
+        Engine g = engine();
+        WallEntity e = burrow(g, 4);
+        assert(e.state.callback==kStateBurrowUp);
+        Pl p = roller(4);
+        p.f.vel_y = -0x50000;
+        g.players.push_back(p);
+        state_run(e.state, e, g);
+        assert(g.destroyed&&g.pieces.size()==4&&g.players[0].f.vel_y==-0x50000);
+    }
+    {   // ICZ2's cork floor at (12336, 1560): type 6, 2 x 7, repeat 4, topOffset 14
+        auto cork_floor = [](Engine& g) {
+            WallEntity e;
+            e.x = 12336 << 16;
+            e.y = 1560 << 16;
+            e.type = 6;
+            e.size_x = 0x20000;
+            e.size_y = 0x70000;
+            e.layer = 2;
+            e.repeat = 4;
+            e.top_offset = 14;
+            create(e, g.c, g);
+            return e;
+        };
+        {
+            Engine g = engine();
+            g.folder = "3K_ICZ2";
+            g.s.zone_set = 0;
+            static_update(g.s, g.c, g);
+            assert(g.s.no_score==0&&g.s.kind==4);
+            g.s.scratch = 9;
+            WallEntity e = cork_floor(g);
+            assert(e.state.callback==kStateCork&&e.draw_state.callback==kDrawCork);
+            const std::int32_t y = e.y;
+            Pl p = roller(1);
+            p.touching = true;
+            p.f.on_ground = 0;
+            p.f.collision_plane = 1;
+            p.f.vel_y = 0x40000;
+            p.f.player_id = 1;
+            g.players.push_back(p);
+            state_run(e.state, e, g);
+            assert(!g.destroyed&&e.repeat==3&&e.y==y+(16 << 16)&&e.layers_broken==1&&e.top_offset==7);
+            assert(g.copies==2&&g.pieces.size()==14&&g.players[0].f.vel_y==-0x30000);
+            for (int n = 0; n<3; ++n) {
+                g.players[0].f.vel_y = 0x40000;   // landing again
+                state_run(e.state, e, g);
+            }
+            assert(!g.destroyed&&e.repeat==0);
+            g.players[0].f.vel_y = 0x40000;
+            state_run(e.state, e, g);
+            assert(g.destroyed);
+        }
+        {   // from below: through it
+            Engine g = engine();
+            WallEntity e = cork_floor(g);
+            Pl p = roller(4);
+            p.touching = true;
+            p.f.on_ground = 0;
+            p.f.collision_plane = 1;
+            p.f.vel_y = -0x50000;
+            p.f.y = 1600 << 16;
+            g.players.push_back(p);
+            state_run(e.state, e, g);
+            const WallPlayer& q = g.players[0].f;
+            assert(!g.destroyed&&q.state.callback==kStateCorkPass&&q.vel_y==0x2'0000&&q.y==(1608 << 16));
+            assert(q.ground_vel==0x40000&&q.vel_x==0&&q.animation==0xf);
+            g.players[0].f.collision_plane = 2;   // not on its plane
+            g.players[0].f.state.callback = 0;
+            state_run(e.state, e, g);
+            assert(g.players[0].f.state.callback==0);
         }
     }
     std::cout << "breakable wall: ok\n";
