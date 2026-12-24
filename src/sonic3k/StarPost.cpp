@@ -260,6 +260,9 @@ void StarPost_Register()
                         StarPost_StageLoad, nullptr, nullptr, StarPost_Serialize, StarPost_StaticLoad);
 }
 
+uint8 *StarPost_StoredTime() { return &core.stored_minutes; }
+int32 *StarPost_Stats() { return core.stats; }
+
 void StarPost_Checkpoint(int32 *x, int32 *y, uint8 *dir, uint16 *id)
 {
     *x   = core.pos_x[0];

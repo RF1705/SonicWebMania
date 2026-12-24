@@ -184,6 +184,21 @@ void Music_TransitionTrack(int32 track, float fadeSpeed)
     mu::transition_track(core, track, fadeSpeed, glue);
 }
 
+void Music_SetTrack(int32 track, const char *path, uint32 loop)
+{
+    if (!Loaded())
+        return;
+    mu::set_track(core, track, path, loop);
+}
+
+void Music_RestoreNow()
+{
+    if (!Loaded())
+        return;
+    Glue glue;
+    mu::restore_now(core, Scene(), glue);
+}
+
 void Music_Stop()
 {
     // 0x1d6f10: API +0x4f0 (StopChannel) with the static's channel +0x248.

@@ -381,6 +381,15 @@ void ItemBox_Serialize(void)
 
 } // namespace
 
+void ItemBox_Setup(uint8 *itemBox, int32 type)
+{
+    // 0x1d1d40 called on another entity (the act transfer's restore): the box is the scene's entity meanwhile.
+    Entity *entity   = static_cast<Entity *>(SceneInfo->entity);
+    SceneInfo->entity = reinterpret_cast<Entity *>(itemBox);
+    ItemBox_Create(reinterpret_cast<void *>(static_cast<std::intptr_t>(type)));
+    SceneInfo->entity = entity;
+}
+
 void ItemBox_Register()
 {
     RSDK.RegisterObject(reinterpret_cast<void **>(&ItemBox), "ItemBox", sizeof(EntityItemBox), sizeof(ObjectItemBox),

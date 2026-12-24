@@ -58,6 +58,10 @@ extern ObjectPlayer *Player;
 void Player_Register();
 /** 0x1e4250: the six control fields cleared; with @p park the input slot saved (+0x378) and set to the parked state. */
 void Player_DisableInputs(uint8 *player, bool park);
+/** 0x1e46c0: the input slot saved by Player_DisableInputs back (a sidekick's AI starts its catch-up). */
+void Player_RestoreInputs(uint8 *player);
+/** The Player static's lives, score (+0x1230, +0x1234) and flags with the shield (+0x122c) the players are made with. */
+void Player_SavedStats(int32 **lives, int32 **score, int32 **flags);
 /** A new game: the lives, score and next-life score the players start an act with (Player static +0x1230..+0x1238)
  * go back to 3 lives and no score. They outlive the reload of an act after a death. */
 void Player_NewGame();
@@ -325,6 +329,8 @@ struct ObjectItemBox {
 extern ObjectItemBox *ItemBox;
 
 void ItemBox_Register();
+/** ItemBox Create 0x1d1d40 on @p itemBox with the type @p type (the act transfer's restore). */
+void ItemBox_Setup(uint8 *itemBox, int32 type);
 
 // ---------------------------------------------------------------------------------------------------
 // Shield: the players' shields (blue, bubble, fire, lightning) and the insta-shield, in the slot after the players
@@ -435,6 +441,8 @@ void Music_Stop();                                   // 0x1d6f10: the music's ch
 void Music_JingleFadeOut(int32 track, int32 transition); // 0x1d6e70
 void Music_ClearStack();                             // 0x1d5820
 void Music_RestoreFade(float speed);                 // 0x1d4d00
+void Music_SetTrack(int32 track, const char *path, uint32 loop); // 0x1d5d50 (SetMusicTrack)
+void Music_RestoreNow();                             // 0x1d54b0: the stage's (or the power up's) music at once
 
 // ---------------------------------------------------------------------------------------------------
 // StarPost: the checkpoints (the original's layout; the static's fields live in StarPost.cpp).
@@ -456,6 +464,10 @@ void StarPost_Register();
 void StarPost_ResetStarPosts(); // 0x1fa650
 /** The StarPost static's checkpoint of player 1: position (+0x10, +0x14), direction (+0x30), post slot (+0x34). */
 void StarPost_Checkpoint(int32 *x, int32 *y, uint8 *dir, uint16 *id);
+/** The StarPost static's stored time: minutes, seconds and centiseconds (+0x3c..+0x3e). */
+uint8 *StarPost_StoredTime();
+/** The StarPost static's nine stats of player 1 (+0x4c..+0x6f). */
+int32 *StarPost_Stats();
 
 // ---------------------------------------------------------------------------------------------------
 // HUD: score, time, rings and lives (the original's layout; the static's fields live in HUD.cpp).
@@ -734,6 +746,26 @@ struct ObjectS3K_AIZFire {
 extern ObjectS3K_AIZFire *S3K_AIZFire;
 
 void S3K_AIZFire_Register();
+/** 0x2b0b10, State_Mini of a piece of jungle the fire throws (a Debris): whether it was destroyed. */
+bool S3K_AIZFire_PieceMini(uint8 *debris);
+
+// ---------------------------------------------------------------------------------------------------
+// S3K_AIZSetup: Angel Island's setup; here only the takeover of Act 1's players in the burning jungle (3K_AIZ2).
+// ---------------------------------------------------------------------------------------------------
+struct EntityS3K_AIZSetup {
+    RSDK_ENTITY
+};
+
+struct ObjectS3K_AIZSetup {
+    RSDK_OBJECT
+    int32 initDone;   // static +0x4: the first StaticUpdate ran
+    Animator aniTiles; // +0x8: the burnt jungle's animated tiles
+    int32 c9c;        // +0xc9c: the jungle's animated tiles burnt (the takeover) or not (the fire's end)
+    int32 ca8, cac, cb0, cb4; // +0xca8..+0xcb4 (cb4: a cutscene runs)
+};
+extern ObjectS3K_AIZSetup *S3K_AIZSetup;
+
+void S3K_AIZSetup_Register();
 
 } // namespace s3k
 

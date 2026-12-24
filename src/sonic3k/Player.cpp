@@ -89,6 +89,8 @@ pd::DeathContext NewGame()
     return c;
 }
 pd::DeathContext death = NewGame();
+// Player static +0x122c: the flags and the shield a player is made with (the act transfer's restore sets them).
+int32 savedFlags = 0;
 // Stand-in for the GameOver class: its class id, never an entity's.
 constexpr std::uint16_t kGameOverStandIn = 0xffff;
 
@@ -1096,8 +1098,10 @@ void Player_Create(void *data)
     context.saved_score     = death.saved_score;
     context.saved_next_life = death.saved_score_extra_life;
     context.saved_1228      = 100;
+    context.saved_flags     = savedFlags;
     context.sticks          = reinterpret_cast<std::int32_t(*)[18]>(AnalogStickInfoL);
     RunCore<s3k_player_create::CreatePlayer>(e, [&](s3k_player_create::CreatePlayer &p) { s3k_player_create::create(p, context, glue); });
+    savedFlags = context.saved_flags;
 
     self->active        = ACTIVE_NORMAL;
     self->updateRange.x = 0x800000;
@@ -1338,6 +1342,21 @@ s3k_player_hurt::Context HurtContext()
 
 } // namespace
 
+void Player_RestoreInputs(uint8 *player)
+{
+    s3k_player_input::InputPlayer p;
+    load(p, player);
+    s3k_player_input::restore_inputs(p);
+    store(p, player);
+}
+
+void Player_SavedStats(int32 **lives, int32 **score, int32 **flags)
+{
+    *lives = &death.saved_lives;
+    *score = &death.saved_score;
+    *flags = &savedFlags;
+}
+
 void Player_DisableInputs(uint8 *player, bool park)
 {
     s3k_player_input::InputPlayer p;
@@ -1412,6 +1431,7 @@ void RegisterObjects()
     CollapsingPlatform_Register();
     AIZRockPile_Register();
     S3K_AIZFire_Register();
+    S3K_AIZSetup_Register();
     Player_Register();
 }
 
