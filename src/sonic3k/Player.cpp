@@ -34,6 +34,7 @@
 #include "player_late_update.hpp"
 #include "player_physics.hpp"
 #include "player_roll_spindash.hpp"
+#include "player_tube_roll.hpp"
 #include "player_state_air.hpp"
 #include "player_state_ground.hpp"
 #include "player_update.hpp"
@@ -813,6 +814,8 @@ void Glue::Dispatch(std::uint64_t callback)
             break;
         case sp::kStateAir: RunCore<sp::AirStatePlayer>(e, [&](sp::AirStatePlayer &p) { sp::state_air(p, tileMode, floorMode, *this); }); break;
         case sp::kStateRoll: RunCore<sp::RollStatePlayer>(e, [&](sp::RollStatePlayer &p) { sp::state_roll(p, *this); }); break;
+        case sp::kStateTubeRoll: RunCore<sp::TubePlayer>(e, [&](sp::TubePlayer &p) { sp::state_tube_roll(p, *this); }); break;
+        case sp::kStateTubeAirRoll: RunCore<sp::TubePlayer>(e, [&](sp::TubePlayer &p) { sp::state_tube_air_roll(p, *this); }); break;
         case sp::kStateSpindash: {
             sp::SpindashScene scene;
             scene.scene_0     = gameMode;

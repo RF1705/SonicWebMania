@@ -74,7 +74,7 @@ constexpr std::uint64_t kStateWall = 0x18ce70, kDrawWall = 0x18c8e0, kStateFloor
 constexpr std::uint64_t kHammerDrop = 0x1e7c10;   // Player_State_MightyHammerDrop
 constexpr std::uint64_t kGlideDrop = 0x1e8fc0;    // Player_State_GlideDrop
 constexpr std::uint64_t kTubeRoll = 0x1ec680, kTubeAirRoll = 0x1ec590;   // Player_State_TubeRoll, TubeAirRoll
-constexpr std::uint64_t kStateCorkPass = 0x1eba50;   // the player's state through a cork floor from below
+constexpr std::uint64_t kStateCorkPass = 0x1eba50;   // State_Roll, the player's state through a cork floor from below
 
 struct WallEntity {
     std::int32_t x = 0, y = 0;                             // +0x8, +0xc
