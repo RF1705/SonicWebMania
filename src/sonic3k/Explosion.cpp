@@ -259,6 +259,27 @@ void Explosion_StaticLoad(void *object)
 
 } // namespace
 
+bool32 Player_FireHurt(uint8 *player, void *entity)
+{
+    // 0x1dd960 on the entity's x; the player's fields written back after the hurt.
+    struct HurtGlue {
+        uint8 *player;
+        void hurt(ex::ExplosionPlayer &p)
+        {
+            store(p, player);
+            Player_Hurt(player, false);
+            load(p, player);
+        }
+    } glue{ player };
+    ex::ExplosionPlayer p;
+    load(p, player);
+    ex::ExplosionEntity e;
+    std::memcpy(&e.x, reinterpret_cast<uint8 *>(entity) + s3k_layout::host(0x8), sizeof(e.x));
+    const bool hurt = ex::fire_hurt(p, e, glue);
+    store(p, player);
+    return hurt ? 1 : 0;
+}
+
 void Explosion_Register()
 {
     RSDK.RegisterObject(reinterpret_cast<void **>(&Explosion), "Explosion", sizeof(EntityExplosion), sizeof(ObjectExplosion),

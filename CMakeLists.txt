@@ -247,7 +247,9 @@ set(SWM_S3K_CORES
     saruder.hpp:s3k_saruder::SaruderEntity,s3k_saruder::SaruderDebris
     platform.hpp:s3k_platform::PlatformEntity,s3k_platform::ChildEntity,s3k_platform::PlatformPlayer
     collapsing_platform.hpp:s3k_collapsing_platform::CollapsingEntity,s3k_collapsing_platform::PieceEntity,s3k_collapsing_platform::CollapsingPlayer
-    breakable_wall.hpp:s3k_breakable_wall::WallEntity,s3k_breakable_wall::WallPlayer)
+    breakable_wall.hpp:s3k_breakable_wall::WallEntity,s3k_breakable_wall::WallPlayer
+    player_boss_hit.hpp:s3k_player_badnik::BossPlayer
+    fire_breath.hpp:s3k_fire_breath::FireBreath,s3k_fire_breath::Piece,s3k_fire_breath::Spawner,s3k_fire_breath::Marker,s3k_fire_breath::Player)
 set(_s3k_core_args "")
 set(_s3k_core_files "")
 foreach(core IN LISTS SWM_S3K_CORES)
@@ -274,6 +276,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/AIZRockPile.cpp
     src/sonic3k/AIZFire.cpp
     src/sonic3k/ActTransfer.cpp
+    src/sonic3k/FireBreath.cpp
     src/sonic3k/Debris.cpp
     src/sonic3k/Spring.cpp
     src/sonic3k/ItemBox.cpp

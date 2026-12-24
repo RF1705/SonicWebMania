@@ -4,7 +4,8 @@
 // animating, gone at their animation's end frame (id 0x39), when their timer runs out or off screen.
 //
 // A Saruder's body (type 3) runs the Saruder's follow state (Saruder_DebrisFollow), a piece of jungle the fire
-// throws (type 3 too) the fire's State_Mini (S3K_AIZFire_PieceMini).
+// throws (type 3 too) the fire's State_Mini (S3K_AIZFire_PieceMini), FireBreath's bombs, flashes and flames (type 3)
+// their states (FireBreath_RunPiece); FireBreath's pieces (type 2) move as the rock piles'.
 //
 // Stand-ins: only the moving type (2) and the Saruder's follow are run; the fragments (type 0, 0x1c6530) and
 // type 1 (0x1c69d0) have no caller here and do nothing. The players are not checked (the hurting pieces, +0x120, are not made here). The
@@ -61,6 +62,17 @@ struct Glue {
             store(e, self);
             Saruder_DebrisFollow(self);
             load(e, self);
+        }
+        bool fireBreath = false;
+        store(e, self);
+        const bool fireGone = FireBreath_RunPiece(self, callback, &fireBreath);
+        if (fireBreath) { // a FireBreath's bomb, flash or flame
+            if (fireGone) {
+                gone = true;
+                return false;
+            }
+            load(e, self);
+            return true;
         }
         if (callback == s3k_aiz_burn::kStateMini) { // a piece of jungle the fire throws
             store(e, self);

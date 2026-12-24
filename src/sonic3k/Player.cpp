@@ -1431,6 +1431,7 @@ void RegisterObjects()
     CollapsingPlatform_Register();
     AIZRockPile_Register();
     S3K_AIZFire_Register();
+    FireBreath_Register();
     S3K_AIZSetup_Register();
     Player_Register();
 }

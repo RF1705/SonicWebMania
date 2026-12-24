@@ -1,9 +1,10 @@
 // Sonic 3 & Knuckles badnik checks: the engine glue around the reconstructed cores
-// (tools/sonic3k/player_badnik.hpp, tools/sonic3k/player_badnik_break.hpp).
+// (tools/sonic3k/player_badnik.hpp, tools/sonic3k/player_badnik_break.hpp, tools/sonic3k/player_boss_hit.hpp).
 //
 // Player_CheckBadnikTouch 0x1dffe0: whether a player touches a badnik (the insta-shield's hitbox while its Shield
 // attacks). Player_CheckBadnikBreak 0x1dd0d0: an attacking player breaks it (an animal, an explosion, the sound, the
-// bounce, the combo's points and score); else the player is hurt.
+// bounce, the combo's points and score); else the player is hurt. Player_CheckBossHit 0x1dad10: an attacking player
+// hits a boss and bounces off it; else the player is hurt. Player_GiveScore 0x1e2fb0: points for a player.
 //
 // Stand-ins: no super forms' class list or super flickies (Zone static +0x8a0, +0x10a4; the hyper forms are not
 // in the engine), no Amy's hammer objects, so their iterations find nothing; the animal types are AIZ's (0 and 5, as
@@ -17,6 +18,7 @@
 
 #include "EntityLayout.hpp"
 #include "player_badnik_break.hpp"
+#include "player_boss_hit.hpp"
 #include "player_projectile.hpp"
 
 namespace s3k {
@@ -259,6 +261,41 @@ bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy)
     for (bd::Entity *r : glue.resets)
         Put(r->field_54, glue.raw(*r), 0x54);
     return broken ? 1 : 0;
+}
+
+bool32 Player_CheckBossHit(uint8 *player, void *boss)
+{
+    struct BossGlue : TouchGlue {
+        uint8 *player = nullptr;
+        bd::BossPlayer *p = nullptr;
+        void hurt(bd::BossPlayer &q)
+        {
+            s3k_layout::store(q, player);
+            Player_Hurt(player, false);
+            s3k_layout::load(q, player);
+        }
+        void set_animation(bd::BossPlayer &q, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
+        {
+            s3k_layout::store(q, player);
+            RSDK.SetSpriteAnimation(frames, anim, PlayerAnimator(player), force, frame);
+            s3k_layout::load(q, player);
+        }
+    } glue;
+    bd::BossPlayer p;
+    s3k_layout::load(p, player);
+    glue.player = player;
+    glue.p      = &p;
+    bd::Context c = TouchContext();
+    bd::Entity *b = glue.entity(reinterpret_cast<uint8 *>(boss));
+    const bool hit = bd::check_boss_hit(p, *b, c, glue);
+    s3k_layout::store(p, player);
+    return hit ? 1 : 0;
+}
+
+void Player_GiveScore(uint8 *player, int32 score)
+{
+    BreakGlue glue;
+    bd::give_score(&glue.player(player), score, glue);
 }
 
 bool32 Player_ProjectileHurt(uint8 *player, void *projectile)

@@ -8,8 +8,8 @@
 // with its sparks and leaves the burnt jungle behind.
 //
 // Stand-ins: a sidekick flying in (0x1dde30) or held off screen (0x1df580) is only reported (one player here);
-// API +0x628 is not known and does nothing; the sprites of AIZ's folder; FireBreath (its fly-by) and Decoration
-// (the burnt decorations shown and hidden) are not reconstructed.
+// API +0x628 is not known and does nothing; the sprites of AIZ's folder; Decoration (the burnt decorations shown
+// and hidden) is not reconstructed. FireBreath's fly-by is FireBreath.cpp's.
 #include "Objects.hpp"
 
 #include <set>
@@ -275,10 +275,9 @@ struct BurnGlue : EntityViews {
     void music_fade_out(float speed) { Music_FadeOut(speed); }
     void music_set_track(int track, const char *path, std::uint32_t loop) { Music_SetTrack(track, path, loop); }
     void music_play_now() { Music_RestoreNow(); }
-    ab::BurnBreath &create_breath(std::int32_t, std::int32_t)
+    ab::BurnBreath &create_breath(std::int32_t x, std::int32_t y)
     {
-        Report("FireBreath (its fly-by)");
-        return blankBreath;
+        return made(FireBreath ? FireBreath->classID : TYPE_BLANK, 0, x, y, blankBreath);
     }
     template <class T> T &made(uint16 cls, std::intptr_t data, std::int32_t x, std::int32_t y, T &blank)
     {

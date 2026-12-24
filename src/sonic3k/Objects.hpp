@@ -85,6 +85,14 @@ bool32 Player_CheckBadnikTouch(uint8 *player, void *badnik, Hitbox *hitbox);
 /** Player_CheckBadnikBreak 0x1dd0d0: an attacking @p player breaks @p badnik (reset with @p destroy 1): an animal, an
  * explosion, the bounce and the combo's points; else the player is hurt. Whether it broke. */
 bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy);
+/** Player_CheckBossHit 0x1dad10: an attacking @p player (touching @p boss) hits it and bounces off (returns 1), or
+ * is hurt. */
+bool32 Player_CheckBossHit(uint8 *player, void *boss);
+/** Player_GiveScore 0x1e2fb0: @p score points for @p player (a sidekick's for player 1), a life at the next-life score. */
+void Player_GiveScore(uint8 *player, int32 score);
+/** The fiery hurt 0x1dd960: unless @p player has the fire shield or is hurt, dead, drowning, invincible or blinking,
+ * knocked away from @p entity's x and hurt; whether it was. */
+bool32 Player_FireHurt(uint8 *player, void *entity);
 /** Player_ProjectileHurt 0x1de0f0: a badnik's shot touching @p player bounces off its protection (returns 1) or hurts
  * it. */
 bool32 Player_ProjectileHurt(uint8 *player, void *projectile);
@@ -748,6 +756,28 @@ extern ObjectS3K_AIZFire *S3K_AIZFire;
 void S3K_AIZFire_Register();
 /** 0x2b0b10, State_Mini of a piece of jungle the fire throws (a Debris): whether it was destroyed. */
 bool S3K_AIZFire_PieceMini(uint8 *debris);
+
+// ---------------------------------------------------------------------------------------------------
+// FireBreath: Eggman's flame craft, Angel Island Act 1's miniboss (in the burnt jungle) and the craft that bombs
+// the jungle after S3K_AIZFire. Its bombs, flashes, flames and pieces are Debris entities.
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kFireBreathEntitySize = 0x140;
+
+struct EntityFireBreath {
+    RSDK_ENTITY
+    uint8 body[kFireBreathEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityFireBreath, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectFireBreath {
+    RSDK_OBJECT
+};
+extern ObjectFireBreath *FireBreath;
+
+void FireBreath_Register();
+/** One of FireBreath's Debris states (a bomb's, a flash's or a flame's) on @p debris: whether it is FireBreath's
+ * (@p handled) and whether the debris was destroyed. */
+bool FireBreath_RunPiece(uint8 *debris, std::uint64_t state, bool *handled);
 
 // ---------------------------------------------------------------------------------------------------
 // S3K_AIZSetup: Angel Island's setup; here only the takeover of Act 1's players in the burning jungle (3K_AIZ2).
