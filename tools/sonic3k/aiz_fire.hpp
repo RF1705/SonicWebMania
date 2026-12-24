@@ -1,0 +1,266 @@
+#pragma once
+// Sonic 3 & Knuckles (Origins) S3K_AIZFire, the end of Angel Island Act 1, reconstructed from the behaviour of
+// SonicOrigins.exe (registered as "S3K_AIZFire": entity size 0xa8, static 0x90 at 0x143db8a10).
+//
+//   0x2b0120  Create (wrapper 0x2affe0): active 4, visible, update range 128 px, draw group 1; in the editor the
+//             sprite's first animation, else State_Init
+//   0x2b0450  StageLoad: "<zone folder>/FireBreath.bin" (static +0x4), the static's timer +0x8 cleared
+//   0x2b0ab0  State_Init: the animation, then State_Enter_Arena
+//   0x2b0520  State_Enter_Arena: waits for player 1 at the act's right end, then State_Next_Stage
+//   0x2b0b70  State_Next_Stage: the players walk into place and look up; then the act's players and objects are
+//             stored 12032 px to the left (0x1ffd80) and the next scene, Act 2, is loaded
+//
+// The scene the entity is placed in (AIZ1, at 12032,816) only runs these three states. The fire (State_Wait
+// 0x2b0fa0 and on) belongs to the S3K_AIZFire that Act 2's S3K_AIZSetup creates when it takes the players over.
+#include <cstdint>
+
+#include "player_state_air.hpp"
+
+namespace s3k_aiz_fire {
+
+using s3k_player::StateSlot;
+using s3k_player::state_set;
+
+constexpr std::uint64_t kStateInit = 0x2b0ab0;
+constexpr std::uint64_t kStateEnterArena = 0x2b0520;
+constexpr std::uint64_t kStateNextStage = 0x2b0b70;
+constexpr std::uint64_t kStateWait = 0x2b0fa0;       // the fire in Act 2 (not reconstructed)
+constexpr std::uint64_t kInputParked = 0x1e4590;     // the player's input slot +0x290 while parked
+constexpr std::uint64_t kGravityTrue = 0x1e31e0;     // the gravity slot +0x120 in the air
+constexpr std::uint64_t kPlayerFlyIn = 0x1e89e0;     // a sidekick flying in
+constexpr std::uint16_t kAnimLookUp = 3;
+constexpr float kFadeSpeed = 0.0175f;                // the music's fade (0x140ab1c58)
+constexpr std::int32_t kOffsetX = 0x2f000000, kOffsetY = 0x800000;   // 12032, 128 px: Act 2's origin in Act 1
+
+struct FireEntity {
+    std::int32_t x = 0;                // +0x8
+    std::int32_t vel_x = 0;            // +0x18
+    std::int32_t range_x = 0, range_y = 0;   // +0x20, +0x24
+    std::uint8_t active = 0;           // +0x54
+    std::uint8_t draw_group = 0;       // +0x57
+    std::uint8_t visible = 0;          // +0x5d
+    std::uint8_t on_screen = 0;        // +0x5e
+    StateSlot state;                   // +0x60
+    std::int32_t timer = 0;            // +0x90
+};
+
+struct FireStatic {
+    std::uint16_t ani_frames = 0;      // +0x4
+    std::int32_t timer = 0;            // +0x8 (the frames of State_Next_Stage, over all entities)
+};
+
+struct FirePlayer {
+    std::int32_t x = 0, y = 0;         // +0x8, +0xc
+    std::int32_t vel_x = 0;            // +0x18
+    std::int32_t ground_speed = 0;     // +0x34
+    std::uint16_t class_id = 0;        // +0x3e
+    std::int32_t on_ground = 0;        // +0x50
+    std::uint8_t direction = 0;        // +0x56
+    std::uint8_t on_screen = 0;        // +0x5e
+    std::uint64_t state = 0;           // +0xf0 (the callback)
+    std::uint64_t gravity = 0;         // +0x120 (the callback)
+    std::uint16_t anim = 0;            // +0x144
+    std::int32_t sidekick = 0;         // +0x20c
+    std::int32_t acceleration = 0;     // +0x224
+    std::uint64_t input_state = 0;     // +0x290 (the callback)
+    std::int32_t input_up = 0;         // +0x2a8
+    std::int32_t input_left = 0;       // +0x2b0
+};
+
+struct FireMarker {                    // a BoundsMarker
+    std::int32_t x = 0;                // +0x8
+    std::uint8_t type = 0;             // +0x90
+    std::int32_t width = 0;            // +0x94 (half, 16.16)
+    std::int32_t parameter = 0;        // +0x1a0
+};
+
+struct FireZone {                      // the Zone static's part (0x143db5ce0)
+    std::int32_t camera_r = 0;         // +0x160 (pixels, screen 0)
+    std::int32_t camera_t = 0;         // +0x170
+    std::int32_t camera_b = 0;         // +0x180
+    std::int32_t player_r = 0;         // +0x1a0 (16.16)
+    std::int32_t right_on[2] = {};     // +0x1f0, +0x1f4
+};
+
+struct FireScreen {                    // screen 0's position, size and centre (+0x96000..+0x96010)
+    std::int32_t x = 0, y = 0, w = 0, h = 0, cx = 0;
+};
+
+struct FireGlobals {                   // the scene's globals that outlive the load (0x144000210)
+    std::int32_t special = 0;          // +0x4c3410 (2: the players carried over)
+    std::int32_t aiz_flag = 0;         // +0x4c3418
+    std::int32_t field_b2cb0 = 0;      // +0xb2cb0
+    std::int32_t starpost_id = 0;      // +0xc334c (StarPost static +0x34)
+    std::int32_t starpost_x = 0, starpost_y = 0;   // +0xc32e0, +0xc32e4 (StarPost static +0x10, +0x14)
+    std::int32_t starpost_dir = 0;     // +0xc3310 (StarPost static +0x30)
+    std::int32_t minutes = 0, seconds = 0, centi = 0;   // +0xc3320, +0xc3324, +0xc3328 (SceneInfo +0x46..+0x44)
+};
+
+struct FireStarPost {                  // the StarPost static's part (0x143db5c28)
+    std::int32_t pos_x = 0, pos_y = 0; // +0x10, +0x14
+    std::uint8_t dir = 0;              // +0x30
+    std::uint16_t id = 0;              // +0x34
+};
+
+struct FireContext {
+    FireStatic* st = nullptr;
+    FireZone* zone = nullptr;
+    const FireScreen* screen = nullptr;
+    FireGlobals* globals = nullptr;
+    const FireStarPost* starpost = nullptr;
+    std::uint16_t player_class = 0;    // Player static +0
+    std::int32_t setup_cb4 = 0;        // S3K_AIZSetup static +0xcb4 (a cutscene runs)
+    bool in_editor = false;            // SceneInfo +0x2c
+    std::uint8_t minutes = 0, seconds = 0, centi = 0;   // SceneInfo +0x46, +0x45, +0x44
+};
+
+// Engine (the original's callees):
+//   FirePlayer* entity(int slot);                     // API +0x38 (GetEntity)
+//   template <class F> void for_each_marker(F);       // API +0x18 over the BoundsMarker class
+//   template <class F> void for_each_player(F);       // API +0x20 over the Player class (active or not)
+//   void set_animation(std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame);   // API +0x388, +0x70
+//   void music_fade_out(float speed);                 // 0x1d4e30
+//   void music_stop();                                // 0x1d6f10 (API +0x4f0 with the Music static's channel)
+//   void park(FirePlayer&, bool save);                // 0x1e4250 (the controls cleared; save: the input parked)
+//   void arrive(FirePlayer&, FirePlayer& leader);     // 0x1dde30 (a flying sidekick joins the player)
+//   void store_entities(std::int32_t x, std::int32_t y);   // 0x1ffd80
+//   void destroy(FireEntity&);                        // API +0x60 (class 0)
+//   void api_628(int);                                // API +0x628
+//   void set_scene(const char* category, const char* name);   // API +0xa8
+//   void next_scene();                                // SceneInfo +0x24 (the list position) + 1
+//   void load_scene();                                // API +0xd0
+
+namespace detail {
+inline std::int32_t add(std::int32_t a, std::int32_t b) {
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(a) + static_cast<std::uint32_t>(b));
+}
+inline std::int32_t shl16(std::int32_t a) { return static_cast<std::int32_t>(static_cast<std::uint32_t>(a) << 16); }
+}  // namespace detail
+
+/** 0x2b0120: Create. */
+template <class Engine>
+inline void create(FireEntity& e, const FireContext& c, Engine& engine) {
+    e.active = 4;
+    e.visible = 1;
+    e.range_x = 0x800000;
+    e.range_y = 0x800000;
+    e.draw_group = 1;
+    if (c.in_editor) {
+        engine.set_animation(c.st->ani_frames, 0, false, 0);
+        return;
+    }
+    state_set(e.state, kStateInit);
+}
+
+/** 0x2b0ab0: State_Init. */
+template <class Engine>
+inline void state_init(FireEntity& e, const FireContext& c, Engine& engine) {
+    engine.set_animation(c.st->ani_frames, 0, false, 0);
+    state_set(e.state, kStateEnterArena);
+}
+
+/** 0x2b0520: State_Enter_Arena. A bounds marker with parameter 1 and type 0 whose right side (less 32 px) the
+ * players' right bound reaches moves the camera's right bound there; once player 1 is past the bound less half a
+ * screen and a pixel, the players are held at the right bound and the music fades. */
+template <class Engine>
+inline void state_enter_arena(FireEntity& e, const FireContext& c, Engine& engine) {
+    FirePlayer* p = engine.entity(0);
+    if (p->class_id!=c.player_class||p->input_state==kInputParked||c.setup_cb4!=0) return;
+    FireZone& z = *c.zone;
+    bool found = false;
+    engine.for_each_marker([&](FireMarker& m) {
+        if (m.parameter!=1||m.type!=0) return;
+        if (z.player_r<detail::add(detail::add(m.width, -0x20), m.x)) return;
+        found = true;
+        z.camera_r = static_cast<std::int16_t>(static_cast<std::uint32_t>(m.x)>>16)+(m.width>>16);
+    });
+    if (!found) return;
+    if (p->x<=detail::add(detail::add(z.player_r, -detail::shl16(c.screen->cx)), -0x10000)) return;
+    state_set(e.state, kStateNextStage);
+    z.right_on[0] = 1;
+    z.right_on[1] = 1;
+    engine.music_fade_out(kFadeSpeed);
+    engine.entity(1);
+}
+
+/** 0x2b0b70: State_Next_Stage. Player 1 is parked: short of the last half screen he stops and looks up (and the
+ * camera's top bound comes down to a screen above its bottom), in it he walks left. A sidekick on the ground moving
+ * left at or behind player 1 brakes (three times its acceleration); once player 1 looks up, the sidekick stops and
+ * looks up too when the fire entity is at or right of player 1 and not moving left. A sidekick flying in joins
+ * player 1 when on screen and low enough. After 60 frames (again every 10 while a player is in the air, not looking
+ * up or not parked, up to 210 frames over all), the act's entities are stored and Act 2 is loaded. */
+template <class Engine>
+inline void state_next_stage(FireEntity& e, const FireContext& c, Engine& engine) {
+    FireZone& z = *c.zone;
+    bool busy = false;
+    engine.for_each_player([&](FirePlayer& p) {
+        if (p.sidekick==0) {
+            engine.park(p, true);
+            if (p.x<detail::add(detail::add(z.player_r, -detail::shl16(c.screen->cx)), 0x10000)) {
+                p.ground_speed = 0;
+                p.vel_x = 0;
+                p.direction = 0;
+                p.input_left = 0;
+                p.input_up = 1;
+                z.camera_t = detail::add(z.camera_b, -c.screen->h);
+            } else {
+                p.input_left = 1;
+                busy = true;
+            }
+            if (p.gravity==kGravityTrue) busy = true;
+            if (p.anim!=kAnimLookUp) busy = true;
+            else if (p.input_state==kInputParked) busy = false;
+            return;   // the original reads +0x20c again here; the park leaves it as it is
+        }
+        if (p.on_ground!=0&&p.ground_speed<0&&p.x<=engine.entity(0)->x)
+            p.ground_speed = detail::add(p.ground_speed, detail::add(detail::add(p.acceleration, p.acceleration), p.acceleration));
+        if (engine.entity(0)->input_up!=0) {
+            const std::int32_t ex = detail::add(e.x, e.vel_x);
+            if (ex>=engine.entity(0)->x&&e.vel_x>=0) {
+                engine.park(p, false);
+                p.ground_speed = 0;
+                p.vel_x = 0;
+                p.direction = 0;
+                p.input_left = 0;
+                p.input_up = 1;
+            }
+        }
+        if (p.state==kPlayerFlyIn) {
+            if (p.on_screen==0) return;
+            busy = true;
+            if (p.y<detail::add(c.screen->y, 0x20)) return;
+            engine.arrive(p, *engine.entity(0));
+            return;
+        }
+        if (e.on_screen==0) return;
+        if (p.anim!=kAnimLookUp) busy = true;
+        else p.direction = 0;
+    });
+    ++e.timer;
+    ++c.st->timer;
+    if (e.timer<60) return;
+    if (busy&&c.st->timer<0xd2) {
+        e.timer = 0x32;
+        return;
+    }
+    engine.music_stop();
+    FireGlobals& g = *c.globals;
+    g.special = 2;
+    g.aiz_flag = 1;
+    engine.store_entities(kOffsetX, kOffsetY);
+    g.field_b2cb0 = 1;
+    g.starpost_id = c.starpost->id;
+    g.starpost_x = c.starpost->pos_x;
+    g.starpost_y = c.starpost->pos_y;
+    g.starpost_dir = c.starpost->dir;
+    g.minutes = c.minutes;
+    g.seconds = c.seconds;
+    g.centi = c.centi;
+    engine.destroy(e);
+    engine.api_628(1);
+    engine.set_scene("Regular Stages", "Angel Island Zone 1");
+    engine.next_scene();
+    engine.load_scene();
+}
+
+}  // namespace s3k_aiz_fire

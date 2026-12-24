@@ -253,6 +253,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_player_roll_spindash')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_tube_roll.cpp', '-o', build / 'test_player_tube_roll')
         run(build / 'test_player_tube_roll')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_aiz_fire.cpp', '-o', build / 'test_aiz_fire')
+        run(build / 'test_aiz_fire')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_crouch_lookup.cpp', '-o', build / 'test_player_crouch_lookup')
         run(build / 'test_player_crouch_lookup')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_abilities.cpp', '-o', build / 'test_player_abilities')

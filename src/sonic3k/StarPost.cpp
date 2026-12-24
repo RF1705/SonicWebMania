@@ -260,4 +260,12 @@ void StarPost_Register()
                         StarPost_StageLoad, nullptr, nullptr, StarPost_Serialize, StarPost_StaticLoad);
 }
 
+void StarPost_Checkpoint(int32 *x, int32 *y, uint8 *dir, uint16 *id)
+{
+    *x   = core.pos_x[0];
+    *y   = core.pos_y[0];
+    *dir = core.dirs[0];
+    *id  = core.post_ids[0];
+}
+
 } // namespace s3k

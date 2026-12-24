@@ -1338,6 +1338,14 @@ s3k_player_hurt::Context HurtContext()
 
 } // namespace
 
+void Player_DisableInputs(uint8 *player, bool park)
+{
+    s3k_player_input::InputPlayer p;
+    load(p, player);
+    s3k_player_input::disable_inputs(p, park);
+    store(p, player);
+}
+
 void Player_Hurt(uint8 *player, bool32 forceKill)
 {
     s3k_player_hurt::Player p;
@@ -1403,6 +1411,7 @@ void RegisterObjects()
     Platform_Register();
     CollapsingPlatform_Register();
     AIZRockPile_Register();
+    S3K_AIZFire_Register();
     Player_Register();
 }
 

@@ -227,6 +227,7 @@ set(SWM_S3K_CORES
     player_hurt.hpp:s3k_player_hurt::Player,s3k_player_hurt::HurtStatePlayer
     spikes.hpp:s3k_spikes::SpikesEntity,s3k_spikes::SpikesPlayer
     aiz_rock_pile.hpp:s3k_rock_pile::RockPileEntity,s3k_rock_pile::RockPlayer
+    aiz_fire.hpp:s3k_aiz_fire::FireEntity,s3k_aiz_fire::FirePlayer,s3k_aiz_fire::FireMarker
     debris.hpp:s3k_debris::DebrisEntity
     spring.hpp:s3k_spring::SpringEntity,s3k_spring::SpringPlayer
     item_box.hpp:s3k_item_box::ItemBoxEntity,s3k_item_box::ItemPlayer
@@ -269,6 +270,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Ring.cpp
     src/sonic3k/Spikes.cpp
     src/sonic3k/AIZRockPile.cpp
+    src/sonic3k/AIZFire.cpp
     src/sonic3k/Debris.cpp
     src/sonic3k/Spring.cpp
     src/sonic3k/ItemBox.cpp

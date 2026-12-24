@@ -184,6 +184,12 @@ void Music_TransitionTrack(int32 track, float fadeSpeed)
     mu::transition_track(core, track, fadeSpeed, glue);
 }
 
+void Music_Stop()
+{
+    // 0x1d6f10: API +0x4f0 (StopChannel) with the static's channel +0x248.
+    RSDK.StopChannel(static_cast<uint32>(core.channel));
+}
+
 void Music_FadeOut(float fadeSpeed)
 {
     if (!Loaded())

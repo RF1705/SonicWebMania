@@ -56,6 +56,8 @@ struct ObjectPlayer {
 extern ObjectPlayer *Player;
 
 void Player_Register();
+/** 0x1e4250: the six control fields cleared; with @p park the input slot saved (+0x378) and set to the parked state. */
+void Player_DisableInputs(uint8 *player, bool park);
 /** A new game: the lives, score and next-life score the players start an act with (Player static +0x1230..+0x1238)
  * go back to 3 lives and no score. They outlive the reload of an act after a death. */
 void Player_NewGame();
@@ -429,6 +431,7 @@ void Music_PlayJingle(int32 track);                  // 0x1d50a0
 void Music_PlayTrack(int32 track, bool stop);        // 0x1d5590
 void Music_TransitionTrack(int32 track, float speed); // 0x1d4ec0
 void Music_FadeOut(float speed);                     // 0x1d4e30
+void Music_Stop();                                   // 0x1d6f10: the music's channel stopped
 void Music_JingleFadeOut(int32 track, int32 transition); // 0x1d6e70
 void Music_ClearStack();                             // 0x1d5820
 void Music_RestoreFade(float speed);                 // 0x1d4d00
@@ -451,6 +454,8 @@ extern ObjectStarPost *StarPost;
 
 void StarPost_Register();
 void StarPost_ResetStarPosts(); // 0x1fa650
+/** The StarPost static's checkpoint of player 1: position (+0x10, +0x14), direction (+0x30), post slot (+0x34). */
+void StarPost_Checkpoint(int32 *x, int32 *y, uint8 *dir, uint16 *id);
 
 // ---------------------------------------------------------------------------------------------------
 // HUD: score, time, rings and lives (the original's layout; the static's fields live in HUD.cpp).
@@ -712,4 +717,23 @@ extern ObjectTitleSeq *TitleSeq;
 
 void TitleSeq_Register();
 
+// ---------------------------------------------------------------------------------------------------
+// S3K_AIZFire: the end of Angel Island Act 1 (the players held and looking up, then Act 2 loaded).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kS3K_AIZFireEntitySize = 0xa8;
+
+struct EntityS3K_AIZFire {
+    RSDK_ENTITY
+    uint8 body[kS3K_AIZFireEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityS3K_AIZFire, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectS3K_AIZFire {
+    RSDK_OBJECT
+};
+extern ObjectS3K_AIZFire *S3K_AIZFire;
+
+void S3K_AIZFire_Register();
+
 } // namespace s3k
+
