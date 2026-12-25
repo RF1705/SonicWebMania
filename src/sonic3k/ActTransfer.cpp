@@ -62,11 +62,11 @@ void Report(const char *what)
 uint16 ClassOf(at::Kind kind)
 {
     switch (kind) {
-        case at::kPlayer: return Player ? Player->classID : TYPE_BLANK;
-        case at::kShield: return Shield ? Shield->classID : TYPE_BLANK;
-        case at::kInvincibleStars: return InvincibleStars ? InvincibleStars->classID : TYPE_BLANK;
-        case at::kItemBox: return ItemBox ? ItemBox->classID : TYPE_BLANK;
-        case at::kAnimals: return Animals ? Animals->classID : TYPE_BLANK;
+        case at::kPlayer: return Player ? Player->classID : static_cast<uint16>(TYPE_BLANK);
+        case at::kShield: return Shield ? Shield->classID : static_cast<uint16>(TYPE_BLANK);
+        case at::kInvincibleStars: return InvincibleStars ? InvincibleStars->classID : static_cast<uint16>(TYPE_BLANK);
+        case at::kItemBox: return ItemBox ? ItemBox->classID : static_cast<uint16>(TYPE_BLANK);
+        case at::kAnimals: return Animals ? Animals->classID : static_cast<uint16>(TYPE_BLANK);
         default: return TYPE_BLANK; // SignPost, Capsule, SuperFlicky, SuperSparkle, ImageTrail: none here
     }
 }
@@ -221,7 +221,7 @@ struct Glue : EntityViews {
     }
     template <class F> void for_each_title_card(F f)
     {
-        each(TitleCard ? TitleCard->classID : TYPE_BLANK, false, [&](uint8 *b) {
+        each(TitleCard ? TitleCard->classID : static_cast<uint16>(TYPE_BLANK), false, [&](uint8 *b) {
             f(b[0x84]);
             return true;
         });

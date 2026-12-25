@@ -259,6 +259,8 @@ def main(pack, suite, compiler, route):
         run(build / 'test_aiz_fire_burn')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_fire_breath.cpp', '-o', build / 'test_fire_breath')
         run(build / 'test_fire_breath')
+        run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_waterfall_platform.cpp', '-o', build / 'test_waterfall_platform')
+        run(build / 'test_waterfall_platform')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_act_transfer.cpp', '-o', build / 'test_act_transfer')
         run(build / 'test_act_transfer')
         run(*shlex.split(compiler), '-std=c++17', '-Wall', '-Wextra', '-Werror', '-O2', ROOT / 'test_player_crouch_lookup.cpp', '-o', build / 'test_player_crouch_lookup')

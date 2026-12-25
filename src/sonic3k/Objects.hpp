@@ -775,6 +775,27 @@ struct ObjectFireBreath {
 extern ObjectFireBreath *FireBreath;
 
 void FireBreath_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// WaterfallPlatform: a ledge in AIZ's waterfalls that comes out of the water and goes back in on a beat of the
+// zone's timer, solid while its frame has a hitbox (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kWaterfallPlatformEntitySize = 0xc8;
+
+struct EntityWaterfallPlatform {
+    RSDK_ENTITY
+    uint8 body[kWaterfallPlatformEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityWaterfallPlatform, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectWaterfallPlatform {
+    RSDK_OBJECT
+    uint16 aniFrames; // static +0x4: <zone folder>/WaterfallPlatform.bin
+    uint16 sfxSplash; // +0x6: Stage/Splash3.wav
+};
+extern ObjectWaterfallPlatform *WaterfallPlatform;
+
+void WaterfallPlatform_Register();
 /** One of FireBreath's Debris states (a bomb's, a flash's or a flame's) on @p debris: whether it is FireBreath's
  * (@p handled) and whether the debris was destroyed. */
 bool FireBreath_RunPiece(uint8 *debris, std::uint64_t state, bool *handled);

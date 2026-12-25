@@ -499,7 +499,7 @@ void Water_Draw(void)
 
 // The underwater palette's draw-group hooks (0x1bb320 for group 0, 0x1b79e0 for the Zone's +0x262), for a stage
 // setup to register as S3K_HCZSetup and S3K_CNZSetup do; AIZ registers none.
-void Water_DrawHook_Underwater(void)
+[[maybe_unused]] void Water_DrawHook_Underwater(void)
 {
     if (!Water)
         return;
@@ -507,7 +507,7 @@ void Water_DrawHook_Underwater(void)
     sw::draw_hook_underwater(Water->body, glue);
 }
 
-void Water_DrawHook_Restore(void)
+[[maybe_unused]] void Water_DrawHook_Restore(void)
 {
     Glue glue(Water->body);
     sw::draw_hook_restore(glue);

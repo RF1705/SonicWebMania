@@ -277,7 +277,7 @@ struct BurnGlue : EntityViews {
     void music_play_now() { Music_RestoreNow(); }
     ab::BurnBreath &create_breath(std::int32_t x, std::int32_t y)
     {
-        return made(FireBreath ? FireBreath->classID : TYPE_BLANK, 0, x, y, blankBreath);
+        return made(FireBreath ? FireBreath->classID : static_cast<uint16>(TYPE_BLANK), 0, x, y, blankBreath);
     }
     template <class T> T &made(uint16 cls, std::intptr_t data, std::int32_t x, std::int32_t y, T &blank)
     {
@@ -287,7 +287,7 @@ struct BurnGlue : EntityViews {
         uint8 *e = reinterpret_cast<uint8 *>(RSDK.CreateEntity(cls, reinterpret_cast<void *>(data), x, y));
         return view<T>(e);
     }
-    ab::BurnPiece &create_piece(std::int32_t x, std::int32_t y) { return made(Debris ? Debris->classID : TYPE_BLANK, 3, x, y, blankPiece); }
+    ab::BurnPiece &create_piece(std::int32_t x, std::int32_t y) { return made(Debris ? Debris->classID : static_cast<uint16>(TYPE_BLANK), 3, x, y, blankPiece); }
     void piece_animation(ab::BurnPiece &p, std::uint16_t frames, std::uint16_t anim, bool force, std::int32_t frame)
     {
         if (uint8 *e = raw(&p)) {
@@ -296,7 +296,7 @@ struct BurnGlue : EntityViews {
             reload();
         }
     }
-    ab::BurnSpark &create_spark(std::int32_t x, std::int32_t y) { return made(Explosion ? Explosion->classID : TYPE_BLANK, 2, x, y, blankSpark); }
+    ab::BurnSpark &create_spark(std::int32_t x, std::int32_t y) { return made(Explosion ? Explosion->classID : static_cast<uint16>(TYPE_BLANK), 2, x, y, blankSpark); }
     std::int32_t rand(std::int32_t lo, std::int32_t hi) { return RSDK.RandSeeded(lo, hi, &Zone->randSeed); }
     std::int32_t sin(std::uint8_t angle) { return RSDK.Sin512(angle); }
     void stop_sfx(std::uint16_t sfx) { RSDK.StopSfx(sfx); }
