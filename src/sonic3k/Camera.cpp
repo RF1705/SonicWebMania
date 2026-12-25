@@ -220,6 +220,15 @@ void Camera_Serialize(void) {}
 
 } // namespace
 
+void Camera_LateUpdateEntity(void *camera)
+{
+    // An object running the camera's LateUpdate on a player's camera at once (as ZipRope's LateUpdate does).
+    Entity *entity    = SceneInfo->entity;
+    SceneInfo->entity = static_cast<Entity *>(camera);
+    Camera_LateUpdate();
+    SceneInfo->entity = entity;
+}
+
 EntityCamera *Camera_SetTargetEntity(int32 screen, void *target)
 {
     // The first camera of the screen (all entities, as the original's loop).

@@ -228,6 +228,7 @@ set(SWM_S3K_CORES
     spikes.hpp:s3k_spikes::SpikesEntity,s3k_spikes::SpikesPlayer
     aiz_rock_pile.hpp:s3k_rock_pile::RockPileEntity,s3k_rock_pile::RockPlayer
     waterfall_platform.hpp:s3k_waterfall_platform::WaterfallEntity
+    zip_rope.hpp:s3k_zip_rope::ZipEntity,s3k_zip_rope::ZipPlayer
     aiz_fire.hpp:s3k_aiz_fire::FireEntity,s3k_aiz_fire::FirePlayer,s3k_aiz_fire::FireMarker
     aiz_fire_burn.hpp:s3k_aiz_burn::BurnEntity,s3k_aiz_burn::BurnDecoration,s3k_aiz_burn::BurnPlayer,s3k_aiz_burn::BurnBreath,s3k_aiz_burn::BurnPiece,s3k_aiz_burn::BurnSpark
     act_transfer.hpp:s3k_act_transfer::StoreEntity,s3k_act_transfer::TrailEntity,s3k_act_transfer::LeadPlayer,s3k_act_transfer::RestoreEntity,s3k_act_transfer::RestoreCamera,s3k_act_transfer::RestorePlayer,s3k_act_transfer::TakeoverLayers,s3k_act_transfer::TakeoverPlayer
@@ -276,6 +277,7 @@ add_library(swm_sonic3k STATIC
     src/sonic3k/Spikes.cpp
     src/sonic3k/AIZRockPile.cpp
     src/sonic3k/WaterfallPlatform.cpp
+    src/sonic3k/ZipRope.cpp
     src/sonic3k/AIZFire.cpp
     src/sonic3k/ActTransfer.cpp
     src/sonic3k/FireBreath.cpp

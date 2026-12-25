@@ -162,6 +162,8 @@ extern ObjectCamera *Camera;
 void Camera_Register();
 /** SetTargetEntity 0x1c2000: the first camera of @p screen follows @p target; returns that camera, or null. */
 EntityCamera *Camera_SetTargetEntity(int32 screen, void *target);
+/** The Camera's LateUpdate (0x1c1e40) run on @p camera now (for an object that moves its player late). */
+void Camera_LateUpdateEntity(void *camera);
 /** ShakeScreen 0x1c1f30: the first camera of @p screen shakes. */
 void Camera_ShakeScreen(int32 screen, int32 x, int32 y, int32 periodX, int32 periodY);
 
@@ -796,6 +798,26 @@ struct ObjectWaterfallPlatform {
 extern ObjectWaterfallPlatform *WaterfallPlatform;
 
 void WaterfallPlatform_Register();
+
+// ---------------------------------------------------------------------------------------------------
+// ZipRope: AIZ's vine that a player in the air grabs and slides down on, then swings round its end or burns and
+// falls away (the original's layout).
+// ---------------------------------------------------------------------------------------------------
+constexpr std::size_t kZipRopeEntitySize = 0x158;
+
+struct EntityZipRope {
+    RSDK_ENTITY
+    uint8 body[kZipRopeEntitySize - 0x5f]; // the original's +0x5f onwards, at the same offsets
+};
+static_assert(offsetof(EntityZipRope, body) == 0x5f - kHeaderShift, "the entity header must match the original layout");
+
+struct ObjectZipRope {
+    RSDK_OBJECT
+    uint16 aniFrames; // static +0x4: <zone folder>/SwingRope.bin
+};
+extern ObjectZipRope *ZipRope;
+
+void ZipRope_Register();
 /** One of FireBreath's Debris states (a bomb's, a flash's or a flame's) on @p debris: whether it is FireBreath's
  * (@p handled) and whether the debris was destroyed. */
 bool FireBreath_RunPiece(uint8 *debris, std::uint64_t state, bool *handled);

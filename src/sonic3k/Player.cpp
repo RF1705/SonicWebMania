@@ -1433,6 +1433,7 @@ void RegisterObjects()
     S3K_AIZFire_Register();
     FireBreath_Register();
     WaterfallPlatform_Register();
+    ZipRope_Register();
     S3K_AIZSetup_Register();
     Player_Register();
 }
