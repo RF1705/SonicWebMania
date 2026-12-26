@@ -33,7 +33,13 @@ constexpr std::size_t kPlayerAnimator = 0x140 - offsetof(Animator, frameID);
 
 struct ObjectPlayer {
     RSDK_OBJECT
-    uint16 sonicFrames;   // 3K_Players/Sonic.bin (the original's static +0x123c)
+    // The players' sprite sets (0x1e50a0, see player_sprites.hpp), at the original static's +0x123c..+0x1246.
+    uint16 sonicFrames;      // +0x123c
+    uint16 superSonicFrames; // +0x123e
+    uint16 tailsFrames;      // +0x1240
+    uint16 tailSpriteFrames; // +0x1242
+    uint16 knuxFrames;       // +0x1244
+    uint16 amyFrames;        // +0x1246
     uint16 sfxJump;       // +0x124c and on in the original static
     uint16 sfxRoll;
     uint16 sfxSkid;

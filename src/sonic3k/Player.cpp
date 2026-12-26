@@ -37,6 +37,7 @@
 #include "player_tube_roll.hpp"
 #include "player_state_air.hpp"
 #include "player_state_ground.hpp"
+#include "player_sprites.hpp"
 #include "player_update.hpp"
 
 #include <deque>
@@ -1090,10 +1091,10 @@ void Player_Create(void *data)
     context.zone_240        = Zone ? Zone->fgLayers : 0;
     context.zone_260        = Zone ? Zone->drawGroups[4] : 0; // Zone static +0x260: the players' draw group
     context.sprite_sonic    = Player->sonicFrames;
-    context.sprite_tails    = Player->sonicFrames; // Stand-in: Sonic's sprites for every character until 0x1e5b90 loads theirs.
-    context.sprite_tails_tail = Player->sonicFrames;
-    context.sprite_knuckles = Player->sonicFrames;
-    context.sprite_amy      = Player->sonicFrames;
+    context.sprite_tails    = Player->tailsFrames;
+    context.sprite_tails_tail = Player->tailSpriteFrames;
+    context.sprite_knuckles = Player->knuxFrames;
+    context.sprite_amy      = Player->amyFrames;
     context.saved_lives     = death.saved_lives;
     context.saved_score     = death.saved_score;
     context.saved_next_life = death.saved_score_extra_life;
@@ -1112,10 +1113,31 @@ void Player_Create(void *data)
         Player->leaderSlot = RSDK.GetEntitySlot(self);
 }
 
+/** 0x1e50a0: the sprite sets of the player's character (+0x1a8) for an S3K stage (kind 4), into the Player
+ * static, and the player's +0x36c. */
+void Player_LoadSprites(uint8 *player)
+{
+    int32 character = 0;
+    std::memcpy(&character, player + 0x1a8, 4);
+    const s3k_player_sprites::SpriteLoads sets = s3k_player_sprites::player_sprites(4, character);
+    for (int32 i = 0; i < sets.count; ++i) {
+        const uint16 frames = RSDK.LoadSpriteAnimation(sets.loads[i].path, SCOPE_STAGE);
+        switch (sets.loads[i].static_offset) {
+            case s3k_player_sprites::kSonic: Player->sonicFrames = frames; break;
+            case s3k_player_sprites::kSuperSonic: Player->superSonicFrames = frames; break;
+            case s3k_player_sprites::kTails: Player->tailsFrames = frames; break;
+            case s3k_player_sprites::kTailSprite: Player->tailSpriteFrames = frames; break;
+            case s3k_player_sprites::kKnuckles: Player->knuxFrames = frames; break;
+            default: Player->amyFrames = frames; break;
+        }
+    }
+    if (sets.set_36c)
+        std::memcpy(player + 0x36c, &sets.value_36c, 4);
+}
+
 void Player_StageLoad(void)
 {
-    // Stand-in for 0x1e5b90.
-    Player->sonicFrames    = RSDK.LoadSpriteAnimation("3K_Players/Sonic.bin", SCOPE_STAGE);
+    // Stand-in for 0x1e5b90 (the sprite sets are loaded with the players' placement below).
     Player->sfxJump        = RSDK.GetSfx("Global/Jump.wav");
     Player->sfxRoll        = RSDK.GetSfx("Global/Roll.wav");
     Player->sfxSkid        = RSDK.GetSfx("Global/Skidding.wav");
@@ -1148,6 +1170,7 @@ void Player_StageLoad(void)
         std::memcpy(&character, e + 0x1a8, 4);
         if (character & mask) {
             std::memcpy(e + 0x1a8, &leader, 4);
+            Player_LoadSprites(e);
             if (RSDK.GetEntitySlot(spawn) != 0)
                 RSDK.CopyEntity(RSDK.GetEntity(0), spawn, true);
         }
