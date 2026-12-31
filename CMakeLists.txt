@@ -190,7 +190,7 @@ add_library(${GAME_NAME} STATIC
 target_include_directories(${GAME_NAME} PRIVATE "${SWM_GAME_DIR}" "${SWM_GAME_DIR}/Objects")
 set_target_properties(${GAME_NAME} PROPERTIES OUTPUT_NAME Game)
 
-include(Sonic3) # optional: Sonic 3 & Knuckles' game logic from its own repository
+include(Sonic3) # Sonic 3 & Knuckles' game logic
 
 # ---------------------------------------------------------------------------
 # The engine. Its CMakeLists includes platforms/${PLATFORM}.cmake; this

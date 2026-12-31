@@ -136,7 +136,7 @@ the first-run screen is done as soon as a retro game can be played.
 
 | Pack | Where it comes from |
 |---|---|
-| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` in a build with Sonic 3 & Knuckles (see [below](#sonic-3--knuckles)) |
+| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` for Sonic 3 & Knuckles (see [below](#sonic-3--knuckles)) |
 | Earlier release | Sonic 1 and 2 (2013): `Data.rsdk` (Android: `Data.rsdk.xmf` in the APK). Sonic CD (2011): `Data.rsdk.xmf` from the mobile app's APK, or `Data.rsdk` from Steam |
 
 How each game plays depends on what you upload:
@@ -152,7 +152,7 @@ How each game plays depends on what you upload:
   its own, not from its packs. On the transfer page, **Sonic Origins audio** takes them from
   its `image/x64/raw/sound` folder (choose them all at once; the page keeps the ones it
   needs: `HITE_sfx.acb`, and `STH1`, `STH2`, `SCD` `_sfx.acb`, `_music.acb`, `_music.awb`,
-  about 380 MB in all; in a build with Sonic 3 & Knuckles also `STH3_sfx.acb`, `Music03_S3K.acb`,
+  and for Sonic 3 & Knuckles `STH3_sfx.acb`, `Music03_S3K.acb`,
   `Music03_S3K.awb`, about 520 MB in all) and **Convert all games**, or a single game's **Convert** button, has the TV write one pack per game,
   `<game>-origins-audio.rsdk` (about 30, 70 and 250 MB), next to the files (the section has its own choice of the TV or a USB drive, which
   starts as "Store packs and mods on"). The Plus menu's Settings can convert too (left and right choose the game). A
@@ -399,7 +399,7 @@ tools/                      rsdk_table.py (compare pack contents), rsdk_v3_conve
 cmake/WriteManifest.cmake       Homebrew Channel manifest for each release
 scripts/make-icon.py        draws the app icon and README logo (original pixel art with the name)
 cmake/RSDKPlatform-webOS.cmake   RSDK platform file (SDL2 backend, our main, static libstdc++)
-cmake/Sonic3.cmake               takes in Sonic 3 & Knuckles' game logic, if there is a checkout of it
+cmake/Sonic3.cmake               Sonic 3 & Knuckles' game logic (src/sonic3k), option SWM_SONIC3
 cmake/Sonic3GamePatch.cmake      then applies patches/sonic3-game.patch and the sound and sheet caches to the engine's copy
 cmake/PlusOptionsPatch.cmake     applies patches/plus-options.patch (one game's conversion, the mod windows' setting) and
                                  patches/player-devices.patch (the players' devices) to the engine's copy
@@ -419,10 +419,10 @@ Sonic Mania, Sonic the Hedgehog, Sonic CD and Sonic Origins are trademarks of SE
 
 ### Sonic 3 & Knuckles
 
-This repository holds only what the engine, the menus and the transfer page need for Sonic 3 & Knuckles; its game
-logic is kept in a repository of its own. A build takes it in from a checkout at `external/sonic3-decomp` or
-wherever `-DSWM_SONIC3_DIR=<folder>` points, and then lists the game after Sonic 2. Without one, the build has the
-same games as before.
+Sonic 3 & Knuckles has no legacy core: its game logic for the RSDKv5U engine is in `src/sonic3k` and is linked next to
+Sonic Mania's. It plays from Sonic Origins' `Sonic3ku.rsdk`, listed after Sonic 2 in the Games page, and is still being
+written: Angel Island, Hydrocity and Marble Garden can be played, the zones after them not yet. Its sound comes from
+Sonic Origins' audio files, once converted. `-DSWM_SONIC3=OFF` builds the port without the game.
 
 ### Which device plays which player
 

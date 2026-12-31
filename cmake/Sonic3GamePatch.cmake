@@ -167,9 +167,8 @@ void SWM_PreloadSpriteSheet(const char *filename)
 
 uint16 RSDK::LoadSpriteSheet(]==] _s3k_sprite "${_s3k_sprite}")
 file(WRITE "${_s3k_overlay}/RSDKv5/RSDK/Graphics/Sprite.cpp" "${_s3k_sprite}")
-# Its Sonic Origins audio table (names only), part of the game logic's checkout; without it the converter leaves the game out.
-set(SWM_S3K_AUDIO_TABLE "${SWM_SONIC3_DIR}/src/sonic3k/PlusOriginsTableSonic3.hpp" CACHE FILEPATH
-    "Sonic 3 & Knuckles' Sonic Origins audio table")
+# Its Sonic Origins audio table (names only), named by the game logic's CMakeLists.txt; without it the converter
+# leaves the game out.
 set(_s3k_table_copy "${_s3k_overlay}/RSDKv5/RSDK/Plus/PlusOriginsTableSonic3.hpp")
 if(EXISTS "${SWM_S3K_AUDIO_TABLE}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SWM_S3K_AUDIO_TABLE}")

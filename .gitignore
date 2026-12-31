@@ -1,4 +1,3 @@
 build*/
 dist/
 .DS_Store
-external/sonic3-decomp/
