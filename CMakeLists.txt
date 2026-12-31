@@ -190,6 +190,8 @@ add_library(${GAME_NAME} STATIC
 target_include_directories(${GAME_NAME} PRIVATE "${SWM_GAME_DIR}" "${SWM_GAME_DIR}/Objects")
 set_target_properties(${GAME_NAME} PROPERTIES OUTPUT_NAME Game)
 
+include(Sonic3) # optional: Sonic 3 & Knuckles' game logic from its own repository
+
 # ---------------------------------------------------------------------------
 # The engine. Its CMakeLists includes platforms/${PLATFORM}.cmake; this
 # relative path leads from its platforms/ folder to our platform file.
@@ -217,6 +219,10 @@ include(OriginsAudioTestPatch)
 add_subdirectory("${SWM_RSDK_DIR}" rsdk)
 
 target_link_libraries(RetroEngine ${GAME_NAME})
+if(SWM_HAS_SONIC3)
+    target_link_libraries(RetroEngine swm_sonic3k)
+    target_compile_definitions(RetroEngine PRIVATE SWM_HAS_SONIC3=1)
+endif()
 # Our launcher and port headers use C++17.
 set_target_properties(RetroEngine PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 

@@ -62,5 +62,10 @@ endif()
 # Origins sound extension compatibility; can share the audio test overlay.
 include(OriginsSfxExtensionPatch)
 
+# Sonic 3 & Knuckles in the Games page (after the SFX patch, sharing its overlay).
+if(SWM_HAS_SONIC3)
+    include(Sonic3GamePatch)
+endif()
+
 # One game's conversion, and the mod loader's windows as a setting (after the others, sharing their overlay).
 include(PlusOptionsPatch)

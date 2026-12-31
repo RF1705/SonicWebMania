@@ -136,7 +136,7 @@ the first-run screen is done as soon as a retro game can be played.
 
 | Pack | Where it comes from |
 |---|---|
-| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`) |
+| Sonic Origins | `Sonic1u.rsdk`, `Sonic2u.rsdk`, `SonicCDu.rsdk` from the game's install folder (`retro`); `Sonic3ku.rsdk` in a build with Sonic 3 & Knuckles (see [below](#sonic-3--knuckles)) |
 | Earlier release | Sonic 1 and 2 (2013): `Data.rsdk` (Android: `Data.rsdk.xmf` in the APK). Sonic CD (2011): `Data.rsdk.xmf` from the mobile app's APK, or `Data.rsdk` from Steam |
 
 How each game plays depends on what you upload:
@@ -152,7 +152,8 @@ How each game plays depends on what you upload:
   its own, not from its packs. On the transfer page, **Sonic Origins audio** takes them from
   its `image/x64/raw/sound` folder (choose them all at once; the page keeps the ones it
   needs: `HITE_sfx.acb`, and `STH1`, `STH2`, `SCD` `_sfx.acb`, `_music.acb`, `_music.awb`,
-  about 380 MB in all) and **Convert all games**, or a single game's **Convert** button, has the TV write one pack per game,
+  about 380 MB in all; in a build with Sonic 3 & Knuckles also `STH3_sfx.acb`, `Music03_S3K.acb`,
+  `Music03_S3K.awb`, about 520 MB in all) and **Convert all games**, or a single game's **Convert** button, has the TV write one pack per game,
   `<game>-origins-audio.rsdk` (about 30, 70 and 250 MB), next to the files (the section has its own choice of the TV or a USB drive, which
   starts as "Store packs and mods on"). The Plus menu's Settings can convert too (left and right choose the game). A
   retro game being played restarts when it is done; the uploaded files can then be
@@ -398,7 +399,10 @@ tools/                      rsdk_table.py (compare pack contents), rsdk_v3_conve
 cmake/WriteManifest.cmake       Homebrew Channel manifest for each release
 scripts/make-icon.py        draws the app icon and README logo (original pixel art with the name)
 cmake/RSDKPlatform-webOS.cmake   RSDK platform file (SDL2 backend, our main, static libstdc++)
-cmake/PlusOptionsPatch.cmake     applies patches/plus-options.patch to the engine's copy: one game's conversion, the mod windows' setting
+cmake/Sonic3.cmake               takes in Sonic 3 & Knuckles' game logic, if there is a checkout of it
+cmake/Sonic3GamePatch.cmake      then applies patches/sonic3-game.patch and the sound and sheet caches to the engine's copy
+cmake/PlusOptionsPatch.cmake     applies patches/plus-options.patch (one game's conversion, the mod windows' setting) and
+                                 patches/player-devices.patch (the players' devices) to the engine's copy
 cmake/SDL2WebOSBackport.cmake    bundles webosbrew's SDL-webOS 2.30 (remote keys, Back/Exit delivery)
 external/                   submodules: the engine and the game (the Plus forks), cpp-httplib, libogg, libtheora
 ```
@@ -412,6 +416,23 @@ apply to the whole repository. Builds must keep the Plus DLC off by default, may
 or used for profit, and may not include game assets.
 
 Sonic Mania, Sonic the Hedgehog, Sonic CD and Sonic Origins are trademarks of SEGA. This project is not affiliated with SEGA.
+
+### Sonic 3 & Knuckles
+
+This repository holds only what the engine, the menus and the transfer page need for Sonic 3 & Knuckles; its game
+logic is kept in a repository of its own. A build takes it in from a checkout at `external/sonic3-decomp` or
+wherever `-DSWM_SONIC3_DIR=<folder>` points, and then lists the game after Sonic 2. Without one, the build has the
+same games as before.
+
+### Which device plays which player
+
+**Player 1** and **Player 2** in the Plus menu's Settings choose each player's device: a controller, the
+TV remote (elsewhere the keyboard) or Automatic, the first one used. The page also names the device used
+last, to tell two apart. The choice is kept in `Plus.ini` (`player1Device`, `player2Device`) by the
+controller's model, so it survives reconnecting; while that controller is away, the player is on
+Automatic. Of two controllers of the same model, which is which is only remembered until the app closes.
+On Automatic, a controller takes player 1 from the remote as soon as one of its buttons is pressed
+(outside Sonic Mania, which assigns the devices in its own menus).
 
 ### Nintendo Switch Online SNES controller on webOS
 
@@ -433,6 +454,8 @@ This branch applies a small patch to a private build-directory copy of the pinne
 The converter reads the ACB sheet volume and static sequence command 0x0057, using an experimental linear raw/100 interpretation. It preserves those gains in a versioned HCA trailer, and retains stereo for newly converted two-channel effects. Existing HCA packs still work with the old gains and mono path. Unknown, malformed and randomized gain commands keep the old behavior. This is not a full CRIWARE runtime: multiple-track cues, AISACs, runtime category gain and the exact compact parameter curve are not reproduced.
 
 After installing a test build, run **Convert Sonic Origins audio** again using the original ACB/AWB files; the old converted pack lacks the metadata. Start with Music and Sound effects at 100% in the per-game profile, then compare Green Hill's music, waterfalls, rings and jumps against Origins. Personal volume controls still multiply the authored gain. Classic WAV/Ogg and Sonic Mania audio are unchanged.
+
+A stereo effect panned to one side carries its other side with it, as a mono one does: Origins' ring files sound almost only on the left, and the games pan every other ring to the right, which muted every second ring.
 
 Host-side metadata test: `c++ -std=c++17 -Wall -Wextra -Wpedantic -Ipatches tests/origins-gain.cpp -o /tmp/origins-gain-test && /tmp/origins-gain-test`.
 
