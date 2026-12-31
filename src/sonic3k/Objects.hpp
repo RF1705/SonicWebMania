@@ -92,6 +92,7 @@ void Player_JumpStart(uint8 *player);
 void Player_StartFlying(uint8 *player); // Tails takes off
 void Player_MakeAnew(uint8 *player);
 void Player_RunGravity(uint8 *player);
+bool32 Object_CheckTouch(const void *self, const Hitbox *hitbox, const void *other, const Hitbox *otherHitbox);
 bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox);
 bool32 Player_CheckBadnikTouch(uint8 *player, void *badnik, Hitbox *hitbox);
 bool32 Player_CheckBadnikBreak(uint8 *player, void *badnik, int32 destroy);

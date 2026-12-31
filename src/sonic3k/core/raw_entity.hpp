@@ -90,6 +90,7 @@ enum Cls : int {
     kOneWayDoor, kTwistedTubes, kTransportTube, kTrapDoor,
     kBowlingSpin,
     kLightManage, kLightbulb, kGravitonMobile, kCNZ2Outro,
+    kShellStar, kHalogen, kSparkle,
     kClassCount
 };
 

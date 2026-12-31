@@ -300,7 +300,7 @@ int RawGlue::touch_default(Ent p, Ent e, Box b)
     if (p.i32(0x304) != 0)
         return 0;
     Hitbox box{ b.left, b.top, b.right, b.bottom }, centre = {};
-    return RSDK.CheckObjectCollisionTouchBox(e.p, &box, p.p, &centre);
+    return Object_CheckTouch(e.p, &box, p.p, &centre);
 }
 void RawGlue::grow(Ent e, int off, std::uint64_t address)
 {

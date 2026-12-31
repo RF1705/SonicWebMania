@@ -1928,7 +1928,7 @@ bool32 Player_CheckCollisionTouch(uint8 *player, void *entity, Hitbox *hitbox)
     if (!box)
         box = RSDK.GetHitbox(reinterpret_cast<Animator *>(player + kAnimator), 0);
     static Hitbox zero = {};
-    return RSDK.CheckObjectCollisionTouchBox(entity, hitbox, player, box ? box : &zero);
+    return Object_CheckTouch(entity, hitbox, player, box ? box : &zero);
 }
 
 bool32 Player_CheckCollisionPlatform(uint8 *player, void *entity, Hitbox *hitbox)

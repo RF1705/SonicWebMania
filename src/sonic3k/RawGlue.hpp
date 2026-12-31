@@ -258,7 +258,7 @@ struct RawGlue {
     int touch_boxes(Ent e, s3k_raw::Box b, Ent p, s3k_raw::Box pb)
     {
         Hitbox own{ b.left, b.top, b.right, b.bottom }, his{ pb.left, pb.top, pb.right, pb.bottom };
-        return RSDK.CheckObjectCollisionTouchBox(e.p, &own, p.p, &his);
+        return Object_CheckTouch(e.p, &own, p.p, &his);
     }
     int atan2(std::int32_t x, std::int32_t y) { return RSDK.ATan2(x, y); }
     void hit(Ent p, Ent e) { Player_CheckHit(p.p, e.i32(8)); }
@@ -507,8 +507,8 @@ void HCZ_Register();
 void MGZ_Register();
 
 /** Carnival Night (CNZ.cpp): S3K_CNZSetup, CircleBumper, Balloon, BoostRing, TriangleBump, Cannon, WireCylinder, StripedPole,
- * JumpInflator, Barrel, OneWayDoor, TwistedTubes, TransportTube, TrapDoor, BowlingSpin, LightManage, Lightbulb, GravitonMobile and
- * S3K_CNZ2Outro. */
+ * JumpInflator, Barrel, OneWayDoor, TwistedTubes, TransportTube, TrapDoor, BowlingSpin, LightManage, Lightbulb, GravitonMobile,
+ * S3K_CNZ2Outro, ShellStar, Halogen and Sparkle. */
 void CNZ_Register();
 
 /** The flight to Angel Island and Knuckles there (AIZIntro.cpp): Tornado and Emerald. */

@@ -3,6 +3,7 @@
 #include "EntityLayout.hpp"
 
 #include "cnz_act2.hpp"
+#include "cnz_badniks.hpp"
 #include "cnz_barrel.hpp"
 #include "cnz_bowling.hpp"
 #include "cnz_bumpers.hpp"
@@ -16,6 +17,7 @@ namespace s3k {
 namespace {
 
 using namespace s3k_raw;
+namespace cb = s3k_cnz_badniks;
 namespace cn = s3k_cnz;
 namespace hz = s3k_hcz;
 
@@ -23,6 +25,7 @@ RawGlue w;
 
 uint8 Id(Cls c) { return static_cast<uint8>(w.id(c)); }
 std::int64_t Data(void *data) { return static_cast<std::int64_t>(reinterpret_cast<std::intptr_t>(data)); }
+void Direction_Serialize(Cls c) { RSDK.SetEditableVar(VAR_UINT8, "direction", Id(c), s3k_layout::host(cb::kSide)); }
 
 } // namespace
 
@@ -170,6 +173,18 @@ void CNZ_Register()
     RegisterRaw<0xc0>(
         kCNZ2Outro, "S3K_CNZ2Outro", 0x10, [] { cn::outro_update(RawSelf(), w); }, nullptr, [] { cn::outro_draw(RawSelf(), w); },
         [](void *data) { cn::outro_create(RawSelf(), static_cast<std::uint64_t>(Data(data)), w); }, [] { cn::outro_stage_load(w); }, nullptr, nullptr);
+    RegisterRaw<0x98>(
+        kShellStar, "ShellStar", 0x16, [] { cb::shell_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), cb::kShellSprite); },
+        [](void *data) { cb::shell_create(RawSelf(), static_cast<int>(Data(data)), w); }, [] { cb::shell_stage_load(w); },
+        [] { Direction_Serialize(kShellStar); }, [](ObjectRaw *object) { KeepHeader(object, s3k_badniks::frames14_static_load); });
+    RegisterRaw<0xd8>(
+        kHalogen, "Halogen", 0xe, [] { cb::lamp_update(RawSelf(), w); }, nullptr, [] { cb::lamp_draw(RawSelf(), w); },
+        [](void *) { cb::lamp_create(RawSelf(), w); }, [] { cb::lamp_stage_load(w); }, [] { Direction_Serialize(kHalogen); },
+        [](ObjectRaw *object) { KeepHeader(object, s3k_badniks::puff_static_load); });
+    RegisterRaw<0xb0>(
+        kSparkle, "Sparkle", 0x20, [] { cb::spark_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), cb::kSparkSprite); },
+        [](void *data) { cb::spark_create(RawSelf(), static_cast<int>(Data(data)), w); }, [] { cb::spark_stage_load(w); },
+        [] { Direction_Serialize(kSparkle); }, [](ObjectRaw *object) { KeepHeader(object, cb::spark_static_load); });
 }
 
 } // namespace s3k

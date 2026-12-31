@@ -224,6 +224,15 @@ const std::int32_t *ZoneAnimals()
 
 } // namespace
 
+bool32 Object_CheckTouch(const void *self, const Hitbox *hitbox, const void *other, const Hitbox *otherHitbox)
+{
+    s3k_object_collision::ObjectEntity a, b;
+    LoadBody(a, static_cast<const uint8 *>(self));
+    LoadBody(b, static_cast<const uint8 *>(other));
+    using Box = s3k_object_collision::Hitbox;
+    return s3k_object_collision::check_touch(&a, reinterpret_cast<const Box *>(hitbox), &b, reinterpret_cast<const Box *>(otherHitbox));
+}
+
 bool32 Player_CheckBadnikTouch(uint8 *player, void *badnik, Hitbox *hitbox)
 {
     TouchGlue glue;
