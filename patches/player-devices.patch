@@ -1,0 +1,422 @@
+--- a/RSDKv5/RSDK/Input/Input.cpp
++++ b/RSDKv5/RSDK/Input/Input.cpp
+@@ -223,6 +223,10 @@
+         ++videoSettings.dimTimer;
+ #endif
+ 
++#if RETRO_USE_PLUS
++    RSDK::Plus::AssignPlayerDevices(); // (Plus) The devices chosen in its settings.
++#endif
++
+     for (int32 i = 0; i < PLAYER_COUNT; ++i) {
+         int32 assign = inputSlots[i];
+         if (assign && assign != INPUT_UNASSIGNED) {
+--- a/RSDKv5/RSDK/Plus/Plus.cpp
++++ b/RSDKv5/RSDK/Plus/Plus.cpp
+@@ -20,6 +20,8 @@
+ //   touchOpacity=100       their opacity, in percent (0 hides them)
+ //   updateCheck=1          look for a newer release at start (desktop, PlusUpdate.cpp)
+ //   modWindows=0           the mod loader's windows show as mods load
++//   player1Device=         player 1's device, empty for Automatic (see PlusInput.cpp)
++//   player2Device=         player 2's
+ //   ; end                  marks the end (see SaveConfig())
+ 
+ #include <atomic>
+@@ -48,6 +50,7 @@
+     int32 touchOpacity   = 100; ///< Percent, a multiple of kTouchOpacityStep.
+     bool updateCheck     = true; ///< Look for a newer release at start (PlusUpdate.cpp).
+     bool modWindows      = false; ///< The mod loader's windows show as mods load (ModAPI.cpp).
++    std::string playerDevice[2];          ///< The devices of players 1 and 2, "" for Automatic (PlusInput.cpp).
+ };
+ 
+ /** The opacity choices of the touch controls, in percent. */
+@@ -192,6 +195,10 @@
+             plus.config.updateCheck = ParseBool(value);
+         else if (key == "modWindows")
+             plus.config.modWindows = ParseBool(value);
++        else if (key == "player1Device")
++            plus.config.playerDevice[0] = value;
++        else if (key == "player2Device")
++            plus.config.playerDevice[1] = value;
+         else if (key == "touchOpacity") {
+             // Clamped and snapped to the menu's steps.
+             const int32 opacity       = atoi(value.c_str());
+@@ -218,6 +225,8 @@
+     text += "touchOpacity=" + std::to_string(plus.config.touchOpacity) + "\n";
+     text += std::string("updateCheck=") + (plus.config.updateCheck ? "1" : "0") + "\n";
+     text += std::string("modWindows=") + (plus.config.modWindows ? "1" : "0") + "\n";
++    text += "player1Device=" + plus.config.playerDevice[0] + "\n";
++    text += "player2Device=" + plus.config.playerDevice[1] + "\n";
+     text += std::string(kConfigEndLine) + "\n";
+ 
+     PackFile out(UserPath(kConfigName), "wb");
+@@ -325,6 +334,7 @@
+ } // namespace Plus
+ } // namespace RSDK
+ 
++#include "PlusInput.cpp"
+ #include "PlusAudio.cpp"
+ #include "PlusRetro.cpp"
+ #include "PlusUpdate.cpp"
+--- a/RSDKv5/RSDK/Plus/Plus.hpp
++++ b/RSDKv5/RSDK/Plus/Plus.hpp
+@@ -102,6 +102,14 @@
+  */
+ void ShareInputWithPlayer1();
+ 
++/**
++ * Called by ProcessInput() before the players read their devices: gives
++ * players 1 and 2 the devices chosen in Settings (Plus.ini's player1Device
++ * and player2Device); on Automatic, a controller used takes player 1 from the
++ * keyboard outside Sonic Mania, which assigns them itself (PlusInput.cpp).
++ */
++void AssignPlayerDevices();
++
+ /** True when a game switch chosen in the Plus menu waits to be applied (outside the menu). */
+ bool32 SwitchPending();
+ 
+--- a/RSDKv5/RSDK/Plus/PlusInput.cpp
++++ b/RSDKv5/RSDK/Plus/PlusInput.cpp
+@@ -0,0 +1,276 @@
++// =====================
++// Plus: the players' devices
++// =====================
++//
++// Included by Plus.cpp. Settings' "Player 1" and "Player 2": the device each
++// player uses, "Automatic" (the engine's way: the first one used) or one
++// chosen. A controller is kept in Plus.ini by its SDL GUID (its model), as it
++// is a new device each time it connects; of two of the same model, a player
++// keeps the one they have. While the chosen device is not there the player is
++// on Automatic, so nobody is locked out.
++
++namespace RSDK
++{
++namespace Plus
++{
++
++/** A device the menu offers. */
++struct PlayerDevice {
++    std::string key;  ///< As Plus.ini keeps it: "" (Automatic), "keyboard" or "pad:<GUID>:<name>".
++    std::string name; ///< As the menu shows it.
++    uint32 id = 0;    ///< The engine's device, 0 when it is not connected.
++};
++
++/** The players the settings are for. */
++const int32 kChoosingPlayers = 2;
++
++/** The very device chosen in the menu this session, to tell two controllers of a model apart. */
++uint32 chosenDevice[kChoosingPlayers] = {};
++
++bool IsPad(const InputDevice *device) { return device && ((device->gamepadType >> 8) & 0xff) == DEVICE_TYPE_CONTROLLER; }
++
++/** @p device as Plus.ini keeps it, "" for one the menu does not offer. */
++std::string DeviceKey(InputDevice *device)
++{
++    if (!device || !device->active)
++        return "";
++    uint32 keyboard = 0;
++    char keyboardName[] = "KBDevice0"; // The first player's keys: the TV remote's too.
++    GenerateHashCRC(&keyboard, keyboardName);
++    if (device->id == keyboard)
++        return "keyboard";
++#if RETRO_INPUTDEVICE_SDL2
++    if (((device->gamepadType >> 16) & 0xff) == DEVICE_API_SDL2) {
++        SDL_GameController *pad = static_cast<SKU::InputDeviceSDL *>(device)->controllerPtr;
++        if (!pad)
++            return "";
++        char guid[33] = {};
++        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(SDL_GameControllerGetJoystick(pad)), guid, sizeof(guid));
++        const char *name = SDL_GameControllerName(pad);
++        return std::string("pad:") + guid + ":" + (name ? name : "Controller");
++    }
++#endif
++    return "";
++}
++
++/** The part of a key that identifies the device: a controller's name may change with its mapping. */
++std::string KeyIdentity(const std::string &key) { return key.compare(0, 4, "pad:") == 0 ? key.substr(0, key.find(':', 4)) : key; }
++
++/** A key as the menu shows it, short enough for its line. */
++std::string KeyName(const std::string &key)
++{
++    if (key.empty())
++        return "Automatic";
++    if (key == "keyboard") {
++#ifdef __WEBOS__
++        return "TV remote";
++#else
++        return "Keyboard";
++#endif
++    }
++    const size_t colon = key.find(':', 4);
++    std::string name   = colon == std::string::npos ? "Controller" : key.substr(colon + 1);
++    for (const char *maker : { "Nintendo Switch Online ", "Nintendo ", "Sony Interactive Entertainment ", "Microsoft " }) {
++        if (name.compare(0, strlen(maker), maker) == 0 && name.size() > strlen(maker)) {
++            name = name.substr(strlen(maker));
++            break;
++        }
++    }
++    const size_t longest = 24;
++    return name.size() > longest ? name.substr(0, longest - 2) + ".." : name;
++}
++
++/** The devices to choose from now: Automatic, the keyboard, the controllers connected and those saved. */
++std::vector<PlayerDevice> PlayerDevices()
++{
++    std::vector<PlayerDevice> devices(1);
++    devices[0].name = KeyName("");
++    for (int32 pass = 0; pass < 2; ++pass) { // The keyboard first.
++        for (int32 i = 0; i < inputDeviceCount; ++i) {
++            const std::string key = DeviceKey(inputDeviceList[i]);
++            if (key.empty() || (key == "keyboard") != (pass == 0))
++                continue;
++            PlayerDevice device;
++            device.key  = key;
++            device.name = KeyName(key);
++            device.id   = inputDeviceList[i]->id;
++            int32 same  = 1;
++            for (const PlayerDevice &other : devices) same += KeyIdentity(other.key) == KeyIdentity(key) ? 1 : 0;
++            if (same > 1)
++                device.name += " " + std::to_string(same);
++            devices.push_back(device);
++        }
++    }
++    for (const std::string &key : plus.config.playerDevice) {
++        bool listed = false;
++        for (const PlayerDevice &device : devices) listed |= KeyIdentity(device.key) == KeyIdentity(key);
++        if (!listed) {
++            PlayerDevice device;
++            device.key  = key;
++            device.name = KeyName(key);
++            devices.push_back(device);
++        }
++    }
++    return devices;
++}
++
++/** The slot @p id is in, -1 for none. */
++int32 SlotOfDevice(uint32 id)
++{
++    for (int32 slot = 0; slot < PLAYER_COUNT; ++slot) {
++        if ((uint32)inputSlots[slot] == id)
++            return slot;
++    }
++    return -1;
++}
++
++/** The connected device @p player chose, 0 for Automatic or when it is not there. @p taken is the other player's. */
++uint32 ChosenDevice(int32 player, uint32 taken)
++{
++    const std::string wanted = KeyIdentity(plus.config.playerDevice[player]);
++    if (wanted.empty())
++        return 0;
++    uint32 found = 0;
++    for (int32 i = 0; i < inputDeviceCount; ++i) {
++        InputDevice *device = inputDeviceList[i];
++        if (!device || device->id == taken || KeyIdentity(DeviceKey(device)) != wanted)
++            continue;
++        if (device->id == chosenDevice[player])
++            return device->id;
++        // Not one the other player chose for themselves; nor, while this player's own is away, one another uses.
++        const int32 slot = SlotOfDevice(device->id);
++        const bool used  = slot >= 0 && slot != player;
++        if (!found && device->id != chosenDevice[1 - player] && !(used && chosenDevice[player]))
++            found = device->id;
++    }
++    if (found)
++        chosenDevice[player] = found; // Kept from here on, whichever others of its model come and go.
++    return found;
++}
++
++/** Gives @p id to the player of @p slot; a player who had it goes back to Automatic. */
++void GiveDevice(int32 slot, uint32 id)
++{
++    if ((uint32)inputSlots[slot] == id && inputSlotDevices[slot] == InputDeviceFromID(id))
++        return;
++    for (int32 other = 0; other < PLAYER_COUNT; ++other) {
++        if (other == slot || (uint32)inputSlots[other] == id)
++            AssignInputSlotToDevice((uint8)(other + 1), (uint32)INPUT_AUTOASSIGN);
++    }
++    AssignInputSlotToDevice((uint8)(slot + 1), id);
++}
++
++/** Whether a button of @p device is held (a worn stick is never quite still). */
++bool PadUsed(InputDevice *device)
++{
++#if RETRO_INPUTDEVICE_SDL2
++    if (device && ((device->gamepadType >> 16) & 0xff) == DEVICE_API_SDL2)
++        return static_cast<SKU::InputDeviceSDL *>(device)->buttonMasks != 0;
++#endif
++    return false;
++}
++
++bool PlayerDeviceChosen()
++{
++    const uint32 first = ChosenDevice(0, 0);
++    return first || ChosenDevice(1, first);
++}
++
++void AssignPlayerDevices()
++{
++    uint32 chosen[kChoosingPlayers] = {};
++    chosen[0] = ChosenDevice(0, 0);
++    chosen[1] = ChosenDevice(1, chosen[0]);
++
++    // Sonic Mania's own menus say which players take part, and assign the
++    // devices again; the other games leave that to the engine.
++    const bool mania = CurrentGameId() == kManiaId;
++    if (!mania) {
++        // A device that is gone, which would come back as a new one: its player takes the next one used.
++        for (int32 slot = 0; slot < PLAYER_COUNT; ++slot) {
++            const int32 id = inputSlots[slot];
++            if (id != INPUT_NONE && id != INPUT_AUTOASSIGN && id != INPUT_UNASSIGNED && !InputDeviceFromID((uint32)id))
++                AssignInputSlotToDevice((uint8)(slot + 1), (uint32)INPUT_AUTOASSIGN);
++        }
++    }
++
++    for (int32 player = 0; player < kChoosingPlayers; ++player) {
++        if (chosen[player] && inputSlots[player] != INPUT_NONE && inputSlots[player] != INPUT_UNASSIGNED)
++            GiveDevice(player, chosen[player]);
++    }
++
++    // On Automatic, player 1 plays with the controller: a game started with the TV's remote (a keyboard) would
++    // give the controller to player 2.
++    if (mania || chosen[0] || IsPad(InputDeviceFromID((uint32)inputSlots[0])))
++        return;
++    for (int32 i = 0; i < inputDeviceCount; ++i) {
++        InputDevice *device = inputDeviceList[i];
++        // Another player's only from the keyboard: not while player 1's own controller is away.
++        if (device && device->active && !device->disabled && device->id != chosen[1] && PadUsed(device)
++            && (InputDeviceFromID((uint32)inputSlots[0]) || SlotOfDevice(device->id) < 0)) {
++            GiveDevice(0, device->id);
++            return;
++        }
++    }
++}
++
++/** The place in @p devices of what @p player chose. */
++int32 PlayerDeviceIndex(int32 player, const std::vector<PlayerDevice> &devices)
++{
++    const std::string wanted = KeyIdentity(plus.config.playerDevice[player]);
++    int32 found              = 0;
++    for (int32 i = 1; i < (int32)devices.size() && !wanted.empty(); ++i) {
++        if (KeyIdentity(devices[i].key) != wanted)
++            continue;
++        if (devices[i].id && devices[i].id == chosenDevice[player])
++            return i;
++        if (!found)
++            found = i;
++    }
++    return found;
++}
++
++/** What the menu shows for @p player. */
++std::string PlayerDeviceText(int32 player)
++{
++    const std::vector<PlayerDevice> devices = PlayerDevices();
++    const PlayerDevice &device              = devices[PlayerDeviceIndex(player, devices)];
++    return device.name + (device.key.empty() || device.id ? "" : " (off)");
++}
++
++/** Chooses the next (@p direction 1) or previous (-1) device for @p player, past the one the other player chose. */
++void StepPlayerDevice(int32 player, int32 direction)
++{
++    const std::vector<PlayerDevice> devices = PlayerDevices();
++    const int32 count                       = (int32)devices.size();
++    const int32 taken                       = PlayerDeviceIndex(1 - player, devices);
++    int32 index                             = PlayerDeviceIndex(player, devices);
++    do
++        index = (index + direction + count) % count;
++    while (index && index == taken);
++    const PlayerDevice &device = devices[index];
++    // Back on Automatic: whoever is used next, not still the device chosen before.
++    if (device.key.empty() && chosenDevice[player] && (uint32)inputSlots[player] == chosenDevice[player])
++        AssignInputSlotToDevice((uint8)(player + 1), (uint32)INPUT_AUTOASSIGN);
++    plus.config.playerDevice[player] = device.key;
++    chosenDevice[player]             = device.id;
++    SaveConfig();
++}
++
++/** The device used last, as the menu lists it: to tell which is which. */
++std::string LastUsedDeviceText()
++{
++    static uint32 last = 0;
++    for (int32 i = 0; i < inputDeviceCount; ++i) {
++        if (inputDeviceList[i] && inputDeviceList[i]->anyPress && !DeviceKey(inputDeviceList[i]).empty())
++            last = inputDeviceList[i]->id;
++    }
++    for (const PlayerDevice &device : PlayerDevices()) {
++        if (device.id && device.id == last)
++            return device.name;
++    }
++    return "";
++}
++
++} // namespace Plus
++} // namespace RSDK
+--- a/RSDKv5/RSDK/Plus/PlusMenu.cpp
++++ b/RSDKv5/RSDK/Plus/PlusMenu.cpp
+@@ -453,6 +453,8 @@
+     SETTING_SIMILARMUSIC,
+     SETTING_REMIXES,
+     SETTING_MODWINDOWS,
++    SETTING_PLAYER1,
++    SETTING_PLAYER2,
+     SETTING_TOUCHCONTROLS,
+     SETTING_TOUCHOPACITY,
+     SETTING_DISPLAY,
+@@ -464,7 +466,7 @@
+ std::vector<SettingsItem> SettingsItems()
+ {
+     std::vector<SettingsItem> items = { SETTING_PLUSDLC, SETTING_ORIGINSAUDIO, SETTING_ORIGINSVIDEO, SETTING_MANIAAUDIO, SETTING_SIMILARMUSIC, SETTING_REMIXES,
+-                                        SETTING_MODWINDOWS };
++                                        SETTING_MODWINDOWS, SETTING_PLAYER1, SETTING_PLAYER2 };
+     if (TouchControlsAvailable()) {
+         items.push_back(SETTING_TOUCHCONTROLS);
+         items.push_back(SETTING_TOUCHOPACITY);
+@@ -527,6 +529,8 @@
+             case SETTING_SIMILARMUSIC: items.push_back(std::string("Similar Mania music: ") + OnOff(SimilarMusicEnabled())); break;
+             case SETTING_REMIXES: items.push_back(std::string("Sonic Mania remixes: ") + OnOff(RemixesEnabled())); break;
+             case SETTING_MODWINDOWS: items.push_back(std::string("Mod loading messages: ") + OnOff(ModWindowsEnabled())); break;
++            case SETTING_PLAYER1: items.push_back("Player 1: " + PlayerDeviceText(0)); break;
++            case SETTING_PLAYER2: items.push_back("Player 2: " + PlayerDeviceText(1)); break;
+             case SETTING_TOUCHCONTROLS: items.push_back(std::string("Touch controls: ") + OnOff(TouchControlsShown())); break;
+             case SETTING_TOUCHOPACITY: items.push_back("Touch controls opacity: " + std::to_string(TouchOpacity()) + "%"); break;
+             case SETTING_DISPLAY: items.push_back(std::string("Display: ") + (FullScreen() ? "Full screen" : "Windowed")); break;
+@@ -578,6 +582,14 @@
+                    "remix even when the earlier release's pack has the original.";
+             break;
+         case SETTING_MODWINDOWS: note = "The blue windows that name each mod as it loads, at start and when the game changes."; break;
++        case SETTING_PLAYER1:
++        case SETTING_PLAYER2:
++            note = "The device this player uses; left and right change it. Automatic takes the first one used.";
++            if (selected == SETTING_PLAYER2)
++                note += " For games with a second player.";
++            if (!LastUsedDeviceText().empty())
++                note += " Used last: " + LastUsedDeviceText() + ".";
++            break;
+         case SETTING_TOUCHCONTROLS: note = "A pad and buttons over the game. The button at the top right also shows and hides them."; break;
+         case SETTING_TOUCHOPACITY: note = "Left and right change it; at 0% the controls still work, unseen."; break;
+         case SETTING_DISPLAY: note = "Switches between a window and the whole screen, and remembers it. Alt+Enter switches too."; break;
+@@ -644,6 +656,8 @@
+                 SetRemixesEnabled(!RemixesEnabled());
+             break;
+         case SETTING_MODWINDOWS: SetModWindowsEnabled(!ModWindowsEnabled()); break;
++        case SETTING_PLAYER1: StepPlayerDevice(0, input.left ? -1 : 1); break;
++        case SETTING_PLAYER2: StepPlayerDevice(1, input.left ? -1 : 1); break;
+         case SETTING_TOUCHCONTROLS: SetTouchControlsShown(!TouchControlsShown()); break;
+         case SETTING_TOUCHOPACITY: StepTouchOpacity(input.left ? -1 : 1); break;
+         case SETTING_DISPLAY: RequestWindowModeToggle(); break;
+--- a/RSDKv5/RSDK/Plus/PlusRetro.cpp
++++ b/RSDKv5/RSDK/Plus/PlusRetro.cpp
+@@ -708,6 +708,10 @@
+     if (engine.version == 5)
+         return;
+ 
++    // A device was chosen for a player in Settings: each has their own.
++    if (PlayerDeviceChosen())
++        return;
++
+     // The devices have written what they hold into CONT_ANY ("press" holds the
+     // raw state until ProcessInput() turns it into press and down).
+     const ControllerState &any = controller[CONT_ANY];
