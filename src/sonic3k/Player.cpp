@@ -37,6 +37,9 @@
 #include "SceneGlobals.hpp"
 #include "player_update.hpp"
 #include "big_shaker.hpp"
+#include "cnz_carriers.hpp"
+#include "cnz_setup.hpp"
+#include "cnz_tubes.hpp"
 #include "hcz_badniks.hpp"
 #include "hcz_bars.hpp"
 #include "hcz_flood.hpp"
@@ -1565,6 +1568,35 @@ void Glue::Dispatch(std::uint64_t callback)
             s3k_slides::sliding(s3k_raw::Ent{ e }, moves);
             break;
         }
+        case s3k_cnz::kOffCylinder: { // in the air as ever, in the tile mode the WireCylinder left him
+            const std::int32_t mode = self->tileCollisions;
+            Dispatch(sp::kStateAir);
+            self->tileCollisions = mode;
+            break;
+        }
+        case s3k_cnz::kOnCylinder: {
+            RawGlue raw;
+            s3k_cnz::on_cylinder_state(s3k_raw::Ent{ e }, raw);
+            break;
+        }
+        case s3k_cnz::kInTube: { // in Carnival Night's tubes
+            RawGlue raw;
+            s3k_cnz::in_tube_state(s3k_raw::Ent{ e }, raw);
+            break;
+        }
+        case s3k_cnz::kLanded:
+        case s3k_cnz::kTailsLanded:
+        case s3k_cnz::kTailsLeaves: { // how the players come into Carnival Night
+            RawGlue raw;
+            const s3k_raw::Ent p{ e };
+            if (callback == s3k_cnz::kLanded)
+                s3k_cnz::landed_state(p, raw);
+            else if (callback == s3k_cnz::kTailsLanded)
+                s3k_cnz::tails_landed_state(p, raw);
+            else
+                s3k_cnz::tails_leaves_state(p, raw);
+            break;
+        }
         case sp::kStateStatic: break; // only its debug name
         default: ReportMissingState(callback); break;
     }
@@ -2088,6 +2120,12 @@ void Player_DisableInputs(uint8 *player, bool park)
     store(p, player);
 }
 
+void Player_CarryLeader(uint8 *tails)
+{
+    Glue glue(reinterpret_cast<EntityPlayer *>(tails));
+    RunCarry(glue);
+}
+
 void Player_MoveBy(uint8 *player, std::int32_t vx, std::int32_t vy)
 {
     EntityPlayer *self = reinterpret_cast<EntityPlayer *>(player);
@@ -2237,6 +2275,7 @@ void RegisterObjects()
     AIZIntro_Register();
     HCZ_Register();
     MGZ_Register();
+    CNZ_Register();
     Cylinder_Register();
     ThreePath_Register();
     S3K_AIZSetup_Register();

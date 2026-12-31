@@ -86,6 +86,9 @@ enum Cls : int {
     kHarisenbo, kTogemane, kSpring,
     kFXTileModifier, kDrillMobile, kTilePlatform, kYoyoPulley,
     kCircleBumper, kBalloon, kBoostRing, kTriangleBump,
+    kCannon, kWireCylinder, kStripedPole, kJumpInflator, kBarrel, kCNZSetup,
+    kOneWayDoor, kTwistedTubes, kTransportTube, kTrapDoor,
+    kBowlingSpin,
     kClassCount
 };
 

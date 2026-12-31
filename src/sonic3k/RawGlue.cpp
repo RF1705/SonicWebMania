@@ -12,6 +12,7 @@
 #include "EntityLayout.hpp"
 #include "generic_trigger.hpp"
 #include "gusher.hpp"
+#include "cnz_setup.hpp"
 #include "hcz_flood.hpp"
 #include "mgz_act2.hpp"
 #include "mgz_setup.hpp"
@@ -54,6 +55,8 @@ uint16 ZoneSprites(const char *file)
         folder = "3K_HCZ/";
     if (RSDK.CheckSceneFolder("3K_MGZ"))
         folder = "3K_MGZ/";
+    if (RSDK.CheckSceneFolder("3K_CNZ"))
+        folder = "3K_CNZ/";
     return RSDK.LoadSpriteAnimation((std::string(folder) + file).c_str(), SCOPE_STAGE);
 }
 
@@ -80,6 +83,7 @@ uint8 *RawGlue::ZoneFields::at(int off)
         case 0x242: return reinterpret_cast<uint8 *>(&Zone->fgLayer);
         case 0x244: return reinterpret_cast<uint8 *>(&Zone->highLayer);
         case 0x246: return reinterpret_cast<uint8 *>(&Zone->moveLayer);
+        case 0x250: return reinterpret_cast<uint8 *>(&Zone->highLayers);
         case 0x254: return reinterpret_cast<uint8 *>(&Zone->moveLayers);
         default: return Unknown("the Zone's static", off);
     }
@@ -191,6 +195,10 @@ Ref<std::int32_t> RawGlue::layer(int i, int off)
     TileLayer *layer = RSDK.GetTileLayer(static_cast<uint16>(i));
     if (!layer)
         return { Unknown("a missing tile layer", off) };
+    if (off == 0xc)
+        return { reinterpret_cast<uint8 *>(&layer->position.x) };
+    if (off == 0x10)
+        return { reinterpret_cast<uint8 *>(&layer->position.y) };
     if (off == 0x14)
         return { reinterpret_cast<uint8 *>(&layer->parallaxFactor) };
     if (off == 0x18)
@@ -345,6 +353,8 @@ void RawGlue::run_zone_state(Ent)
         HCZ_Act2End();
     else if (Zone->actEnd.callback == kMGZActEnd)
         MGZ_ActEnd();
+    else if (Zone->actEnd.callback == kCNZActEnd)
+        CNZ_ActEnd();
     else
         MGZ_Act2End(Zone->actEnd.callback);
 }
@@ -396,6 +406,36 @@ Ref<std::uint8_t> RawGlue::pause_allowed()
     return { &pause };
 }
 
+void RawGlue::move_on(Ent p, std::int32_t vx, std::int32_t vy)
+{
+    // Who is held has no tile mode of his own, but the original's move collides all the same.
+    const std::int32_t mode = p.i32(0x48);
+    p.i32(0x48)             = 1;
+    Player_MoveBy(p.p, vx, vy);
+    p.i32(0x48) = mode;
+}
+void RawGlue::palette_blend(int bank, int index, std::uint32_t a, std::uint32_t b, int part)
+{
+    color from = a, to = b;
+    RSDK.BlendColors(static_cast<uint8>(bank), &from, &to, part, index, 1);
+}
+s3k_raw::Box RawGlue::inner_box(Ent p)
+{
+    const Hitbox *over;
+    std::memcpy(&over, p.p + 0x1a0, sizeof(over));
+    return over ? Box{ over->left, over->top, over->right, over->bottom } : hitbox(p, 0x138);
+}
+void RawGlue::history_from(Ent p)
+{
+    s3k_player_input::SidekickStatic &sidekick = Player->sidekick;
+    sidekick.target_x = p.i32(8);
+    sidekick.target_y = p.i32(0xc);
+    for (auto &place : sidekick.pos) {
+        place[0] = p.i32(8);
+        place[1] = p.i32(0xc);
+    }
+}
+
 void RawGlue::run_trigger(std::uint64_t callback, Ent e)
 {
     namespace gt = s3k_generic_trigger;
@@ -408,6 +448,9 @@ void RawGlue::run_trigger(std::uint64_t callback, Ent e)
         case s3k_screw::kTriggerBoss: HCZ_SpawnBoss(); break;
         case s3k_mgz::kTriggerFall: s3k_mgz::trigger_fall(*this); break;
         case s3k_mgz::kTriggerMusic: s3k_mgz::trigger_music(*this); break;
+        case s3k_cnz::kTriggerIntro: s3k_cnz::trigger_intro(*this); break;
+        case s3k_cnz::kTriggerMiniboss: s3k_cnz::trigger_miniboss(*this); break;
+        case s3k_cnz::kTriggerBackwards: s3k_cnz::trigger_backwards(*this); break;
         case gt::kNextLevel:
             gt::next_level(e, *this);
             // The players fall for the fade's 103 frames, longer than the bounds are deep below Angel Island: on the way to

@@ -400,6 +400,23 @@ struct RawGlue {
     void restore_marker(Ent marker, bool smooth) { BoundsMarker_Restore(marker.p, smooth); }
     void new_player(Ent p) { Player_MakeAnew(p.p); }
     void fly(Ent p) { Player_StartFlying(p.p); }
+
+    // Carnival Night (CNZ.cpp).
+    s3k_raw::Box inner_box(Ent p);
+    int tile_angle(int tile, int plane, int mode) { return static_cast<uint8>(RSDK.GetTileAngle(static_cast<uint16>(tile), static_cast<uint8>(plane), static_cast<uint8>(mode))); }
+    int tile_flags(int tile, int plane) { return RSDK.GetTileFlags(static_cast<uint16>(tile), static_cast<uint8>(plane)); }
+    /** move for a player on something that moves: he has no tile mode of his own. */
+    void move_on(Ent p, std::int32_t vx, std::int32_t vy);
+    void palette_blend(int bank, int index, std::uint32_t a, std::uint32_t b, int part);
+    void water_palette(int bank) { Water_UsePalette(static_cast<uint8>(bank)); }
+    void physics_tables() {} // the cores have the tables of the original game only
+    void history_from(Ent p);
+    void carry(Ent tails, Ent) { Player_CarryLeader(tails.p); }
+    void run_state(Ent p) { Player_RunState(p.p); }
+    void copy_tiles(int to, int x, int y, int from, int from_x, int from_y, int width, int height)
+    {
+        RSDK.CopyTileLayer(static_cast<uint16>(to), x, y, static_cast<uint16>(from), from_x, from_y, width, height);
+    }
     Ref<std::int32_t> no_victory() { return { reinterpret_cast<uint8 *>(ActClear_NoVictory()) }; }
     void draw_tiles(Ent e, int tiles, int width, int height, int place)
     {
@@ -470,6 +487,10 @@ void HCZ_Register();
 /** Marble Garden (MGZ.cpp): S3K_MGZSetup, ScreenWrap, SpikeFlail, SpikeColumn, DashWheel, SinkingSand,
  * PlatformControl, PlatformNode, Soundboard, Relief, Gakin, Harisenbo, Togemane, TilePlatform, DrillMobile and YoyoPulley. */
 void MGZ_Register();
+
+/** Carnival Night (CNZ.cpp): S3K_CNZSetup, CircleBumper, Balloon, BoostRing, TriangleBump, Cannon, WireCylinder, StripedPole,
+ * JumpInflator and Barrel. */
+void CNZ_Register();
 
 /** The flight to Angel Island and Knuckles there (AIZIntro.cpp): Tornado and Emerald. */
 void AIZIntro_Register();

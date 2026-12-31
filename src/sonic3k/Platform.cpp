@@ -252,7 +252,7 @@ struct Glue {
             case pl::kStateType17: pl::state_wait_stood(e); break;
             case pl::kStateRise: pl::state_rise(e, *this); break;
             default:
-                on_self([&] { return WaterfallLog_RunState(self, cb) || AIZIntro_RunState(self, cb) || MGZ_RunPlatform(self, cb); });
+                on_self([&] { return WaterfallLog_RunState(self, cb) || AIZIntro_RunState(self, cb) || MGZ_RunPlatform(self, cb) || CNZ_RunPlatform(self, cb); });
                 break;
         }
     }

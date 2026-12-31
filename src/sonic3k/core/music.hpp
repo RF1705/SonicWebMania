@@ -221,6 +221,14 @@ inline void mgz_music_speed(MusicStatic& s, const MusicScene& c, bool fast, std:
         zone_music_speed(s, c, fast, "3K/F/MarbleGarden2.ogg", "3K/MarbleGarden2.ogg", engine, 0x5909);
 }
 
+template <class Engine>
+inline void cnz_music_speed(MusicStatic& s, const MusicScene& c, bool fast, std::int32_t act, Engine& engine) {
+    if (act == 0)
+        zone_music_speed(s, c, fast, "3K/F/CarnivalNight1.ogg", "3K/CarnivalNight1.ogg", engine);
+    else
+        zone_music_speed(s, c, fast, "3K/F/CarnivalNight2.ogg", "3K/CarnivalNight2.ogg", engine);
+}
+
 /** the track of the stack's last entry with a priority, 0 for none. */
 template <class Engine>
 inline std::int32_t stack_track(const MusicStatic& s, Engine& engine) {

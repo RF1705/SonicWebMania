@@ -1189,6 +1189,9 @@ bool AIZEnd_RunDebris(uint8 *debris, std::uint64_t callback);
 bool ScreenWrap_Get(int32 &way, int32 &buffer);
 /** The same for the states of a SpikeColumn, in the Platform's state slot (MGZ.cpp). */
 bool MGZ_RunPlatform(uint8 *platform, std::uint64_t callback);
+/** The states and the collision of a Barrel and a JumpInflator (CNZ.cpp). */
+bool CNZ_RunPlatform(uint8 *platform, std::uint64_t callback);
+void Player_CarryLeader(uint8 *tails);
 /** The same for a Gusher's bricks and spray (HCZ.cpp). */
 bool HCZ_RunDebris(uint8 *debris, std::uint64_t callback);
 /** A Water's state, if it is one of the BigShaker's or of the way into Act 2; it may reset @p water. */
@@ -1204,6 +1207,9 @@ void HCZ_Act2End();
 constexpr std::uint64_t kMGZActEnd = 0x172120;
 void MGZ_ActEnd();
 bool MGZ_Act2End(std::uint64_t callback);
+/** Carnival Night Act 1's end. */
+constexpr std::uint64_t kCNZActEnd = 0x113b70;
+void CNZ_ActEnd();
 void HCZ_SpawnBoss();
 void Debris_Move(uint8 *debris);
 void Debris_Drift(uint8 *debris);
