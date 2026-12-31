@@ -243,6 +243,13 @@ struct RawGlue {
         return b;
     }
     void anim_static(Cls c, int off, int frames, int animation, bool force, int frame) { anim(Ent{ st(c).p }, off, frames, animation, force, frame); }
+    void process_static(Cls c, int off) { process(Ent{ st(c).p }, off); }
+    int frames_count(int frames, int animation)
+    {
+        Animator own = {};
+        RSDK.SetSpriteAnimation(static_cast<uint16>(frames), static_cast<uint16>(animation), &own, true, 0);
+        return own.frameCount;
+    }
     /** On the screen itself, without a range. */
     bool on_screen_now(Ent e) { return RSDK.CheckOnScreen(e.p, nullptr); }
     int frame_side(Ent e, int off, int frame, bool height);
@@ -290,6 +297,11 @@ struct RawGlue {
     {
         Vector2 at{ x, y }, range{ e.i32(0x20), e.i32(0x24) };
         return RSDK.CheckPosOnScreen(&at, &range);
+    }
+    bool place_on_screen_now(Ent e)
+    {
+        Vector2 at{ e.i32(8), e.i32(0xc) };
+        return RSDK.CheckPosOnScreen(&at, nullptr);
     }
     bool first_act() { return Zone->act == 0; }
     int frame_width(Ent e, int off, int frames)
@@ -391,6 +403,12 @@ struct RawGlue {
     {
         return { reinterpret_cast<uint8 *>(&RSDK.GetTileLayer(static_cast<uint16>(i))->scrollInfo[line].scrollSpeed) };
     }
+    /** What Knuckles keeps beside his static: his jumps and the bounds (cnz_act2.hpp). */
+    Static knux_kept()
+    {
+        static uint8 kept[0x18];
+        return { kept };
+    }
     int star_post() { return StarPost_PostIDs()[0]; }
     void palette_fade(int to, int a, int b, int part, int first, int last)
     {
@@ -489,7 +507,8 @@ void HCZ_Register();
 void MGZ_Register();
 
 /** Carnival Night (CNZ.cpp): S3K_CNZSetup, CircleBumper, Balloon, BoostRing, TriangleBump, Cannon, WireCylinder, StripedPole,
- * JumpInflator and Barrel. */
+ * JumpInflator, Barrel, OneWayDoor, TwistedTubes, TransportTube, TrapDoor, BowlingSpin, LightManage, Lightbulb, GravitonMobile and
+ * S3K_CNZ2Outro. */
 void CNZ_Register();
 
 /** The flight to Angel Island and Knuckles there (AIZIntro.cpp): Tornado and Emerald. */

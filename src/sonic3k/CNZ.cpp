@@ -2,10 +2,12 @@
 #include "RawGlue.hpp"
 #include "EntityLayout.hpp"
 
+#include "cnz_act2.hpp"
 #include "cnz_barrel.hpp"
 #include "cnz_bowling.hpp"
 #include "cnz_bumpers.hpp"
 #include "cnz_carriers.hpp"
+#include "cnz_graviton.hpp"
 #include "cnz_setup.hpp"
 #include "cnz_tubes.hpp"
 
@@ -31,6 +33,13 @@ bool CNZ_RunPlatform(uint8 *platform, std::uint64_t callback)
 }
 
 void CNZ_ActEnd() { cn::setup_act_end(w); }
+void CNZ_Act2End() { cn::outro_begin(w); }
+
+bool CNZ_RunStep(uint8 *sequence, std::uint64_t step, bool &done)
+{
+    const Ent seq{ sequence };
+    return cn::run_step(step, seq, done, w) || cn::run_outro_step(step, seq, done, w);
+}
 
 void CNZ_Register()
 {
@@ -148,6 +157,19 @@ void CNZ_Register()
         kBowlingSpin, "BowlingSpin", 0x2c, [] { cn::bowl_update(RawSelf(), w); }, [] { cn::bowl_static_update(w); },
         [] { w.draw(RawSelf(), cn::kBowlSprite); }, [](void *data) { cn::bowl_create(RawSelf(), static_cast<int>(Data(data)), w); },
         [] { cn::bowl_stage_load(w); }, nullptr, [](ObjectRaw *object) { KeepHeader(object, cn::bowl_static_load); });
+    RegisterRaw<0x98>(
+        kLightManage, "LightManage", 0x28, [] { cn::light_update(RawSelf(), w); }, nullptr, nullptr, [](void *) { cn::light_create(RawSelf(), w); },
+        [] { cn::light_stage_load(w); }, nullptr, [](ObjectRaw *object) { KeepHeader(object, cn::light_static_load); });
+    RegisterRaw<0x80>(
+        kLightbulb, "Lightbulb", 0x6, [] { cn::bulb_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), cn::kBulbSprite); },
+        [](void *) { cn::bulb_create(RawSelf(), w); }, [] { cn::bulb_stage_load(w); }, nullptr, nullptr);
+    RegisterRaw<0xf8>(
+        kGravitonMobile, "GravitonMobile", 0x50, [] { cn::grav_update(RawSelf(), w); }, [] { cn::grav_static_update(w); },
+        [] { cn::grav_draw(RawSelf(), w); }, [](void *data) { cn::grav_create(RawSelf(), static_cast<std::uint64_t>(Data(data)), w); },
+        [] { cn::grav_stage_load(w); }, nullptr, [](ObjectRaw *object) { KeepHeader(object, cn::grav_static_load); });
+    RegisterRaw<0xc0>(
+        kCNZ2Outro, "S3K_CNZ2Outro", 0x10, [] { cn::outro_update(RawSelf(), w); }, nullptr, [] { cn::outro_draw(RawSelf(), w); },
+        [](void *data) { cn::outro_create(RawSelf(), static_cast<std::uint64_t>(Data(data)), w); }, [] { cn::outro_stage_load(w); }, nullptr, nullptr);
 }
 
 } // namespace s3k

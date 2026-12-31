@@ -1210,6 +1210,10 @@ bool MGZ_Act2End(std::uint64_t callback);
 /** Carnival Night Act 1's end. */
 constexpr std::uint64_t kCNZActEnd = 0x113b70;
 void CNZ_ActEnd();
+constexpr std::uint64_t kCNZAct2End = 0x113c20;
+void CNZ_Act2End();
+/** One of the steps of Carnival Night's cutscenes; @p done, whether it is through. */
+bool CNZ_RunStep(uint8 *sequence, std::uint64_t step, bool &done);
 void HCZ_SpawnBoss();
 void Debris_Move(uint8 *debris);
 void Debris_Drift(uint8 *debris);

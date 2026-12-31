@@ -12,6 +12,7 @@
 #include "EntityLayout.hpp"
 #include "generic_trigger.hpp"
 #include "gusher.hpp"
+#include "cnz_act2.hpp"
 #include "cnz_setup.hpp"
 #include "hcz_flood.hpp"
 #include "mgz_act2.hpp"
@@ -133,15 +134,12 @@ Static RawGlue::st(Cls c)
         platforms.u16(0x34) = Platform_PulleySfx();
         return platforms;
     }
-    if (c == kWater) { // to read: the level, the sprites and the splash's sound
-        static std::int32_t fields[0xa4 / 4];
-        const Static water{ reinterpret_cast<uint8 *>(fields) };
-        if (Water) {
-            water.i32(4)    = Water->body.level;
-            water.u16(0x8c) = Water->body.ani_frames;
-            water.u16(0xa2) = Water->body.sfx_splash;
-        }
-        return water;
+    if (c == kWater) {
+        using Body = s3k_water::WaterStatic;
+        static_assert(offsetof(Body, level) == 4 && offsetof(Body, target_level) == 0xc && offsetof(Body, level_speed) == 0x10
+                      && offsetof(Body, ani_frames) == 0x8c && offsetof(Body, sfx_splash) == 0xa2 && offsetof(Body, channel_r) == 0xbc);
+        static Body none;
+        return { reinterpret_cast<uint8 *>(Water ? &Water->body : &none) };
     }
     return { reinterpret_cast<uint8 *>(RawStatics[c]) };
 }
@@ -355,6 +353,8 @@ void RawGlue::run_zone_state(Ent)
         MGZ_ActEnd();
     else if (Zone->actEnd.callback == kCNZActEnd)
         CNZ_ActEnd();
+    else if (Zone->actEnd.callback == kCNZAct2End)
+        CNZ_Act2End();
     else
         MGZ_Act2End(Zone->actEnd.callback);
 }
@@ -451,6 +451,11 @@ void RawGlue::run_trigger(std::uint64_t callback, Ent e)
         case s3k_cnz::kTriggerIntro: s3k_cnz::trigger_intro(*this); break;
         case s3k_cnz::kTriggerMiniboss: s3k_cnz::trigger_miniboss(*this); break;
         case s3k_cnz::kTriggerBackwards: s3k_cnz::trigger_backwards(*this); break;
+        case s3k_cnz::kTriggerBoss: s3k_cnz::trigger_boss(*this); break;
+        case s3k_cnz::kTriggerWater: s3k_cnz::trigger_water(*this); break;
+        case s3k_cnz::kTriggerCapsule: s3k_cnz::trigger_capsule(*this); break;
+        case s3k_cnz::kTriggerMarkersOn: s3k_cnz::trigger_markers_on(*this); break;
+        case s3k_cnz::kTriggerMarkersOff: s3k_cnz::trigger_markers_off(*this); break;
         case gt::kNextLevel:
             gt::next_level(e, *this);
             // The players fall for the fade's 103 frames, longer than the bounds are deep below Angel Island: on the way to

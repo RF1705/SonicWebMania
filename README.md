@@ -229,8 +229,8 @@ How each game plays depends on what you upload:
   same on a computer.
 - Each game keeps its saves (`SGame.bin`, `Achievements.bin`) in `retro/<game>/` in the
   app's data folder; the settings are shared, in `Settings.ini` and `Plus.ini`.
-- Sonic 3 & Knuckles from Origins cannot be played: its game code lives in the Origins
-  program, not in its pack.
+- Sonic 3 & Knuckles from Origins has its game code in the Origins program, not in its
+  pack. This app brings its own, which does not have every zone yet (see below).
 - All of this is the engine fork's Plus module (`RSDKv5/RSDK/Plus/` in
   RSDKv5-Decompilation-Plus). The app only tells it what the TV knows, through its platform
   API (`RSDK::Plus::AddPackFolder()` and friends): the packs on USB drives, the transfer
@@ -421,7 +421,7 @@ Sonic Mania, Sonic the Hedgehog, Sonic CD and Sonic Origins are trademarks of SE
 
 Sonic 3 & Knuckles has no legacy core: its game logic for the RSDKv5U engine is in `src/sonic3k` and is linked next to
 Sonic Mania's. It plays from Sonic Origins' `Sonic3ku.rsdk`, listed after Sonic 2 in the Games page, and is still being
-written: Angel Island, Hydrocity and Marble Garden can be played, the zones after them not yet. Its sound comes from
+written: Angel Island, Hydrocity, Marble Garden and Carnival Night can be played, the zones after them not yet. Its sound comes from
 Sonic Origins' audio files, once converted. `-DSWM_SONIC3=OFF` builds the port without the game.
 
 ### Which device plays which player
