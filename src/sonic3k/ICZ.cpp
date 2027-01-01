@@ -2,8 +2,11 @@
 #include "RawGlue.hpp"
 #include "EntityLayout.hpp"
 
+#include "icz_frost.hpp"
+#include "icz_ice.hpp"
 #include "icz_intro.hpp"
 #include "icz_setup.hpp"
+#include "icz_swing.hpp"
 
 namespace s3k {
 
@@ -15,6 +18,7 @@ namespace ic = s3k_icz;
 RawGlue w;
 
 uint8 Id(Cls c) { return static_cast<uint8>(w.id(c)); }
+std::int64_t Data(void *data) { return static_cast<std::int64_t>(reinterpret_cast<std::intptr_t>(data)); }
 
 /** The background's own lines: the two layers of the mountain seen from the caves stand still up and down but for the screen's part. */
 void Lines(ScanlineInfo *lines, int layer, int below)
@@ -48,6 +52,21 @@ bool ICZ_RunStep(uint8 *sequence, std::uint64_t step, bool &done)
     return true;
 }
 
+bool ICZ_RunPlatform(uint8 *platform, std::uint64_t callback)
+{
+    const Ent e{ platform };
+    if (w.is(e, kIceColumn) && ic::is_column_state(callback)) {
+        ic::column_state(e, callback, w);
+        return true;
+    }
+    if (w.is(e, kIceBlock) && ic::is_block_state(callback)) {
+        ic::block_state(e, callback, w);
+        return true;
+    }
+    return s3k_icz_swing::run(e, callback, w);
+}
+void ICZ_SwingParts(uint8 *platform, int frame) { s3k_icz_swing::parts(Ent{ platform }, frame, w); }
+
 void ICZ_Register()
 {
     RegisterRaw<0x60>(
@@ -77,6 +96,78 @@ void ICZ_Register()
             RSDK.SetEditableVar(VAR_INT32, "parameter2", id, ic::kIntroParam2);
         },
         [](ObjectRaw *object) { KeepHeader(object, ic::intro_static_load); });
+    RegisterRaw<0x118>(
+        kIceColumn, "IceColumn", ic::kColumnStatic, [] { ic::column_update(RawSelf(), w); },
+        [] {
+            if (Zone)
+                ic::column_static_update(w);
+        },
+        [] { ic::column_draw(RawSelf(), w); }, [](void *) { ic::column_create(RawSelf(), w); }, [] { ic::column_stage_load(w); },
+        [] {
+            const uint8 id = Id(kIceColumn);
+            RSDK.SetEditableVar(VAR_UINT8, "segmentCount", id, ic::kColumnCount);
+            RSDK.SetEditableVar(VAR_UINT8, "drawType", id, ic::kColumnLook);
+            RSDK.SetEditableVar(VAR_UINT8, "startDir", id, ic::kColumnWay);
+            RSDK.SetEditableVar(VAR_UINT8, "response", id, ic::kColumnResponse);
+            RSDK.SetEditableVar(VAR_UINT8, "breakType", id, ic::kColumnBreakBy);
+            RSDK.SetEditableVar(VAR_BOOL, "retract", id, ic::kColumnStays);
+            RSDK.SetEditableVar(VAR_BOOL, "knuxOnly", id, ic::kColumnOnlyKnux);
+            RSDK.SetEditableVar(VAR_BOOL, "enableIfKnux", id, ic::kColumnIfKnux);
+        },
+        [](ObjectRaw *object) { KeepHeader(object, ic::column_static_load); });
+    RegisterRaw<0xc0>(
+        kBreakableIce, "BreakableIce", ic::kIceStatic, [] { ic::ice_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), ic::kIceShown); },
+        [](void *data) { ic::ice_create(RawSelf(), Data(data), w); }, [] { ic::ice_stage_load(w); },
+        [] {
+            const uint8 id = Id(kBreakableIce);
+            RSDK.SetEditableVar(VAR_INT8, "type", id, ic::kIceType);
+            RSDK.SetEditableVar(VAR_INT8, "subtype", id, ic::kIceCount);
+            RSDK.SetEditableVar(VAR_INT8, "modifier", id, ic::kIceMore);
+        },
+        [](ObjectRaw *object) { KeepHeader(object, ic::ice_static_load); });
+    RegisterRaw<0x108>(
+        kIceBlock, "IceBlock", ic::kBlockStatic, [] { ic::block_update(RawSelf(), w); }, nullptr, [] { ic::block_draw(RawSelf(), w); },
+        [](void *data) { ic::block_create(RawSelf(), Data(data), w); }, [] { ic::block_stage_load(w); },
+        [] { RSDK.SetEditableVar(VAR_INT8, "type", Id(kIceBlock), ic::kBlockType); },
+        [](ObjectRaw *object) { KeepHeader(object, ic::block_static_load); });
+    RegisterRaw<0xb0>(
+        kIceHazard, "IceHazard", ic::kHazardStatic, [] { ic::hazard_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), ic::kHazardShown); },
+        [](void *data) { ic::hazard_create(RawSelf(), Data(data), w); }, [] { ic::hazard_stage_load(w); },
+        [] {
+            const uint8 id = Id(kIceHazard);
+            RSDK.SetEditableVar(VAR_INT8, "type", id, ic::kHazardType);
+            RSDK.SetEditableVar(VAR_INT32, "startFrame", id, ic::kHazardFrame);
+            RSDK.SetEditableVar(VAR_UINT8, "startDir", id, ic::kHazardWay);
+        },
+        [](ObjectRaw *object) { KeepHeader(object, ic::hazard_static_load); });
+    RegisterRaw<0xe0>(
+        kStalactite, "Stalactite", ic::kStalactiteStatic, [] { ic::stalactite_update(RawSelf(), w); }, nullptr,
+        [] { w.draw(RawSelf(), ic::kDropShown); },
+        [](void *) { ic::stalactite_create(RawSelf(), 0, w); }, // no one makes one that falls at once
+        [] { ic::stalactite_stage_load(w); },
+        [] {
+            const uint8 id = Id(kStalactite);
+            RSDK.SetEditableVar(VAR_VECTOR2, "rangeOffset", id, ic::kDropRangeAt);
+            RSDK.SetEditableVar(VAR_VECTOR2, "rangeSize", id, ic::kDropRangeSize);
+            RSDK.SetEditableVar(VAR_INT32, "groundOffset", id, ic::kDropGround);
+            RSDK.SetEditableVar(VAR_BOOL, "respawn", id, ic::kDropAgain);
+            RSDK.SetEditableVar(VAR_BOOL, "ignoreGround", id, ic::kDropNoGround);
+            RSDK.SetEditableVar(VAR_BOOL, "ignoreShield", id, ic::kDropNoShield);
+            RSDK.SetEditableVar(VAR_INT32, "delayTime", id, ic::kDropDelay);
+            RSDK.SetEditableVar(VAR_UINT16, "aniID", id, ic::kDropAnimation);
+            RSDK.SetEditableVar(VAR_UINT8, "startDir", id, ic::kDropWay);
+        },
+        [](ObjectRaw *object) { KeepHeader(object, ic::stalactite_static_load); });
+    RegisterRaw<0xb0>(
+        kFrostBlower, "FrostBlower", ic::kFrostStatic, [] { ic::frost_update(RawSelf(), w); }, nullptr, [] { w.draw(RawSelf(), ic::kFrostShown); },
+        [](void *data) { ic::frost_create(RawSelf(), Data(data), w); }, [] { ic::frost_stage_load(w); },
+        [] {
+            const uint8 id = Id(kFrostBlower);
+            RSDK.SetEditableVar(VAR_VECTOR2, "detectRange", id, ic::kFrostRange);
+            RSDK.SetEditableVar(VAR_INT32, "blowTime", id, ic::kFrostTime);
+            RSDK.SetEditableVar(VAR_INT32, "blowWait", id, ic::kFrostWait);
+        },
+        [](ObjectRaw *object) { KeepHeader(object, ic::frost_static_load); });
 }
 
 } // namespace s3k

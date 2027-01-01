@@ -119,9 +119,11 @@ Static RawGlue::st(Cls c)
         explosions.u16(0x10) = Explosion ? Explosion->sfxDestroy : static_cast<uint16>(-1);
         return explosions;
     }
-    if (c == kItemBox) { // to read: the sprites
+    if (c == kItemBox) { // to read: the sprites and the box
         static std::int32_t fields[0x1c / 4];
         const Static boxes{ reinterpret_cast<uint8 *>(fields) };
+        if (ItemBox)
+            std::memcpy(boxes.at(4), &ItemBox->hitboxItemBox, sizeof(Hitbox));
         boxes.u16(0x18) = ItemBox ? ItemBox->aniFrames : static_cast<uint16>(-1);
         return boxes;
     }
@@ -131,10 +133,14 @@ Static RawGlue::st(Cls c)
         springs.u16(6) = Spring ? Spring->sfxSpring : static_cast<uint16>(-1);
         return springs;
     }
-    if (c == kPlatformClass) { // to read: a chain's sound
-        static std::int32_t fields[0x38 / 4];
+    if (c == kPlatformClass) { // to read: the class, the sprites and the sounds
+        static std::int32_t fields[0x40 / 4];
         const Static platforms{ reinterpret_cast<uint8 *>(fields) };
+        platforms.u16(0)    = Platform ? Platform->classID : 0;
+        platforms.u16(4)    = Platform_Frames();
         platforms.u16(0x34) = Platform_PulleySfx();
+        platforms.u16(0x38) = Platform_SlideSfx();
+        platforms.u16(0x3c) = Platform_BreakSfx();
         return platforms;
     }
     if (c == kWater) {

@@ -219,6 +219,8 @@ struct RawGlue {
     void restore_input(Ent p) { Player_RestoreInputs(p.p); }
     void platform_create(Ent e) { Platform_CreateEntity(e.p); }
     void platform_update(Ent e) { Platform_UpdateEntity(e.p); }
+    void platform_again(Ent e) { Platform_CreateEntity(e.p); }
+    void platform_stood(Ent e, Ent p, int slot, int before) { Platform_PlayerStands(e.p, p.p, slot, before); }
     void break_wall(Ent wall, int side) { BreakableWall_Break(wall.p, side); }
 
     // Hydrocity (HCZ.cpp).
@@ -283,6 +285,7 @@ struct RawGlue {
     s3k_raw::Box own_box(Ent p);
     s3k_raw::Box water_centre();
     void draw_static(Cls c, int off, std::int32_t x, std::int32_t y) { draw_at(Ent{ st(c).p }, off, x, y); }
+    void draw_turned(Ent, Cls c, int off, std::int32_t x, std::int32_t y) { draw_static(c, off, x, y); }
 
     // Hydrocity's bars, launchers and boss, and the way into its Act 2.
     void draw_frame(Ent e, int off, int frames, int animation, int frame, std::int32_t x, std::int32_t y)
@@ -484,6 +487,25 @@ struct RawGlue {
     }
     void camera_update(Ent camera) { Camera_LateUpdateEntity(camera.p); }
     void play_last(int sfx) { RSDK.PlaySfx(static_cast<uint16>(sfx), false, 0xfe); }
+    /** No class of this game swings a hammer yet. */
+    bool hammer(Ent, s3k_raw::Box) { return false; }
+    void movement(Ent e, s3k_raw::Box outer, s3k_raw::Box inner)
+    {
+        Hitbox o{ outer.left, outer.top, outer.right, outer.bottom }, i{ inner.left, inner.top, inner.right, inner.bottom };
+        RSDK.ProcessObjectMovement(e.p, &o, &i);
+    }
+    s3k_raw::Box static_hitbox(Cls c, int off, int id) { return hitbox(Ent{ st(c).p }, off, id); }
+    int static_frame_side(Cls c, int off, int frames, bool height)
+    {
+        const Ent shown{ st(c).p };
+        return height ? frame_height(shown, off, frames) : frame_width(shown, off, frames);
+    }
+    /** A sprite's own hitbox is changed. */
+    void put_hitbox(Ent e, int off, int id, s3k_raw::Box b)
+    {
+        if (Hitbox *h = RSDK.GetHitbox(animator(e, off), static_cast<uint8>(id)))
+            *h = { b.left, b.top, b.right, b.bottom };
+    }
     void camera_bound();
     void camera_ahead();
 

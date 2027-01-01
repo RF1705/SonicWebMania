@@ -92,6 +92,7 @@ enum Cls : int {
     kLightManage, kLightbulb, kGravitonMobile, kCNZ2Outro,
     kShellStar, kHalogen, kSparkle,
     kICZSetup, kICZSetupMore, kBGSwitch, kICZ1Intro, kIceColumn, kBigIcedus, kStarPost,   // the second: the rest of the setup's static in the tests
+    kBreakableIce, kIceHazard, kStalactite, kFrostBlower,
     kClassCount
 };
 

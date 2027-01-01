@@ -40,6 +40,7 @@
 #include "cnz_carriers.hpp"
 #include "cnz_setup.hpp"
 #include "cnz_tubes.hpp"
+#include "icz_ice.hpp"
 #include "icz_intro.hpp"
 #include "icz_setup.hpp"
 #include "hcz_badniks.hpp"
@@ -1605,6 +1606,7 @@ void Glue::Dispatch(std::uint64_t callback)
             s3k_icz::sliding_state(s3k_raw::Ent{ e }, moves);
             break;
         }
+        case s3k_icz::kPlayerFrozen: s3k_icz::frozen_state(s3k_raw::Ent{ e }); break; // in the ice of a FrostBlower
         case s3k_icz::kPlayerFalls:
         case s3k_icz::kPlayerThrown:
         case s3k_icz::kBoardAir:

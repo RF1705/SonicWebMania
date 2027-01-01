@@ -719,6 +719,11 @@ void Platform_UpdateEntity(uint8 *platform);
 /** The static's place (+8 + 8 * player) of a player who stands on something that moves: x (0) or y (1). */
 int32 *Platform_Stood(int player, int axis);
 uint16 Platform_PulleySfx();
+uint16 Platform_Frames();
+uint16 Platform_SlideSfx();
+uint16 Platform_BreakSfx();
+/** a player stands on it; @p before are the players who did the frame before. */
+void Platform_PlayerStands(uint8 *platform, uint8 *player, int slot, int before);
 void Platform_CreateEntity(uint8 *platform);
 
 // ---------------------------------------------------------------------------------------------------
@@ -1196,6 +1201,10 @@ bool ScreenWrap_Get(int32 &way, int32 &buffer);
 bool MGZ_RunPlatform(uint8 *platform, std::uint64_t callback);
 /** The states and the collision of a Barrel and a JumpInflator (CNZ.cpp). */
 bool CNZ_RunPlatform(uint8 *platform, std::uint64_t callback);
+/** The states of an IceColumn and an IceBlock (ICZ.cpp). */
+bool ICZ_RunPlatform(uint8 *platform, std::uint64_t callback);
+/** The other places of a swing (Platform type 23), made with it. */
+void ICZ_SwingParts(uint8 *platform, int frame);
 void Player_CarryLeader(uint8 *tails);
 /** The same for a Gusher's bricks and spray (HCZ.cpp). */
 bool HCZ_RunDebris(uint8 *debris, std::uint64_t callback);
