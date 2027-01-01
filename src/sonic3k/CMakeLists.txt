@@ -27,6 +27,7 @@ add_library(swm_sonic3k STATIC
     GameOver.cpp
     HCZ.cpp
     HUD.cpp
+    ICZ.cpp
     InvincibleStars.cpp
     ItemBox.cpp
     MGZ.cpp

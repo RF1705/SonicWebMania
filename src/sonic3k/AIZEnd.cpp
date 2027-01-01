@@ -175,6 +175,8 @@ void AIZEnd_Register()
         nullptr, [] {
             ae::sequence_late_update(RawSelf(), w, [](std::uint64_t step, Ent seq, Ent) {
                 bool done = false;
+                if (ICZ_RunStep(seq.p, step, done))
+                    return done;
                 return CNZ_RunStep(seq.p, step, done) ? done : HCZ_RunStep(seq.p, step);
             });
         });

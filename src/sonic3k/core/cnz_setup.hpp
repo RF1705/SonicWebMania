@@ -69,7 +69,7 @@ template <class W> inline void setup_stage_load(W& w) {
         set_state(w.st(kGenericTrigger), at, callback);
         at += 0x10;
     }
-    w.physics_tables();
+    w.super_colours(true);
     w.music_speed(kCNZFaster, kCNZSlower);
 }
 

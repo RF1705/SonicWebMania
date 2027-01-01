@@ -427,7 +427,7 @@ struct RawGlue {
     void move_on(Ent p, std::int32_t vx, std::int32_t vy);
     void palette_blend(int bank, int index, std::uint32_t a, std::uint32_t b, int part);
     void water_palette(int bank) { Water_UsePalette(static_cast<uint8>(bank)); }
-    void physics_tables() {} // the cores have the tables of the original game only
+    void super_colours(bool) {} // Player.cpp looks at the zone's folder
     void history_from(Ent p);
     void carry(Ent tails, Ent) { Player_CarryLeader(tails.p); }
     void run_state(Ent p) { Player_RunState(p.p); }
@@ -454,6 +454,38 @@ struct RawGlue {
         const SpriteFrame *f = RSDK.GetFrame(static_cast<uint16>(frames), static_cast<uint16>(animation), frame);
         return f ? s3k_raw::Shape{ f->width, f->height, f->pivotX, f->pivotY } : s3k_raw::Shape{};
     }
+
+    // Icecap (ICZ.cpp).
+    void layer_group_on(int i, int screen, int group)
+    {
+        if (TileLayer *layer = RSDK.GetTileLayer(static_cast<uint16>(i)))
+            layer->drawGroup[screen] = static_cast<uint8>(group);
+    }
+    void layer_scanline(int i, std::uint64_t callback);
+    int screen_middle(int i) { return ScreenInfo[i].center.y; }
+    int screen_size(int i, int axis) { return axis == 0 ? ScreenInfo[i].size.x : ScreenInfo[i].size.y; }
+    void tiles_static(Cls c, int off, int tile) { RSDK.DrawDynamicAniTiles(animator(Ent{ st(c).p }, off), static_cast<uint16>(tile)); }
+    void music_track(int track, const char *path, int loop) { Music_SetTrack(track, path, static_cast<uint32>(loop)); }
+    void ground_animation(Ent p) { Player_GroundAnimation(p.p); }
+    /** What a zone does as the ScreenWrap moves the players round. */
+    void run_input(Ent p, std::uint64_t input) { Player_RunInput(p.p, input); }
+    /** The act's time, at the original's offsets: 0x44 centiseconds, 0x45 seconds, 0x46 minutes. */
+    struct Clock {
+        Ref<std::uint8_t> u8(int off) const { return { off == 0x46 ? &SceneInfo->minutes : off == 0x45 ? &SceneInfo->seconds : &SceneInfo->milliseconds }; }
+    };
+    Clock clock() { return {}; }
+    void run_wrap(std::uint64_t callback);
+    /** The StarPost in the slot @p at has been passed by @p p. */
+    void pass_post(int at, Ent p);
+    void sidekick_back(Ent p)
+    {
+        Player->offscreenTimer = 240;
+        Player_SidekickOffscreen(p.p);
+    }
+    void camera_update(Ent camera) { Camera_LateUpdateEntity(camera.p); }
+    void play_last(int sfx) { RSDK.PlaySfx(static_cast<uint16>(sfx), false, 0xfe); }
+    void camera_bound();
+    void camera_ahead();
 
     void run_zone_state(Ent data);
     void run_trigger(std::uint64_t callback, Ent e);
@@ -510,6 +542,9 @@ void MGZ_Register();
  * JumpInflator, Barrel, OneWayDoor, TwistedTubes, TransportTube, TrapDoor, BowlingSpin, LightManage, Lightbulb, GravitonMobile,
  * S3K_CNZ2Outro, ShellStar, Halogen and Sparkle. */
 void CNZ_Register();
+
+/** Icecap (ICZ.cpp): S3K_ICZSetup, BGSwitch and S3K_ICZ1Intro. */
+void ICZ_Register();
 
 /** The flight to Angel Island and Knuckles there (AIZIntro.cpp): Tornado and Emerald. */
 void AIZIntro_Register();

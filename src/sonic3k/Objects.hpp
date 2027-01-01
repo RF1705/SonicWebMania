@@ -79,6 +79,10 @@ int32 Player_Characters();
 void Player_SaveStats();
 void Player_RunState(uint8 *player);
 void Player_UpdateEntity(uint8 *player);
+/** One of @p player's input states run now. */
+void Player_RunInput(uint8 *player, std::uint64_t input);
+/** the animation of @p player on the ground, by his speed. */
+void Player_GroundAnimation(uint8 *player);
 /** a sidekick off screen for 240 frames comes back flying. */
 void Player_SidekickOffscreen(uint8 *player);
 int16 Player_HitboxBottom(uint8 *player);
@@ -1215,6 +1219,8 @@ constexpr std::uint64_t kCNZAct2End = 0x113c20;
 void CNZ_Act2End();
 /** One of the steps of Carnival Night's cutscenes; @p done, whether it is through. */
 bool CNZ_RunStep(uint8 *sequence, std::uint64_t step, bool &done);
+/** The sequence as Icecap begins (ICZ.cpp). */
+bool ICZ_RunStep(uint8 *sequence, std::uint64_t step, bool &done);
 void HCZ_SpawnBoss();
 void Debris_Move(uint8 *debris);
 void Debris_Drift(uint8 *debris);

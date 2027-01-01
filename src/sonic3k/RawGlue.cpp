@@ -14,6 +14,7 @@
 #include "gusher.hpp"
 #include "cnz_act2.hpp"
 #include "cnz_setup.hpp"
+#include "icz_setup.hpp"
 #include "hcz_flood.hpp"
 #include "mgz_act2.hpp"
 #include "mgz_setup.hpp"
@@ -58,6 +59,8 @@ uint16 ZoneSprites(const char *file)
         folder = "3K_MGZ/";
     if (RSDK.CheckSceneFolder("3K_CNZ"))
         folder = "3K_CNZ/";
+    if (RSDK.CheckSceneFolder("3K_ICZ1") || RSDK.CheckSceneFolder("3K_ICZ2"))
+        folder = "3K_ICZ/";
     return RSDK.LoadSpriteAnimation((std::string(folder) + file).c_str(), SCOPE_STAGE);
 }
 
@@ -168,6 +171,7 @@ uint16 RawGlue::id(Cls c)
         case kItemBox: return of(ItemBox);
         case kPlatformClass: return of(Platform);
         case kCamera: return of(Camera);
+        case kStarPost: return of(StarPost);
         case kSpikes: return of(Spikes);
         case kSpring: return of(Spring);
         case kFXTileModifier: return of(FXTileModifier);
@@ -203,6 +207,10 @@ Ref<std::int32_t> RawGlue::layer(int i, int off)
         return { reinterpret_cast<uint8 *>(&layer->scrollSpeed) };
     if (off == 0x1c)
         return { reinterpret_cast<uint8 *>(&layer->scrollPos) };
+    if (off == 0x20)
+        return { reinterpret_cast<uint8 *>(&layer->deformationOffset) };
+    if (off >= 0x28 && off < 0x1028)
+        return { reinterpret_cast<uint8 *>(&layer->deformationData[(off - 0x28) / 4]) };
     if (off >= 0x2040 && (off - 0x2040) % 0x14 == 0)
         return { reinterpret_cast<uint8 *>(&layer->scrollInfo[(off - 0x2040) / 0x14].scrollPos) };
     return { Unknown("a tile layer", off) };
@@ -247,6 +255,13 @@ Ref<std::int32_t> RawGlue::scene(SceneField f)
         return { reinterpret_cast<uint8 *>(&rightBound) };
     if (f == kSceneCard)
         return { reinterpret_cast<uint8 *>(&S3K_SceneGlobals().transfer.mode) };
+    if (f == kSceneOutside)
+        return { reinterpret_cast<uint8 *>(&S3K_SceneGlobals().act_reset) };
+    static std::int32_t fromAct[4]; // Icecap's timer and the clock, from its first act into the second
+    if (f == kSceneTimer)
+        return { reinterpret_cast<uint8 *>(&fromAct[3]) };
+    if (f >= kSceneClock && f < kSceneClock + 3)
+        return { reinterpret_cast<uint8 *>(&fromAct[f - kSceneClock]) };
     if (f == kSceneMusicKept)
         return { reinterpret_cast<uint8 *>(Music_SuppressAuto()) };
     if (f >= kSceneKept && f < kSceneKeptEnd)
@@ -392,6 +407,38 @@ void RawGlue::camera_free()
     Camera->defaultY = Camera->maxY;
     Camera->maxX     = (Camera->maxX & 0xffff) | 0x160000;
 }
+void RawGlue::camera_bound()
+{
+    Camera->maxX = Camera->defaultX;
+    Camera->maxY = Camera->defaultY;
+}
+void RawGlue::camera_ahead()
+{
+    if (Camera->maxX >> 16 == 0x16)
+        return;
+    camera_free();
+    Camera->maxY = (Camera->maxY & 0xffff) | 0x1c0000;
+}
+void RawGlue::run_wrap(std::uint64_t callback)
+{
+    if (callback == s3k_icz::kRoundUp || callback == s3k_icz::kRoundDown)
+        s3k_icz::round_done(callback == s3k_icz::kRoundUp, *this);
+}
+void RawGlue::pass_post(int at, Ent p)
+{
+    s3k_starpost::StarPostStatic &posts = StarPost_Static();
+    const Ent post                      = entity(at);
+    const int id                        = p.u16(0x196) & 3;
+    posts.post_ids[id]                  = static_cast<std::uint16_t>(at);
+    posts.pos_x[id]                     = post.i32(8);
+    posts.pos_y[id]                     = post.i32(0xc);
+    posts.dirs[id]                      = post.u8(0x56);
+    posts.stored_minutes                = SceneInfo->minutes;
+    posts.stored_seconds                = SceneInfo->seconds;
+    posts.stored_ms                     = SceneInfo->milliseconds;
+    for (int i = 0; i < 3; ++i) posts.stats[i] = p.i32(0x390 + 4 * i);
+    for (int i = 0; i < 6; ++i) posts.stats[3 + i] = p.u8(0x39c + i);
+}
 void RawGlue::ani_tiles(int animation, int frame, int tile)
 {
     if (!FXAniTiles)
@@ -456,6 +503,13 @@ void RawGlue::run_trigger(std::uint64_t callback, Ent e)
         case s3k_cnz::kTriggerCapsule: s3k_cnz::trigger_capsule(*this); break;
         case s3k_cnz::kTriggerMarkersOn: s3k_cnz::trigger_markers_on(*this); break;
         case s3k_cnz::kTriggerMarkersOff: s3k_cnz::trigger_markers_off(*this); break;
+        case s3k_icz::kTriggerWrap:
+        case s3k_icz::kTriggerNoWrap:
+        case s3k_icz::kTriggerSlide:
+        case s3k_icz::kTriggerNoSlide:
+        case s3k_icz::kTriggerMusic:
+        case s3k_icz::kTriggerNextAct:
+        case s3k_icz::kTriggerOut: s3k_icz::trigger(callback, *this); break;
         case gt::kNextLevel:
             gt::next_level(e, *this);
             // The players fall for the fade's 103 frames, longer than the bounds are deep below Angel Island: on the way to
